@@ -64,9 +64,12 @@ export class ErroDaCaptura extends Error {}
 
 export const AVISO_GASTO_SEM_CONTAS =
   "Para lançar o gasto, cadastre uma conta em Finanças. Por enquanto, dá para lançar como tarefa ou nota.";
-export const AVISO_ESCOLHA_A_CONTA = "Qual conta? Diga na frase (no débito, no Nubank) ou escolha com Tab.";
-export const MENSAGEM_GASTO_SEM_CONTA = "O gasto precisa de uma conta: escolha com Tab.";
-export const MENSAGEM_GASTO_SEM_VALOR = "O gasto precisa de um valor: preencha com Tab.";
+// Os avisos do gasto valem também no painel Hoje, onde não há Tab: a janela da captura acrescenta.
+export const AVISO_ESCOLHA_A_CONTA = "Qual conta? Diga na frase (no débito, no Nubank).";
+export const MENSAGEM_GASTO_SEM_CONTA = "O gasto precisa de uma conta: diga na frase (no débito, no Nubank).";
+export const MENSAGEM_GASTO_SEM_VALOR = "O gasto precisa de um valor.";
+export const AVISO_OUTRA_MOEDA = (conta: string, moeda: string) =>
+  `O valor está em reais, e ${conta} é em ${moeda}: confira a conta.`;
 export const AVISO_MEMORIA = "A Memória ainda não chegou. Por enquanto, dá para lançar como nota ou tarefa.";
 export const AVISO_LEMBRETE_VIRA_TAREFA =
   "Vai como tarefa: um lembrete que repete não avisa em outro dia, e a tarefa avisa antes de cada vez.";
@@ -204,14 +207,15 @@ export class ServicoCaptura {
       };
     }
     if (tipo === "gasto") {
-      campos = this.completarGasto(campos, contas);
+      const disseAConta = trechos.some((t) => t.campo === "contaId");
+      campos = this.completarGasto(campos, contas, disseAConta);
       return {
         texto,
         tipo,
         campos,
         trechos,
         alternativas: alternativasDe(tipo),
-        aviso: avisoDoGasto(campos, contas),
+        aviso: avisoDoGasto(campos, contas, valorEmReais(texto, trechos)),
         entendidoPor,
         gasto: this.detalheDoGasto(campos, contas),
       };
@@ -359,12 +363,18 @@ export class ServicoCaptura {
 
   /**
    * O que a frase do gasto não disse: a conta é a única ativa (com mais de uma, fica vazia para a
-   * pessoa escolher) e a categoria vem da regra, do lançamento igual anterior ou do nome de uma
-   * categoria de gasto na descrição. A data vazia fica vazia (é hoje, no lançamento), para o "Na
-   * verdade é tarefa" não ganhar um prazo que a frase não deu.
+   * pessoa escolher; se a frase disse um meio que nenhuma conta tem, como "no crédito" sem cartão,
+   * também) e a categoria vem da regra, do lançamento igual anterior ou do nome de uma categoria de
+   * gasto na descrição. A data vazia fica vazia (é hoje, no lançamento), para o "Na verdade é
+   * tarefa" não ganhar um prazo que a frase não deu.
    */
-  private completarGasto(campos: CamposCaptura, contas: readonly Conta[]): CamposCaptura {
-    const contaId = campos.contaId ?? (contas.length === 1 ? contas[0]!.id : null);
+  private completarGasto(
+    campos: CamposCaptura,
+    contas: readonly Conta[],
+    disseAConta: boolean,
+  ): CamposCaptura {
+    const unica = !disseAConta && contas.length === 1 ? contas[0]!.id : null;
+    const contaId = campos.contaId ?? unica;
     return {
       ...campos,
       contaId,
@@ -585,14 +595,23 @@ export function alternativasDe(tipo: TipoCaptura): TipoLancavel[] {
 }
 
 /**
- * O que a prévia do gasto diz quando falta algo para lançar: a conta (nenhuma cadastrada, ou mais
- * de uma e a frase não disse qual) ou o valor.
+ * O que a prévia do gasto diz quando falta algo para lançar (a conta: nenhuma cadastrada, ou a frase
+ * não disse qual; o valor) ou quando o valor dito em reais vai para uma conta de outra moeda.
  */
-function avisoDoGasto(campos: CamposCaptura, contas: readonly Conta[]): string | null {
+function avisoDoGasto(campos: CamposCaptura, contas: readonly Conta[], emReais: boolean): string | null {
   if (contas.length === 0) return AVISO_GASTO_SEM_CONTAS;
-  if (campos.contaId === null) return AVISO_ESCOLHA_A_CONTA;
+  const conta = contas.find((c) => c.id === campos.contaId);
+  if (!conta) return AVISO_ESCOLHA_A_CONTA;
   if (campos.valorCentavos === null || campos.valorCentavos <= 0) return MENSAGEM_GASTO_SEM_VALOR;
+  if (emReais && conta.moeda !== MOEDA_PADRAO) return AVISO_OUTRA_MOEDA(conta.nome, conta.moeda);
   return null;
+}
+
+/** Se a frase disse o valor em reais ("R$ 45", "45 reais"), não só o número. */
+function valorEmReais(texto: string, trechos: readonly TrechoReconhecido[]): boolean {
+  return trechos.some(
+    (t) => t.campo === "valorCentavos" && /r\$|\breais?\b/i.test(texto.slice(t.inicio, t.fim)),
+  );
 }
 
 /** As palavras de um texto, sem acento e em minúsculas, como o entendedor de frases as lê. */

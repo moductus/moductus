@@ -1134,9 +1134,13 @@ function reconhecerValor(p: readonly Palavra[], i: number, contas: readonly Cont
   if (i === 0 && DEPOIS_DO_VALOR_SOLTO.has(depois) && !(depois === "de" && MESES.has(forma(p, 2) ?? ""))) {
     return achou(0, 1, v);
   }
-  // No meio da frase, o número logo antes da conta ("uber 23 no crédito").
-  if (i > 0 && reconhecerConta(p, i + 1, contas) !== null) return achou(i, i + 1, v);
-  return null;
+  // No meio da frase, só o número com centavos logo antes da conta ("ifood 58,90 no cartão"), ou o
+  // de dois dígitos ou mais logo depois de uma palavra só e antes do meio de pagamento ("uber 23 no
+  // crédito"). "levar 2 no cartão", "capítulo 5 no crédito" e "treino 3 em casa" não são gasto.
+  if (i === 0 || reconhecerConta(p, i + 1, contas) === null) return null;
+  const comCentavos = /[.,]\d{1,2}$/.test(f ?? "");
+  const inteiroDepoisDeUmaPalavra = i === 1 && /^\d{2,}$/.test(f ?? "") && depoisVemMeio(p, i + 1);
+  return comCentavos || inteiroDepoisDeUmaPalavra ? achou(i, i + 1, v) : null;
 }
 
 // Conta do gasto: "no débito", "no crédito", "no pix", "em dinheiro", "no Nubank", "no cartão
@@ -1199,14 +1203,13 @@ function contasPeloNome(
 
 /**
  * Depois de "no", "na", "pelo", "com (o)", "em": o meio ("débito", "crédito", "cartão", "pix",
- * "dinheiro", "conta"), com ou sem o nome da conta, ou só o nome. O meio sozinho vale mesmo sem
- * conta que sirva (a captura pede a conta); o nome sozinho só vale se for de uma conta. Mais de uma
- * conta servindo, o trecho sai e a conta fica vazia, para a pessoa escolher.
+ * "dinheiro", "conta"), com ou sem o nome da conta, ou só o nome (depois de "em", só o meio). O meio
+ * sozinho vale mesmo sem conta que sirva (a captura pede a conta); o nome sozinho só vale se for de
+ * uma conta. Mais de uma conta servindo, o trecho sai e a conta fica vazia, para a pessoa escolher.
  */
 function reconhecerConta(p: readonly Palavra[], i: number, contas: readonly ContaPreparada[]): Achado | null {
   if (!ANTES_DA_CONTA.has(forma(p, i) ?? "")) return null;
-  let k = i + 1;
-  if (forma(p, i) === "com" && (forma(p, k) === "o" || forma(p, k) === "a")) k++;
+  const k = depoisDaPreposicao(p, i);
   const achou = (fim: number, servem: readonly ContaPreparada[]): Achado => ({
     inicio: i,
     fim,
@@ -1231,8 +1234,22 @@ function reconhecerConta(p: readonly Palavra[], i: number, contas: readonly Cont
     const preferidas = meio.map((tipos) => contas.filter((c) => tipos.includes(c.tipo)));
     return achou(fim, preferidas.find((c) => c.length > 0) ?? []);
   }
+  // "em" só com o meio ("em dinheiro"): "treino em casa" não é a conta Casa.
+  if (forma(p, i) === "em") return null;
   const nome = contasPeloNome(p, k, contas);
   return nome === null ? null : achou(nome.fim, nome.contas);
+}
+
+/** Onde começa o que vem depois da preposição da conta ("com o cartão" pula o "o"). */
+function depoisDaPreposicao(p: readonly Palavra[], i: number): number {
+  const comArtigo = forma(p, i) === "com" && (forma(p, i + 1) === "o" || forma(p, i + 1) === "a");
+  return comArtigo ? i + 2 : i + 1;
+}
+
+/** Se em `i` vem um meio de pagamento ("no crédito", "pelo pix"), não só o nome de uma conta. */
+function depoisVemMeio(p: readonly Palavra[], i: number): boolean {
+  const meio = forma(p, depoisDaPreposicao(p, i)) ?? "";
+  return ANTES_DA_CONTA.has(forma(p, i) ?? "") && MEIOS.has(meio) && meio !== "conta";
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1469,7 +1486,7 @@ function acertaODia(regra: Regra, dia: string): boolean {
  * saiu algo. O sinal colado num trecho tirado sai junto, e o conector que ficou na ponta ("45 de
  * mercado") também, menos no conteúdo da nota e da memória, que fica como foi escrito. No gasto, o
  * título é a descrição, e o "no" que sobra no começo também sai ("gastei 120 no posto" é "posto").
- * Se não sobra nada, o título é a frase inteira.
+ * Se não sobra nada, o título é a frase inteira; no gasto, "Gasto".
  */
 function titulo(
   texto: string,
@@ -1509,7 +1526,8 @@ function titulo(
     saida += texto.slice(palavra.inicio, palavra.fim);
     anterior = i;
   }
-  if (primeira < 0 || saida === "") saida = texto.replace(/[\s\p{Cc}]+/gu, " ").trim();
+  // O gasto que só disse o valor ("gastei 50") tem a descrição padrão.
+  if (primeira < 0 || saida === "") saida = gasto ? "Gasto" : texto.replace(/[\s\p{Cc}]+/gu, " ").trim();
   return cortar(saida, TAMANHO_DO_TITULO).trim();
 }
 

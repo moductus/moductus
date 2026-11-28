@@ -1,5 +1,5 @@
-import { falarCentavos, formatarCentavos, MOEDA_PADRAO, simboloDaMoeda } from "@moductus/contrato";
-import { usePrivacidade } from "./privacidade.ts";
+import { falarCentavos, formatarCentavos } from "@moductus/contrato";
+import { mascaraDoValor, usePrivacidade } from "./privacidade.ts";
 import { Sensivel } from "./TextoSensivel.tsx";
 import "./Valor.css";
 
@@ -42,7 +42,7 @@ export function Valor({ centavos, moeda, sinal, semCentavos, transferencia, clas
       className={classes}
       data-tom={tom}
       mascarado={mascarado}
-      mascara={`${simboloDaMoeda(moeda ?? MOEDA_PADRAO)} •••`}
+      mascara={mascaraDoValor(moeda)}
       lido={mascarado ? "valor escondido" : falarCentavos(quantia, { moeda, sinal: comSinal, semCentavos })}
     >
       {texto}

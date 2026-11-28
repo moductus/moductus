@@ -397,6 +397,34 @@ describe("a conta do gasto", () => {
     });
   });
 
+  // Número solto no meio da frase não é valor (ADR-0034): só com centavos, R$ ou "reais", ou o de
+  // dois dígitos depois de uma palavra só e antes do meio de pagamento ("uber 23 no crédito").
+  const comCasa = [...CONTAS, { id: "casa", nome: "Casa", tipo: "corrente" as const }];
+  test.each(["levar 2 no cartão", "capítulo 5 no crédito", "ligar pro banco 2 no pix", "treino 3 em casa"])(
+    "%s continua tarefa, com a frase inteira no título",
+    (frase) => {
+      expect(conta(frase, comCasa)).toEqual({ tipo: "tarefa", titulo: frase, contaId: null, valor: null });
+    },
+  );
+
+  test('"em" com o nome de uma conta não é a conta; com o meio, é', () => {
+    expect(conta("R$ 50 de pão em casa", comCasa)).toEqual({
+      tipo: "gasto",
+      titulo: "pão em casa",
+      contaId: null,
+      valor: 5000,
+    });
+    expect(conta("R$ 50 de pão em dinheiro", comCasa)).toMatchObject({ titulo: "pão", contaId: "carteira" });
+    expect(conta("ifood 58,90 no Nubank")).toMatchObject({ tipo: "gasto", contaId: "nubank", valor: 5890 });
+    // Inteiro antes só do nome da conta não basta: precisa do meio.
+    expect(conta("padaria 12 no Nubank")).toMatchObject({ tipo: "tarefa", titulo: "padaria 12 no Nubank" });
+  });
+
+  test("o gasto que só disse o valor tem a descrição padrão", () => {
+    expect(conta("gastei 50")).toMatchObject({ tipo: "gasto", titulo: "Gasto", valor: 5000 });
+    expect(conta("45 no débito")).toMatchObject({ tipo: "gasto", titulo: "Gasto", contaId: "nubank" });
+  });
+
   test("nome que não é de conta fica no título; tarefa leva a conta no título", () => {
     expect(conta("45 de mercado no centro")).toMatchObject({ titulo: "mercado no centro", contaId: null });
     expect(conta("R$ 200 na conta de luz")).toMatchObject({ titulo: "conta de luz", contaId: null });

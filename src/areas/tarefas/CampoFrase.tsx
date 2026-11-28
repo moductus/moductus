@@ -177,7 +177,10 @@ export function CampoFrase({ listas, hoje, contexto }: PropsCampoFrase) {
           {pedacosDoEntendi(lancamento, listas, hoje).map((pedaco, i) => (
             <Selo key={i}>{pedaco}</Selo>
           ))}
-          {atual?.aviso && <span className="tarefas-entendi-aviso">{atual.aviso}</span>}
+          {/* O aviso do gasto fala da conta, e aqui o gasto vai como tarefa: o Entendi já diz isso. */}
+          {atual?.aviso && atual.tipo !== "gasto" && (
+            <span className="tarefas-entendi-aviso">{atual.aviso}</span>
+          )}
         </div>
       )}
       {erro && (

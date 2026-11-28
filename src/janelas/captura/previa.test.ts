@@ -8,6 +8,10 @@ import {
   ERRO_HORA,
   ERRO_TITULO,
   ERRO_VALOR,
+  AVISO_CONTA_COM_TAB,
+  AVISO_VALOR_COM_PRIVACIDADE,
+  AVISO_VALOR_COM_TAB,
+  avisoDoGastoNaJanela,
   exemploDoCampo,
   formatarCampo,
   formatarDia,
@@ -147,6 +151,38 @@ describe("os campos de cada tipo", () => {
     expect(exemploDoCampo("dia", "gasto")).toBe("Hoje");
     expect(exemploDoCampo("dia", "tarefa")).toBe("sem dia");
     expect(mesPorExtenso("2026-10")).toBe("Outubro");
+  });
+
+  it("o aviso do gasto ganha o Tab aqui e segue os campos como estão", () => {
+    const pedeConta = "Qual conta? Diga na frase (no débito, no Nubank).";
+    const semConta = previa({
+      tipo: "gasto",
+      campos: { ...VAZIOS, valorCentavos: 4500 },
+      aviso: pedeConta,
+    });
+    const aviso = (
+      p: PreviaCaptura,
+      campos: Partial<CamposCaptura>,
+      mascarado = false,
+      contexto = CONTEXTO,
+    ) => avisoDoGastoNaJanela(p, { ...p.campos, ...campos }, contexto, mascarado);
+    expect(aviso(semConta, {})).toBe(`${pedeConta} Ou escolha com Tab.`);
+    // Escolhida a conta, o aviso sai; sem conta cadastrada, não há o que escolher.
+    expect(aviso(semConta, { contaId: "01NUBANK" })).toBeNull();
+    const cadastre = "Para lançar o gasto, cadastre uma conta em Finanças.";
+    expect(aviso({ ...semConta, aviso: cadastre }, {}, false, { ...CONTEXTO, contas: [] })).toBe(cadastre);
+    // A conta tirada no campo pede de novo; o valor que faltar diz como preencher.
+    const pronta = previa({
+      tipo: "gasto",
+      campos: { ...VAZIOS, valorCentavos: 4500, contaId: "01NUBANK" },
+    });
+    expect(aviso(pronta, { contaId: null })).toBe(AVISO_CONTA_COM_TAB);
+    expect(aviso(pronta, { valorCentavos: null })).toBe(AVISO_VALOR_COM_TAB);
+    expect(aviso(pronta, { valorCentavos: null }, true)).toBe(AVISO_VALOR_COM_PRIVACIDADE);
+    // O da moeda vale enquanto a conta for a da prévia.
+    const moeda = { ...pronta, aviso: "O valor está em reais, e Conta em dólar é em USD: confira a conta." };
+    expect(aviso(moeda, {})).toBe(moeda.aviso);
+    expect(aviso(moeda, { contaId: "01OUTRA" })).toBeNull();
   });
 });
 

@@ -737,7 +737,8 @@ describe("painel Tarefas", () => {
   });
 
   it("gasto sem conta: a prévia pede a conta, o Enter espera e dá para lançar como outro tipo", async () => {
-    const aviso = "Qual conta? Diga na frase (no débito, no Nubank) ou escolha com Tab.";
+    // O painel não tem Tab: o aviso do serviço não fala dele.
+    const aviso = "Qual conta? Diga na frase (no débito, no Nubank).";
     servidor.entender = async ({ texto }) => ({
       ...previaDe(texto, { titulo: "Mercado", valorCentavos: 4500 }),
       tipo: "gasto",

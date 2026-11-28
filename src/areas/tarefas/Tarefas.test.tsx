@@ -487,6 +487,33 @@ describe("Tarefas · o campo em linguagem natural", () => {
     expect(pedidosDe("captura.lancar")[0]).toMatchObject({ campos: { dia: HOJE, listaId: null } });
   });
 
+  it("aqui o gasto vai como tarefa, sem o aviso da conta, que é da captura", async () => {
+    responder({});
+    falso.servidor["captura.entender"] = previa(
+      { titulo: "mercado", dia: null, hora: null, listaId: null, valorCentavos: 4500 },
+      {
+        texto: "45 de mercado",
+        tipo: "gasto",
+        trechos: [],
+        alternativas: ["tarefa", "nota"],
+        aviso: "Qual conta? Diga na frase (no débito, no Nubank).",
+        gasto: { conta: null, categoria: "Mercado", orcamento: null },
+      },
+    );
+    falso.servidor["captura.lancar"] = {
+      id: "c3",
+      tipo: "tarefa",
+      itemId: "t11",
+      desfazerAte: AGORA.toISOString(),
+    };
+    await montar();
+    const campo = await digitar("45 de mercado");
+    await act(async () => vi.advanceTimersByTime(ESPERA_PREVIA_MS));
+    expect(por(".tarefas-entendi")?.textContent).toBe("Entendi:tarefaquinta, 8 outEntrada");
+    await tecla(campo, "Enter");
+    expect(pedidosDe("captura.lancar")[0]).toMatchObject({ tipo: "tarefa" });
+  });
+
   it("o modelo só entra depois da pausa longa e só na frase que o código não entendeu", async () => {
     responder({});
     falso.servidor["captura.entender"] = (p: { texto: string }) =>

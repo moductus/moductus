@@ -1,3 +1,4 @@
+import { MOEDA_PADRAO, simboloDaMoeda } from "@moductus/contrato";
 import { createContext, useContext } from "react";
 
 /**
@@ -8,6 +9,9 @@ import { createContext, useContext } from "react";
 export const PrivacidadeContexto = createContext(false);
 
 export const usePrivacidade = () => useContext(PrivacidadeContexto);
+
+/** O desenho no lugar de um valor com o modo ligado ("R$ •••"), o mesmo em toda tela. */
+export const mascaraDoValor = (moeda: string = MOEDA_PADRAO) => `${simboloDaMoeda(moeda)} •••`;
 
 /**
  * O atalho que liga e desliga o modo, como está na configuração ("Ctrl+Alt+H"; vazio é sem atalho),

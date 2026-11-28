@@ -1,13 +1,12 @@
 import {
   formatarCentavos,
   LISTA_ENTRADA,
-  MOEDA_PADRAO,
-  simboloDaMoeda,
   type Lista,
   type PreviaCaptura,
   type Tarefa,
   type TipoCaptura,
 } from "@moductus/contrato";
+import { mascaraDoValor } from "../../componentes/privacidade.ts";
 import { diaCurto, diaPassado, horaDosMinutos, minutosDaHora } from "./dia.ts";
 
 /**
@@ -172,7 +171,7 @@ export function chipsDaPrevia(previa: PreviaCaptura, mascarado = false): string[
     chips.push(lembreteDaTarefa(campos.hora, campos.lembreteMinutosAntes));
   }
   if (previa.tipo === "gasto" && campos.valorCentavos !== null) {
-    chips.push(mascarado ? `${simboloDaMoeda(MOEDA_PADRAO)} •••` : formatarCentavos(campos.valorCentavos));
+    chips.push(mascarado ? mascaraDoValor() : formatarCentavos(campos.valorCentavos));
   }
   if (previa.tipo === "gasto" && previa.gasto?.categoria) chips.push(previa.gasto.categoria);
   if (previa.tipo === "gasto" && previa.gasto?.conta) chips.push(previa.gasto.conta);

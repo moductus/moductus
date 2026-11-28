@@ -29,6 +29,7 @@ import {
   AVISO_GASTO_SEM_CONTAS,
   AVISO_LEMBRETE_VIRA_TAREFA,
   AVISO_MEMORIA,
+  AVISO_OUTRA_MOEDA,
   ErroDaCaptura,
   MENSAGEM_DESFAZER_SUMIU,
   MENSAGEM_EVENTO_SEM_DIA,
@@ -375,6 +376,31 @@ describe("gasto", () => {
     const itau = await m.captura.entender({ texto: "45 de mercado no débito do Itaú" });
     expect(itau.aviso).toBeNull();
     expect(itau.gasto?.conta).toBe("Itaú");
+  });
+
+  test("o meio que nenhuma conta tem não cai na conta única: a prévia pede a conta", async () => {
+    const m = montar();
+    m.contas.criarConta({ nome: "Nubank", tipo: "corrente" });
+    const previa = await m.captura.entender({ texto: "45 no crédito" });
+    expect(previa).toMatchObject({
+      tipo: "gasto",
+      campos: { titulo: "Gasto", contaId: null },
+      aviso: AVISO_ESCOLHA_A_CONTA,
+    });
+  });
+
+  test("valor dito em reais numa conta de outra moeda avisa; o número sozinho, não", async () => {
+    const m = montar();
+    m.contas.criarConta({ nome: "Conta em dólar", tipo: "corrente", moeda: "USD" });
+    const emReais = await m.captura.entender({ texto: "R$ 45 de mercado" });
+    expect(emReais.aviso).toBe(AVISO_OUTRA_MOEDA("Conta em dólar", "USD"));
+    expect((await m.captura.entender({ texto: "45 reais de mercado" })).aviso).toBe(
+      AVISO_OUTRA_MOEDA("Conta em dólar", "USD"),
+    );
+    expect((await m.captura.entender({ texto: "45 de mercado" })).aviso).toBeNull();
+    // O aviso não impede: o gasto se lança na moeda da conta.
+    await m.captura.lancar({ texto: "R$ 45 de mercado", tipo: "gasto", campos: emReais.campos });
+    expect(m.lancamentos.lancamentos().itens[0]).toMatchObject({ valorCentavos: -4500, moeda: "USD" });
   });
 
   test("lança na conta e na categoria, saindo dela, e desfaz por 10 s", async () => {

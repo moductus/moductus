@@ -95,7 +95,7 @@ function entendedor(dados: unknown): PreviaCaptura {
       },
       trechos: [],
       alternativas: ["tarefa", "nota"],
-      aviso: semConta ? "Qual conta? Diga na frase (no débito, no Nubank) ou escolha com Tab." : null,
+      aviso: semConta ? "Qual conta? Diga na frase (no débito, no Nubank)." : null,
       entendidoPor: "codigo",
       gasto: {
         conta: semConta ? null : "Nubank",
@@ -594,8 +594,9 @@ describe("gasto", () => {
     await montar();
     await digitar(frase(), "45 de mercado");
     await passar(100);
+    // O serviço não fala de Tab (o aviso vale também no painel Hoje); a janela acrescenta.
     expect(texto(".captura-corpo .captura-linha")).toBe(
-      "Qual conta? Diga na frase (no débito, no Nubank) ou escolha com Tab.",
+      "Qual conta? Diga na frase (no débito, no Nubank). Ou escolha com Tab.",
     );
     expect((campo("Conta") as HTMLSelectElement).value).toBe("");
     expect(recipiente.querySelector(".captura-lancar")!.getAttribute("aria-disabled")).toBe("true");

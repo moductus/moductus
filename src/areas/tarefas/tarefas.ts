@@ -416,12 +416,13 @@ export interface Lancamento {
 }
 
 /**
- * O que o Enter lança a partir da prévia. Gasto e memória ainda não chegaram: vão como a primeira
- * alternativa da prévia, com o aviso dela na tela. Na tarefa, o que a frase não disse vem da vista aberta: escrever
- * "comprar pão" no Hoje é para hoje, numa lista é para ela.
+ * O que o Enter lança a partir da prévia. Na área Tarefas o gasto vai como tarefa (a primeira
+ * alternativa que a captura oferece): quem lança gasto, com conta e categoria, é a captura rápida e
+ * o painel Hoje. A memória, que ainda não chegou, vai como nota. Na tarefa, o que a frase não disse
+ * vem da vista aberta: escrever "comprar pão" no Hoje é para hoje, numa lista é para ela.
  */
 export function lancamentoDaPrevia(previa: PreviaCaptura, contexto: ContextoDaFrase): Lancamento {
-  // O contrato já lança gasto, mas quem o lança é a captura com a Tula; aqui ele segue a prévia.
+  // Aqui o gasto não se lança como gasto: vai como tarefa, com a frase inteira nas notas.
   const lancavel = TipoLancavel.exclude(["gasto"]).safeParse(previa.tipo);
   // O que ainda não chegou vai como a primeira alternativa que a captura oferece (memória é nota).
   const tipo: TipoLancavel = lancavel.success ? lancavel.data : (previa.alternativas[0] ?? "tarefa");

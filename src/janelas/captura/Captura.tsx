@@ -13,6 +13,7 @@ import { useServico } from "../../nativo/eventos.ts";
 import { servico, useCanal } from "../../servico/conexao.ts";
 import {
   alternativasPara,
+  avisoDoGastoNaJanela,
   camposDoTipo,
   ehLancavel,
   exemploDoCampo,
@@ -121,6 +122,7 @@ export function Captura() {
   const faltaNoGasto =
     c.tipo === "gasto" && c.campos !== null && (c.campos.contaId === null || c.campos.valorCentavos === null);
   const pronto = c.atual && lancavel && !faltaNoGasto && errosCampos.length === 0 && !c.lancando;
+  const mascarado = usePrivacidade();
 
   // A parada 4 do tour: a frase de exemplo já entendida, só para ver; nada se lança.
   const tour = useTour();
@@ -205,9 +207,13 @@ export function Captura() {
   };
 
   // O aviso do tipo (gasto, memória, lembrete que vira tarefa) vale para o tipo que o serviço deu.
-  // O do gasto é o que falta para lançar, e some quando a pessoa preenche com Tab.
+  // O do gasto segue os campos como estão, com o Tab que só esta janela tem.
   const aviso =
-    c.previa && c.tipo === c.previa.tipo && (c.tipo !== "gasto" || faltaNoGasto) ? c.previa.aviso : null;
+    !c.previa || c.tipo !== c.previa.tipo
+      ? null
+      : c.tipo === "gasto" && c.campos
+        ? avisoDoGastoNaJanela(c.previa, c.campos, contexto, mascarado)
+        : c.previa.aviso;
   // O que o leitor de tela ouve quando muda: a região fica sempre montada, para o anúncio sair.
   const anuncio =
     c.previa && c.tipo

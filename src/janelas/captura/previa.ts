@@ -196,6 +196,33 @@ export function formatarCampo(campo: CampoCaptura, campos: CamposCaptura, contex
   }
 }
 
+export const AVISO_CONTA_COM_TAB = "Qual conta? Escolha com Tab.";
+export const AVISO_VALOR_COM_TAB = "O gasto precisa de um valor: preencha com Tab.";
+export const AVISO_VALOR_COM_PRIVACIDADE =
+  "O gasto precisa de um valor. Com o modo privacidade ligado, o valor não se edita aqui: escreva-o na frase.";
+
+/**
+ * O aviso do gasto nesta janela, pelos campos como estão agora: o do serviço não fala de Tab (vale
+ * também no painel Hoje), e aqui a conta e o valor se corrigem com ele. Escolhida a conta e dito o
+ * valor, sobra só o aviso da moeda da conta, enquanto a conta for a da prévia.
+ */
+export function avisoDoGastoNaJanela(
+  previa: PreviaCaptura,
+  campos: CamposCaptura,
+  contexto: Contexto,
+  mascarado: boolean,
+): string | null {
+  if (campos.contaId === null) {
+    const doServico = previa.campos.contaId === null ? previa.aviso : null;
+    // Sem conta cadastrada não há o que escolher: vale o "cadastre uma conta" do serviço.
+    if (contexto.contas.length === 0) return doServico;
+    return doServico === null ? AVISO_CONTA_COM_TAB : `${doServico} Ou escolha com Tab.`;
+  }
+  if (campos.valorCentavos === null) return mascarado ? AVISO_VALOR_COM_PRIVACIDADE : AVISO_VALOR_COM_TAB;
+  const daPrevia = previa.campos.contaId !== null && previa.campos.valorCentavos !== null;
+  return daPrevia && campos.contaId === previa.campos.contaId ? previa.aviso : null;
+}
+
 const MESES_POR_EXTENSO = [
   "Janeiro",
   "Fevereiro",
