@@ -46,6 +46,8 @@ import { estruturadorPeloRuntime, ServicoComprovante } from "./areas/financas/co
 import { RepositorioLancamentos, ServicoLancamentos } from "./areas/financas/lancamentos.ts";
 import { atendentesDoOrcamento } from "./areas/financas/canal-orcamento.ts";
 import { RepositorioOrcamento, ServicoOrcamento } from "./areas/financas/orcamento.ts";
+import { atendentesDasRecorrencias } from "./areas/financas/canal-recorrencias.ts";
+import { RepositorioRecorrencias, ServicoRecorrencias } from "./areas/financas/recorrencias.ts";
 import { atendentesDoFoco, ouvirAtalhoDoFoco } from "./areas/foco/canal.ts";
 import { RepositorioFoco, ServicoFoco } from "./areas/foco/foco.ts";
 import { RepositorioLembretes, ServicoLembretes } from "./areas/lembretes/lembretes.ts";
@@ -535,6 +537,13 @@ const dividas = new ServicoDividas(
   { lancamentos, lerFuso: () => repositorioConfig.ler().dia.fuso },
   { mudou: (mudanca) => servidor?.emitir("financas.mudou", mudanca) },
 );
+// Recorrentes (F4-12): a próxima data pela regra do relógio do dia e a detecção que só sugere; as
+// sugestões respondidas ficam em vigias_marcas, deste PC.
+const recorrencias = new ServicoRecorrencias(
+  new RepositorioRecorrencias(banco),
+  { lerFuso: () => repositorioConfig.ler().dia.fuso, marcas: new RepositorioMarcasDosVigias(banco) },
+  { mudou: (mudanca) => servidor?.emitir("financas.mudou", mudanca) },
+);
 // As ferramentas da Alba sobre as áreas do dia (F3-26); o `tarefas.criar` vale também para o Nuno.
 catalogo.registrar(
   ...ferramentasTarefas(tarefas, tempoDoDia),
@@ -757,18 +766,12 @@ servidor = await abrirServidorWs(token, {
   ...atendentesDosLancamentos(lancamentos),
   ...atendentesDoOrcamento(orcamento),
   ...atendentesDasDividas(dividas),
+  ...atendentesDasRecorrencias(recorrencias),
   ...atendentesDosArquivos(autorizacoesDeArquivo),
   ...atendentesDoComprovante(comprovante),
   // O dinheiro (F4-07): o contrato já tem os métodos e o serviço responde que ainda não estão
   // disponíveis. Cada tarefa que implementa uma área (F4-08 a F4-15, F4-19, F4-20) tira os dela daqui.
   ...semAtendente([
-    "financas.recorrentes",
-    "financas.criarRecorrente",
-    "financas.definirRecorrente",
-    "financas.apagarRecorrente",
-    "financas.sugestoesRecorrentes",
-    "financas.aceitarRecorrente",
-    "financas.recusarRecorrente",
     "financas.relatorio",
     "financas.gastoCom",
     "financas.vencimentos",
