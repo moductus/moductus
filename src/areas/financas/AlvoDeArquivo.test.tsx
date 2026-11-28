@@ -4,7 +4,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { auditar } from "../../teste/acessibilidade.ts";
-import { AlvoDeArquivo, tamanhoLegivel } from "./AlvoDeArquivo.tsx";
+import { AlvoDeArquivo, EscolherArquivo, tamanhoLegivel } from "./AlvoDeArquivo.tsx";
 
 type EventoSoltar =
   | { type: "enter"; paths: string[] }
@@ -59,11 +59,15 @@ const AUTORIZACAO: AutorizacaoArquivo = {
 let raiz: Root | null = null;
 let recipiente: HTMLElement;
 
-async function montar(aoAutorizar?: (a: AutorizacaoArquivo) => void, compacto = false) {
+async function montar(aoAutorizar?: (a: AutorizacaoArquivo) => void, soBotao = false) {
   recipiente = document.createElement("div");
   document.body.appendChild(recipiente);
   raiz = createRoot(recipiente);
-  await act(async () => raiz!.render(<AlvoDeArquivo aoAutorizar={aoAutorizar} compacto={compacto} />));
+  await act(async () =>
+    raiz!.render(
+      soBotao ? <EscolherArquivo aoAutorizar={aoAutorizar} /> : <AlvoDeArquivo aoAutorizar={aoAutorizar} />,
+    ),
+  );
 }
 
 async function soltar(evento: EventoSoltar) {
@@ -76,6 +80,7 @@ const estado = () => recipiente.querySelector(".alvo-arquivo-estado");
 beforeEach(() => {
   falso.pedidos.length = 0;
   falso.parou = 0;
+  falso.soltar = null;
   falso.escolher.mockReset();
   falso.responder = (metodo) =>
     metodo === "arquivos.autorizar" ? Promise.resolve(AUTORIZACAO) : Promise.reject(new Error(metodo));
@@ -180,13 +185,45 @@ describe("alvo de soltar das Finanças (ADR-0044)", () => {
   });
 
   it("sai de cena e para de ouvir a janela; nome acessível em tudo", async () => {
-    await montar(undefined, true);
+    await montar();
     expect(alvo().getAttribute("aria-label")).toBe("Extrato ou comprovante");
     expect(auditar(recipiente)).toEqual([]);
     act(() => raiz?.unmount());
     raiz = null;
     await act(async () => {});
     expect(falso.parou).toBe(1);
+  });
+});
+
+describe("Escolher arquivo do painel Finanças (plano B do ADR-0044)", () => {
+  it("só o botão: sem alvo, sem convite a soltar e sem ouvir o arrastar da janela", async () => {
+    await montar(undefined, true);
+    expect(alvo()).toBeNull();
+    const secao = recipiente.querySelector("section")!;
+    expect(secao.getAttribute("aria-label")).toBe("Extrato ou comprovante");
+    expect(recipiente.querySelectorAll("button")).toHaveLength(1);
+    expect(recipiente.textContent).toBe("Escolher arquivo");
+    expect(falso.soltar).toBeNull();
+    expect(auditar(recipiente)).toEqual([]);
+  });
+
+  it("o diálogo escolhe, o caminho vai ao arquivos.autorizar e o recebido aparece", async () => {
+    falso.escolher.mockResolvedValue("C:\\Users\\eu\\Downloads\\Extrato Nubank.ofx");
+    const aoAutorizar = vi.fn();
+    await montar(aoAutorizar, true);
+
+    await act(async () => (recipiente.querySelector("button") as HTMLButtonElement).click());
+
+    expect(falso.escolher).toHaveBeenCalledWith("extrato");
+    expect(falso.pedidos).toEqual([
+      {
+        metodo: "arquivos.autorizar",
+        dados: { caminho: "C:\\Users\\eu\\Downloads\\Extrato Nubank.ofx", finalidade: "extrato" },
+      },
+    ]);
+    expect(aoAutorizar).toHaveBeenCalledWith(AUTORIZACAO);
+    expect(estado()?.getAttribute("data-autorizacao")).toBe(AUTORIZACAO.id);
+    expect(estado()?.textContent).toBe("Extrato Nubank.ofx recebido, 23 KB.");
   });
 });
 

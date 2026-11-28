@@ -167,6 +167,16 @@ describe("Tema e dock", () => {
 });
 
 describe("Atalhos", () => {
+  // Os motivos como a casca escreve (src-tauri/src/atalhos.rs, `recusado`).
+  const recusa = (combinacao: string) =>
+    `O Windows não deixou registrar ${combinacao}: outro programa já usa essa combinação`;
+  const RECUSA_ESPACO = recusa("Ctrl+Alt+Espaço");
+  const RECUSA_J = recusa("Ctrl+Alt+J");
+  const RECUSA_K = recusa("Ctrl+Alt+K");
+  const RECUSA_H = recusa("Ctrl+Alt+H");
+  const linhaDoAtalho = (nome: string) =>
+    todos(".config-atalho").find((l) => l.querySelector(`button[aria-label^="${nome}:"]`))!;
+
   it("lê a combinação do teclado pela tecla física e espera a tecla comum", () => {
     const tecla = { ctrlKey: true, altKey: true, shiftKey: false, metaKey: false };
     expect(combinacaoDoTeclado({ ...tecla, key: "Alt", code: "AltLeft" })).toBeNull();
@@ -201,21 +211,30 @@ describe("Atalhos", () => {
     expect(campo.textContent).toBe("CtrlAltN");
   });
 
-  it("conflito: mostra o motivo que veio do serviço e o atalho anterior continua", async () => {
+  it("conflito: mostra o motivo que veio do serviço na linha do atalho e o anterior continua", async () => {
     servicoQueAceita();
     const aceitar = falso.responder;
     falso.responder = (metodo, dados) =>
-      metodo === "config.definir"
-        ? Promise.reject(new Error("Ctrl+Alt+K já está em uso por outro programa"))
-        : aceitar(metodo, dados);
+      metodo === "config.definir" ? Promise.reject(new Error(RECUSA_K)) : aceitar(metodo, dados);
     await montar(<SecaoAtalhos />);
     const campo = por('button[aria-label^="Captura rápida"]');
     await clicar(campo);
     await teclar(campo, { key: "k", code: "KeyK", ctrlKey: true, altKey: true });
-    expect(alerta()).toBe(
-      "Ctrl+Alt+K já está em uso por outro programa. O atalho anterior continua valendo.",
+    expect(todos('[role="alert"]')).toHaveLength(1);
+    expect(linhaDoAtalho("Captura rápida").querySelector('[role="alert"]')!.textContent).toBe(
+      `${RECUSA_K}. O atalho anterior continua valendo.`,
     );
     expect(campo.textContent).toBe("CtrlAltEspaço");
+  });
+
+  it("o atalho do foco tem a linha dele e troca como os outros", async () => {
+    servicoQueAceita();
+    await montar(<SecaoAtalhos />);
+    const campo = por('button[aria-label^="Iniciar ou pausar o foco"]');
+    expect(campo.textContent).toBe("CtrlAltP");
+    await clicar(campo);
+    await teclar(campo, { key: "f", code: "KeyF", ctrlKey: true, altKey: true });
+    expect(definicoes()).toEqual([{ atalhos: { ...CONFIG_PADRAO.atalhos, foco: "Ctrl+Alt+F" } }]);
   });
 
   it("o modo privacidade tem a linha dele, e sem atalho mostra o motivo que veio do serviço", async () => {
@@ -227,23 +246,97 @@ describe("Atalhos", () => {
       }),
     );
     await montar(<SecaoAtalhos />);
-    const linha = todos(".config-atalho")[3]!;
+    const linha = todos(".config-atalho")[4]!;
     const campo = linha.querySelector<HTMLElement>(".campo-atalho")!;
     expect(campo.getAttribute("aria-label")).toBe("Modo privacidade: sem atalho. Enter para trocar");
     expect(campo.textContent).toBe("sem atalho");
     expect(linha.querySelector('[role="alert"]')!.textContent).toBe(motivo);
   });
 
-  it("mostra a falha que a casca informou ao subir, na linha do atalho", async () => {
-    servicoQueAceita(
-      estadoBase({ falhasAtalhos: { captura: "Ctrl+Alt+Space já está em uso por outro programa" } }),
-    );
+  it("mostra a recusa do Windows na linha do atalho, e o aviso some ao trocar por uma combinação livre", async () => {
+    // A casca recusou Ctrl+Alt+Espaço ao subir; Ctrl+Alt+J também é de outro programa.
+    let atual = estadoBase({ falhasAtalhos: { captura: RECUSA_ESPACO } });
+    falso.responder = (metodo, dados) => {
+      if (metodo === "config.obter") return Promise.resolve(atual);
+      const atalhos = (dados as { atalhos: typeof CONFIG_PADRAO.atalhos }).atalhos;
+      const recusada = atalhos.captura === "Ctrl+Alt+J";
+      atual = {
+        ...atual,
+        config: { ...atual.config, atalhos },
+        falhasAtalhos: recusada ? { captura: RECUSA_J } : {},
+      };
+      return Promise.resolve(atual);
+    };
     await montar(<SecaoAtalhos />);
-    const linhas = todos(".config-atalho");
-    expect(linhas[2]!.querySelector('[role="alert"]')!.textContent).toBe(
-      "Ctrl+Alt+Space já está em uso por outro programa",
+    const aviso = () => linhaDoAtalho("Captura rápida").querySelector('[role="alert"]');
+    expect(aviso()!.querySelector("span")!.textContent).toBe(`${RECUSA_ESPACO}.`);
+    expect(todos('[role="alert"]')).toHaveLength(1);
+    expect(auditar(recipiente)).toEqual([]);
+
+    // "Escolher outra" leva ao campo da linha, já gravando.
+    const campo = por('button[aria-label^="Captura rápida"]');
+    await clicar(botao("Escolher outra"));
+    expect(document.activeElement).toBe(campo);
+    expect(campo.textContent).toContain("Pressione a combinação");
+
+    // Outra combinação tomada: fica pedida, e o aviso volta com ela.
+    await teclar(campo, { key: "j", code: "KeyJ", ctrlKey: true, altKey: true });
+    expect(campo.textContent).toBe("CtrlAltJ");
+    expect(aviso()!.querySelector("span")!.textContent).toBe(`${RECUSA_J}.`);
+
+    // Uma livre: o Windows registra e o aviso some.
+    await clicar(campo);
+    await teclar(campo, { key: "k", code: "KeyK", ctrlKey: true, altKey: true });
+    expect(campo.textContent).toBe("CtrlAltK");
+    expect(aviso()).toBeNull();
+    expect(definicoes()).toEqual([
+      { atalhos: { ...CONFIG_PADRAO.atalhos, captura: "Ctrl+Alt+J" } },
+      { atalhos: { ...CONFIG_PADRAO.atalhos, captura: "Ctrl+Alt+K" } },
+    ]);
+  });
+
+  it("a troca recusada numa linha já recusada pelo Windows não diz que o anterior continua valendo", async () => {
+    servicoQueAceita(estadoBase({ falhasAtalhos: { captura: RECUSA_ESPACO } }));
+    const aceitar = falso.responder;
+    const conflito = "Ctrl+Alt+N já é o atalho para abrir o Sistema";
+    falso.responder = (metodo, dados) =>
+      metodo === "config.definir" ? Promise.reject(new Error(conflito)) : aceitar(metodo, dados);
+    await montar(<SecaoAtalhos />);
+    const campo = por('button[aria-label^="Captura rápida"]');
+    await clicar(campo);
+    await teclar(campo, { key: "n", code: "KeyN", ctrlKey: true, altKey: true });
+    const alertas = [...linhaDoAtalho("Captura rápida").querySelectorAll('[role="alert"]')].map(
+      (a) => a.textContent,
     );
-    expect(linhas[0]!.querySelector('[role="alert"]')).toBeNull();
+    expect(alertas).toEqual([`${conflito}.`, `${RECUSA_ESPACO}.`]);
+    // O aviso do Windows continua com o caminho para trocar, ao lado do alerta e não dentro dele.
+    expect(botao("Escolher outra").closest('[role="alert"]')).toBeNull();
+    expect(botao("Escolher outra").closest(".config-atalho")).toBe(linhaDoAtalho("Captura rápida"));
+  });
+
+  it("a mesma combinação recusada pode ser pedida de novo; a que vale, não", async () => {
+    servicoQueAceita(estadoBase({ falhasAtalhos: { captura: RECUSA_ESPACO } }));
+    await montar(<SecaoAtalhos />);
+    const captura = por('button[aria-label^="Captura rápida"]');
+    await clicar(captura);
+    await teclar(captura, { key: " ", code: "Space", ctrlKey: true, altKey: true });
+    expect(definicoes()).toEqual([{ atalhos: CONFIG_PADRAO.atalhos }]);
+    const dock = por('button[aria-label^="Mostrar o dock"]');
+    await clicar(dock);
+    await teclar(dock, { key: "d", code: "KeyD", ctrlKey: true, altKey: true });
+    expect(definicoes()).toHaveLength(1);
+  });
+
+  it("a recusa que chega de outra janela aparece na linha sem precisar reabrir", async () => {
+    servicoQueAceita();
+    await montar(<SecaoAtalhos />);
+    expect(todos('[role="alert"]')).toHaveLength(0);
+    await act(async () =>
+      falso.ouvintes.get("config.mudou")!(estadoBase({ falhasAtalhos: { privacidade: RECUSA_H } })),
+    );
+    expect(linhaDoAtalho("Modo privacidade").querySelector('[role="alert"] span')!.textContent).toBe(
+      `${RECUSA_H}.`,
+    );
   });
 });
 
@@ -273,6 +366,23 @@ describe("Privacidade", () => {
     );
     expect(por('[role="switch"]').getAttribute("aria-checked")).toBe("true");
     expect(por(".config-privacidade-linha .atalho").textContent).toBe("CtrlShiftH");
+  });
+
+  it("o atalho que o Windows recusou não aparece como se valesse", async () => {
+    servicoQueAceita(
+      estadoBase({
+        config: { ...CONFIG_PADRAO, privacidade: { ativo: true } },
+        falhasAtalhos: {
+          privacidade: "O Windows não deixou registrar Ctrl+Alt+H: outro programa já usa essa combinação",
+        },
+      }),
+    );
+    await montar(<SecaoPrivacidade />);
+    expect(por(".config-privacidade-linha .atalho")).toBeNull();
+    expect(por(".config-privacidade-linha dd").textContent).toBe("recusado pelo Windowsmudar em Atalhos");
+    expect(por('[role="status"]').textContent).toBe(
+      "Modo privacidade ligado. O dock mostra o selo enquanto durar.",
+    );
   });
 
   it("o como fica mostra o antes inteiro e o depois mascarado, com o modo desligado ou ligado", async () => {

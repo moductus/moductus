@@ -26,9 +26,9 @@ function mensagem(erro: unknown): string {
 }
 
 /**
- * Escolher ou soltar o extrato ou o comprovante (ADR-0044): o caminho vai uma vez ao
+ * O extrato ou o comprovante escolhido ou solto (ADR-0044): o caminho vai uma vez ao
  * `arquivos.autorizar` e o que volta é a autorização de uso único, que a importação e o
- * comprovante consomem. Soltar vale em qualquer ponto da janela enquanto a área está aberta.
+ * comprovante consomem. `autorizar` recebe o caminho do soltar; `escolher` abre o diálogo.
  */
 export function useArquivoDoUsuario(aoAutorizar?: (autorizacao: AutorizacaoArquivo) => void) {
   const [estado, setEstado] = useState<Estado>({ fase: "parado" });
@@ -67,8 +67,6 @@ export function useArquivoDoUsuario(aoAutorizar?: (autorizacao: AutorizacaoArqui
     [aoAutorizar],
   );
 
-  const sobre = useSoltarArquivo((caminho) => void autorizar(caminho));
-
   const escolher = useCallback(async () => {
     try {
       const caminho = await escolherArquivoDoUsuario("extrato");
@@ -78,50 +76,17 @@ export function useArquivoDoUsuario(aoAutorizar?: (autorizacao: AutorizacaoArqui
     }
   }, [autorizar]);
 
-  return { estado, sobre, escolher };
+  return { estado, autorizar, escolher };
 }
 
-interface PropsAlvo {
-  /** No painel, a caixa é mais baixa e o texto, mais curto. */
-  compacto?: boolean;
+interface PropsArquivo {
   aoAutorizar?: (autorizacao: AutorizacaoArquivo) => void;
 }
 
-/**
- * O alvo de soltar da área e do painel Finanças (`AreaFinancas`, `PainelFinancas`; caixa tracejada
- * do `Comprovante`): o texto, o "Escolher arquivo" e, depois, o arquivo recebido ou o motivo da recusa.
- */
-export function AlvoDeArquivo({ compacto = false, aoAutorizar }: PropsAlvo) {
-  const { estado, sobre, escolher } = useArquivoDoUsuario(aoAutorizar);
-  const limiteExtrato = tamanhoLegivel(TAMANHO_MAXIMO_ARQUIVO.extrato);
-  const limiteImagem = tamanhoLegivel(TAMANHO_MAXIMO_ARQUIVO.comprovante);
-
+/** Depois da escolha: conferindo, o arquivo recebido ou o motivo da recusa. */
+function EstadoDoArquivo({ estado }: { estado: Estado }) {
   return (
-    <section
-      className="alvo-arquivo"
-      aria-label="Extrato ou comprovante"
-      data-sobre={sobre || undefined}
-      data-compacto={compacto || undefined}
-    >
-      <span className="alvo-arquivo-icone" aria-hidden="true">
-        <Icone nome="arquivos" tamanho={20} />
-      </span>
-      <p className="alvo-arquivo-titulo">
-        {sobre ? "Solte para conferir o arquivo" : "Solte aqui o extrato ou o comprovante"}
-      </p>
-      {!compacto && (
-        <p className="alvo-arquivo-dica">
-          Extrato em OFX, CSV, XML ou TXT, até {limiteExtrato}; comprovante em PNG, JPEG, BMP, GIF ou TIFF,
-          até {limiteImagem}. O arquivo não é copiado para o Moductus.
-        </p>
-      )}
-      <Botao
-        tamanho={compacto ? "pequeno" : "normal"}
-        onClick={() => void escolher()}
-        disabled={estado.fase === "conferindo"}
-      >
-        Escolher arquivo
-      </Botao>
+    <>
       {estado.fase === "conferindo" && (
         <p className="alvo-arquivo-estado" role="status">
           Conferindo o arquivo…
@@ -137,6 +102,53 @@ export function AlvoDeArquivo({ compacto = false, aoAutorizar }: PropsAlvo) {
           {estado.mensagem}
         </p>
       )}
+    </>
+  );
+}
+
+/**
+ * O alvo de soltar da área Finanças do Sistema (`AreaFinancas`; caixa tracejada do `Comprovante`):
+ * o texto, o "Escolher arquivo" e, depois, o arquivo recebido ou o motivo da recusa. Soltar vale em
+ * qualquer ponto da janela enquanto a área está aberta.
+ */
+export function AlvoDeArquivo({ aoAutorizar }: PropsArquivo) {
+  const { estado, autorizar, escolher } = useArquivoDoUsuario(aoAutorizar);
+  const sobre = useSoltarArquivo((caminho) => void autorizar(caminho));
+  const limiteExtrato = tamanhoLegivel(TAMANHO_MAXIMO_ARQUIVO.extrato);
+  const limiteImagem = tamanhoLegivel(TAMANHO_MAXIMO_ARQUIVO.comprovante);
+
+  return (
+    <section className="alvo-arquivo" aria-label="Extrato ou comprovante" data-sobre={sobre || undefined}>
+      <span className="alvo-arquivo-icone" aria-hidden="true">
+        <Icone nome="arquivos" tamanho={20} />
+      </span>
+      <p className="alvo-arquivo-titulo">
+        {sobre ? "Solte para conferir o arquivo" : "Solte aqui o extrato ou o comprovante"}
+      </p>
+      <p className="alvo-arquivo-dica">
+        Extrato em OFX, CSV, XML ou TXT, até {limiteExtrato}; comprovante em PNG, JPEG, BMP, GIF ou TIFF, até{" "}
+        {limiteImagem}. O arquivo não é copiado para o Moductus.
+      </p>
+      <Botao onClick={() => void escolher()} disabled={estado.fase === "conferindo"}>
+        Escolher arquivo
+      </Botao>
+      <EstadoDoArquivo estado={estado} />
+    </section>
+  );
+}
+
+/**
+ * O painel Finanças do dock só escolhe pelo diálogo (plano B do ADR-0044): a janela do painel não
+ * recebe o arquivo solto, então não há alvo nem texto que convide a soltar.
+ */
+export function EscolherArquivo({ aoAutorizar }: PropsArquivo) {
+  const { estado, escolher } = useArquivoDoUsuario(aoAutorizar);
+  return (
+    <section className="escolher-arquivo" aria-label="Extrato ou comprovante">
+      <Botao tamanho="pequeno" onClick={() => void escolher()} disabled={estado.fase === "conferindo"}>
+        Escolher arquivo
+      </Botao>
+      <EstadoDoArquivo estado={estado} />
     </section>
   );
 }

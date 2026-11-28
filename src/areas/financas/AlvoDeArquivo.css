@@ -11,8 +11,13 @@
   transition: border-color var(--dur-entrada);
 }
 
-.alvo-arquivo[data-compacto] {
-  padding: var(--esp-14);
+/* No painel do dock, só o botão e o que veio da escolha, sem caixa de soltar. */
+.escolher-arquivo {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--esp-8);
+  text-align: center;
 }
 
 /* Arquivo arrastado por cima: a borda na cor de destaque e o texto muda, não só a cor. */

@@ -1,11 +1,12 @@
 import { Icone } from "../../componentes/Icone.tsx";
-import { AlvoDeArquivo } from "../../areas/financas/AlvoDeArquivo.tsx";
+import { EscolherArquivo } from "../../areas/financas/AlvoDeArquivo.tsx";
 import { DADOS_AREAS } from "../areas.ts";
 import { CabecalhoPainel } from "./Cabecalho.tsx";
 
 /**
- * O painel Finanças (PainelFinancas.dc.html). Por enquanto, o vazio e o alvo de soltar: o extrato
- * ou comprovante solto aqui, ou escolhido no diálogo, vira a autorização de uso único (ADR-0044).
+ * O painel Finanças (PainelFinancas.dc.html). Por enquanto, o vazio e o "Escolher arquivo": o
+ * extrato ou comprovante escolhido no diálogo vira a autorização de uso único (ADR-0044). Soltar
+ * arquivo fica para a área Finanças do Sistema, porque a janela do painel não recebe o soltar.
  * Cada abertura do painel começa limpa: o arquivo recebido da vez anterior não fica na tela.
  */
 export function PainelFinancas({ abertura }: { abertura: number }) {
@@ -21,7 +22,7 @@ export function PainelFinancas({ abertura }: { abertura: number }) {
           <h2 className="painel-vazio-titulo">{vazio.titulo}</h2>
           <p className="painel-vazio-texto">{vazio.texto}</p>
         </div>
-        <AlvoDeArquivo key={abertura} compacto />
+        <EscolherArquivo key={abertura} />
       </div>
     </>
   );

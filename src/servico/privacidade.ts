@@ -1,11 +1,12 @@
 import { CONFIG_PADRAO } from "@moductus/contrato";
 import { useEffect, useRef, useState } from "react";
 import { useServico } from "../nativo/eventos.ts";
+import { atalhoQueVale } from "./atalhos.ts";
 import { servico, useCanal } from "./conexao.ts";
 
 export interface PrivacidadeDaJanela {
   ativo: boolean;
-  /** O atalho do modo na configuração; vazio é sem atalho. */
+  /** O atalho do modo na configuração; vazio é sem atalho ou recusado pelo Windows. */
   atalho: string;
 }
 
@@ -31,7 +32,7 @@ export function usePrivacidadeDaJanela(): PrivacidadeDaJanela {
     const pararConfig = servico.ouvir("config.mudou", (estado) => {
       eventos.current++;
       setAtivo(estado.config.privacidade.ativo);
-      setAtalho(estado.config.atalhos.privacidade);
+      setAtalho(atalhoQueVale(estado, "privacidade"));
     });
     return () => {
       pararModo();
@@ -48,7 +49,7 @@ export function usePrivacidadeDaJanela(): PrivacidadeDaJanela {
       .then((estado) => {
         if (!valendo || eventos.current !== antes) return;
         setAtivo(estado.config.privacidade.ativo);
-        setAtalho(estado.config.atalhos.privacidade);
+        setAtalho(atalhoQueVale(estado, "privacidade"));
       })
       .catch(() => undefined);
     return () => {

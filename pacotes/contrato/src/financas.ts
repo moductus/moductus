@@ -660,7 +660,14 @@ const camposRecorrente = {
   regra: Recorrencia,
 };
 
-export const NovaRecorrente = z.object(camposRecorrente).partial({ categoriaId: true, contaId: true });
+/**
+ * `comecaEm` é o "Começa em": a primeira data é o primeiro dia da regra a partir dele (sem o campo,
+ * a partir de hoje).
+ */
+export const NovaRecorrente = z
+  .object(camposRecorrente)
+  .partial({ categoriaId: true, contaId: true })
+  .extend({ comecaEm: Dia.optional() });
 export type NovaRecorrente = z.infer<typeof NovaRecorrente>;
 
 /** `ativa: false` pausa. */

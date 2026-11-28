@@ -62,7 +62,6 @@ pub fn run() {
             janelas::captura_fechar,
             janelas::captura_altura,
             atalhos::atalhos_obter,
-            atalhos::atalhos_definir,
             atalhos::atalhos_falhas,
             inicio::autostart_obter,
             inicio::autostart_definir,
