@@ -537,11 +537,13 @@ const dividas = new ServicoDividas(
   { lancamentos, lerFuso: () => repositorioConfig.ler().dia.fuso },
   { mudou: (mudanca) => servidor?.emitir("financas.mudou", mudanca) },
 );
-// Recorrentes (F4-12): a próxima data pela regra do relógio do dia e a detecção que só sugere; as
-// sugestões respondidas ficam em vigias_marcas, deste PC.
+// Até onde os vigias olharam, a pergunta dos ignorados e as sugestões de recorrente respondidas
+// (vigias_marcas, deste PC).
+const marcasDosVigias = new RepositorioMarcasDosVigias(banco);
+// Recorrentes (F4-12): a próxima data pela regra do relógio do dia e a detecção que só sugere.
 const recorrencias = new ServicoRecorrencias(
   new RepositorioRecorrencias(banco),
-  { lerFuso: () => repositorioConfig.ler().dia.fuso, marcas: new RepositorioMarcasDosVigias(banco) },
+  { lerFuso: () => repositorioConfig.ler().dia.fuso, marcas: marcasDosVigias },
   { mudou: (mudanca) => servidor?.emitir("financas.mudou", mudanca) },
 );
 // As ferramentas da Alba sobre as áreas do dia (F3-26); o `tarefas.criar` vale também para o Nuno.
@@ -610,8 +612,6 @@ const fechamento = new ServicoFechamento({
 });
 fechamentoDoDia = fechamento;
 relogio.registrar(fechamento);
-// Até onde os vigias da Alba olharam, e a pergunta dos ignorados (vigias_marcas, deste PC).
-const marcasDosVigias = new RepositorioMarcasDosVigias(banco);
 // Rituais ignorados (F3-31, AGENTS.md §2 "Se você ignorar"): depois de 3 briefings fechados
 // sozinhos seguidos, a Alba pergunta uma vez se deixa o briefing mais curto ou desliga.
 const ignorados = new ServicoIgnorados({

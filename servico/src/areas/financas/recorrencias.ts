@@ -17,7 +17,7 @@ import type { MarcasDosVigias } from "../../agentes/vigias/marcas.ts";
 import { colunasDeOrigem, DO_USUARIO, type Carimbo } from "../../banco/tabela.ts";
 import { novoId } from "../../banco/ulid.ts";
 import { diasNoIntervalo, escreverRecorrencia, lerRecorrencia, proximoDia } from "../dia/recorrencia.ts";
-import { diaNoFuso, diasEntre, somarDias } from "../dia/tempo.ts";
+import { diaNoFuso, diasEntre, diasNoMes, somarDias } from "../dia/tempo.ts";
 import { chaveDescricao } from "./categorias.ts";
 
 /**
@@ -40,6 +40,7 @@ export const MENSAGEM_REGRA_DE_FORA = (motivo: string) =>
 export const MENSAGEM_REGRA_SEM_DATA = "a regra acaba antes da primeira data";
 export const MENSAGEM_CONTA_NAO_ENCONTRADA = "conta não encontrada";
 export const MENSAGEM_CATEGORIA_NAO_ENCONTRADA = "categoria não encontrada";
+export const MENSAGEM_CATEGORIA_ARQUIVADA = "a categoria está arquivada";
 export const MENSAGEM_SUGESTAO_NAO_ENCONTRADA = "essa sugestão não está mais na lista";
 
 /** O que vence "em breve": hoje e os próximos 3 dias (os avisos da Tula e o resumo). */
@@ -113,7 +114,10 @@ export interface LancamentoParaDetectar {
   categoriaId: string | null;
 }
 
-/** Uma série achada: a descrição, o valor, a categoria e a conta da última vez, e as 3 últimas datas. */
+/**
+ * Uma série achada: a descrição, o valor, a categoria e a conta da última vez, a regra que ela sugere
+ * e as 3 últimas datas.
+ */
 export interface Deteccao {
   chave: string;
   descricao: string;
@@ -121,6 +125,7 @@ export interface Deteccao {
   categoriaId: string | null;
   contaId: string;
   ultima: string;
+  regra: string;
   ocorrencias: string[];
 }
 
@@ -152,11 +157,42 @@ function valoresPerto(valores: readonly number[]): boolean {
 }
 
 /**
+ * A série que termina em `grupo[fim]`, andando só pelos vizinhos imediatos: cada vez entra se vem no
+ * mês seguinte ao da anterior, de 28 a 31 dias depois dela, e com os valores da série a até 10%.
+ */
+function serieAte(grupo: readonly LancamentoParaDetectar[], fim: number): LancamentoParaDetectar[] {
+  const serie = [grupo[fim]!];
+  for (let i = fim - 1; i >= 0; i--) {
+    const anterior = grupo[i]!;
+    const seguinte = serie[0]!;
+    const intervalo = diasEntre(anterior.data, seguinte.data);
+    if (intervalo < INTERVALO_MINIMO || intervalo > INTERVALO_MAXIMO) break;
+    if (indiceDoMes(seguinte.data) !== indiceDoMes(anterior.data) + 1) break;
+    if (!valoresPerto([anterior.valorCentavos, ...serie.map((l) => l.valorCentavos)])) break;
+    serie.unshift(anterior);
+  }
+  return serie;
+}
+
+const ehUltimoDoMes = (dia: string) =>
+  Number(dia.slice(8, 10)) === diasNoMes(Number(dia.slice(0, 4)), Number(dia.slice(5, 7)));
+
+/**
+ * A regra que a série sugere: todo mês no último dia (`BYMONTHDAY=-1`) quando toda vez caiu no último
+ * dia do mês (31/12, 31/01, 28/02); senão, no maior dia da série, para o mês curto não puxar o dia
+ * para trás. Mês sem esse dia fica sem data, como no relógio do dia.
+ */
+export function regraDaSerie(datas: readonly string[]): string {
+  if (datas.every(ehUltimoDoMes)) return "FREQ=MONTHLY;BYMONTHDAY=-1";
+  return `FREQ=MONTHLY;BYMONTHDAY=${Math.max(...datas.map((d) => Number(d.slice(8, 10))))}`;
+}
+
+/**
  * A detecção por código (ADR-0046), uma por descrição: os lançamentos com a mesma chave, em ordem de
- * data, e a série que termina na última vez. Cada vez entra se vem no mês seguinte ao da anterior,
- * de 28 a 31 dias depois dela, sem outra vez da mesma descrição no meio, e com os valores da série a
- * até 10%. Vira sugestão a série de 3 meses seguidos ou mais que ainda corre (a última vez há até 62
- * dias): o mercado de toda semana não tem duas vezes seguidas a um mês de distância.
+ * data. Cada vez a até 62 dias de hoje, da mais recente para trás, é testada como fim de uma série
+ * (`serieAte`), e fica a primeira de 3 meses seguidos ou mais: um avulso com a mesma descrição ou
+ * uma vez repetida no fim não apagam a série de antes. O mercado de toda semana não tem duas vezes
+ * vizinhas a um mês de distância.
  */
 export function detectarRecorrencias(
   lancamentos: readonly LancamentoParaDetectar[],
@@ -173,19 +209,17 @@ export function detectarRecorrencias(
   const achadas: Deteccao[] = [];
   for (const [chave, grupo] of grupos) {
     grupo.sort((a, b) => a.data.localeCompare(b.data) || a.id.localeCompare(b.id));
-    const ultima = grupo[grupo.length - 1]!;
-    const serie = [ultima];
-    for (let i = grupo.length - 2; i >= 0; i--) {
-      const anterior = grupo[i]!;
-      const seguinte = serie[0]!;
-      const intervalo = diasEntre(anterior.data, seguinte.data);
-      if (intervalo < INTERVALO_MINIMO || intervalo > INTERVALO_MAXIMO) break;
-      if (indiceDoMes(seguinte.data) !== indiceDoMes(anterior.data) + 1) break;
-      if (!valoresPerto([anterior.valorCentavos, ...serie.map((l) => l.valorCentavos)])) break;
-      serie.unshift(anterior);
+    let serie: LancamentoParaDetectar[] | null = null;
+    for (let fim = grupo.length - 1; fim >= 0; fim--) {
+      if (diasEntre(grupo[fim]!.data, hoje) > SERIE_PARADA_DIAS) break;
+      const candidata = serieAte(grupo, fim);
+      if (candidata.length >= MESES_SEGUIDOS) {
+        serie = candidata;
+        break;
+      }
     }
-    if (serie.length < MESES_SEGUIDOS) continue;
-    if (diasEntre(ultima.data, hoje) > SERIE_PARADA_DIAS) continue;
+    if (serie === null) continue;
+    const ultima = serie[serie.length - 1]!;
     achadas.push({
       chave,
       descricao: ultima.descricao,
@@ -193,6 +227,7 @@ export function detectarRecorrencias(
       categoriaId: ultima.categoriaId,
       contaId: ultima.contaId,
       ultima: ultima.data,
+      regra: regraDaSerie(serie.map((l) => l.data)),
       ocorrencias: serie.slice(-MESES_SEGUIDOS).map((l) => l.data),
     });
   }
@@ -326,10 +361,12 @@ export class RepositorioRecorrencias {
     return this.db.prepare("SELECT 1 FROM contas WHERE id = ? AND apagado_em IS NULL").get(id) !== undefined;
   }
 
-  categoriaViva(id: string): boolean {
-    return (
-      this.db.prepare("SELECT 1 FROM categorias WHERE id = ? AND apagado_em IS NULL").get(id) !== undefined
-    );
+  /** A categoria viva e se está arquivada, ou nada quando ela não existe. */
+  categoria(id: string): { arquivada: boolean } | null {
+    const linha = this.db
+      .prepare("SELECT arquivada FROM categorias WHERE id = ? AND apagado_em IS NULL")
+      .get(id) as { arquivada: 0 | 1 } | undefined;
+    return linha ? { arquivada: linha.arquivada === 1 } : null;
   }
 
   /**
@@ -440,9 +477,10 @@ export class ServicoRecorrencias {
   }
 
   /**
-   * Mudança parcial. Regra nova recomeça do primeiro dia dela a partir de hoje; sem ela, a data
-   * segue a mesma regra. `ativa: false` pausa e `true` retoma: a próxima data volta a ser a primeira
-   * de hoje em diante, sem as que passaram na pausa.
+   * Mudança parcial. Regra nova recomeça do primeiro dia dela a partir de hoje, ou, com a data atual
+   * no futuro (um "Começa em" adiante), do primeiro dia do mês dela; sem regra nova, a data segue a
+   * mesma regra. `ativa: false` pausa e `true` retoma: a próxima data volta a ser a primeira de hoje
+   * em diante, e com `COUNT` as datas que passaram na pausa contam.
    */
   definir(mudanca: MudancaRecorrente, carimbo: Carimbo = DO_USUARIO): Recorrente {
     const atual = camposDe(this.exigir(mudanca.id));
@@ -452,12 +490,17 @@ export class ServicoRecorrencias {
     const nova: CamposRecorrencia = {
       descricao: mudanca.descricao ?? atual.descricao,
       valorCentavos: mudanca.valorCentavos ?? atual.valorCentavos,
+      // A categoria que já era dela fica, mesmo arquivada depois; só a trocada é conferida.
       categoriaId:
-        mudanca.categoriaId === undefined ? atual.categoriaId : this.exigirCategoria(mudanca.categoriaId),
+        mudanca.categoriaId === undefined || mudanca.categoriaId === atual.categoriaId
+          ? atual.categoriaId
+          : this.exigirCategoria(mudanca.categoriaId),
       contaId: mudanca.contaId === undefined ? atual.contaId : this.exigirConta(mudanca.contaId),
       regra,
       proximaEm:
-        regraNova || atual.proximaEm === null ? this.exigirPrimeira(regra, this.hoje()) : atual.proximaEm,
+        regraNova || atual.proximaEm === null
+          ? this.exigirPrimeira(regra, recomeco(atual.proximaEm, this.hoje()))
+          : atual.proximaEm,
       ativa: mudanca.ativa ?? atual.ativa,
       detectadaAutomaticamente: atual.detectadaAutomaticamente,
     };
@@ -489,9 +532,9 @@ export class ServicoRecorrencias {
     const sugestoes: SugestaoRecorrente[] = [];
     for (const d of detectarRecorrencias(this.repo.paraDetectar(inicioDaJanela(hoje), hoje), hoje)) {
       if (respondidas.has(d.chave) || jaTem.has(d.chave)) continue;
-      const regra = `FREQ=MONTHLY;BYMONTHDAY=${Number(d.ultima.slice(8, 10))}`;
       // A próxima depois da última vez, de hoje em diante: a de hoje já veio.
-      const proximaEm = proximoDia(regra, d.ultima, d.ultima >= hoje ? d.ultima : somarDias(hoje, -1));
+      const depoisDe = d.ultima >= hoje ? d.ultima : somarDias(hoje, -1);
+      const proximaEm = proximoDia(d.regra, d.ultima, depoisDe);
       if (proximaEm === null) continue;
       sugestoes.push({
         chave: d.chave,
@@ -499,7 +542,7 @@ export class ServicoRecorrencias {
         valorCentavos: d.valorCentavos,
         categoriaId: d.categoriaId,
         contaId: d.contaId,
-        regra,
+        regra: d.regra,
         proximaEm,
         ocorrencias: d.ocorrencias,
       });
@@ -520,7 +563,7 @@ export class ServicoRecorrencias {
         {
           descricao: sugestao.descricao,
           valorCentavos: sugestao.valorCentavos,
-          categoriaId: sugestao.categoriaId,
+          categoriaId: this.categoriaQueServe(sugestao.categoriaId),
           contaId: sugestao.contaId,
           regra: sugestao.regra,
           proximaEm: sugestao.proximaEm,
@@ -596,10 +639,18 @@ export class ServicoRecorrencias {
   }
 
   private exigirCategoria(id: string | null): string | null {
-    if (id !== null && !this.repo.categoriaViva(id)) {
-      throw new ErroDasRecorrencias(MENSAGEM_CATEGORIA_NAO_ENCONTRADA);
-    }
+    if (id === null) return null;
+    const categoria = this.repo.categoria(id);
+    if (categoria === null) throw new ErroDasRecorrencias(MENSAGEM_CATEGORIA_NAO_ENCONTRADA);
+    if (categoria.arquivada) throw new ErroDasRecorrencias(MENSAGEM_CATEGORIA_ARQUIVADA);
     return id;
+  }
+
+  /** A categoria da sugestão só vai junto se ainda dá para usar; arquivada ou apagada, fica sem. */
+  private categoriaQueServe(id: string | null): string | null {
+    if (id === null) return null;
+    const categoria = this.repo.categoria(id);
+    return categoria === null || categoria.arquivada ? null : id;
   }
 
   private exigirSugestao(chave: string): SugestaoRecorrente {
@@ -638,6 +689,13 @@ export class ServicoRecorrencias {
   private instante(): string {
     return this.agora().toISOString();
   }
+}
+
+/** De onde a regra nova recomeça: hoje, ou o 1º do mês da data atual quando ela ainda está por vir. */
+function recomeco(ancora: string | null, hoje: string): string {
+  if (ancora === null || ancora <= hoje) return hoje;
+  const primeiroDoMes = `${ancora.slice(0, 7)}-01`;
+  return primeiroDoMes > hoje ? primeiroDoMes : hoje;
 }
 
 function camposDe(l: LinhaRecorrencia): CamposRecorrencia {

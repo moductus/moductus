@@ -16,6 +16,7 @@ import {
   ErroDasRecorrencias,
   inicioDaJanela,
   MARCA_RESPONDIDAS,
+  MENSAGEM_CATEGORIA_ARQUIVADA,
   MENSAGEM_CATEGORIA_NAO_ENCONTRADA,
   MENSAGEM_CONTA_NAO_ENCONTRADA,
   MENSAGEM_RECORRENTE_NAO_ENCONTRADA,
@@ -24,6 +25,7 @@ import {
   MENSAGEM_SUGESTAO_NAO_ENCONTRADA,
   primeiraOcorrencia,
   proximaAPartirDe,
+  regraDaSerie,
   RepositorioRecorrencias,
   ServicoRecorrencias,
   type LancamentoParaDetectar,
@@ -123,9 +125,56 @@ describe("detecção por código", () => {
         categoriaId: null,
         contaId: "corrente",
         ultima: "2026-11-05",
+        regra: "FREQ=MONTHLY;BYMONTHDAY=5",
         ocorrencias: ["2026-09-05", "2026-10-05", "2026-11-05"],
       },
     ]);
+  });
+
+  test("um avulso com a mesma descrição depois da série não a apaga", () => {
+    const lista = [...mensal("NETFLIX.COM", "05", -3_990), l("NETFLIX.COM 2000", "2026-11-20", -1_500)];
+    expect(detectarRecorrencias(lista, HOJE)).toMatchObject([
+      {
+        chave: "saida:NETFLIX.COM",
+        descricao: "NETFLIX.COM 1006",
+        valorCentavos: -3_990,
+        ultima: "2026-11-05",
+        ocorrencias: ["2026-09-05", "2026-10-05", "2026-11-05"],
+      },
+    ]);
+  });
+
+  test("a última vez repetida (a cobrança que veio duas vezes) não apaga a série", () => {
+    const lista = [...mensal("NETFLIX.COM", "05", -3_990), l("NETFLIX.COM 1006", "2026-11-05", -3_990)];
+    expect(detectarRecorrencias(lista, HOJE)).toMatchObject([
+      {
+        chave: "saida:NETFLIX.COM",
+        ultima: "2026-11-05",
+        ocorrencias: ["2026-09-05", "2026-10-05", "2026-11-05"],
+      },
+    ]);
+  });
+
+  test("a regra sugerida: último dia do mês quando toda vez caiu nele; senão, o maior dia da série", () => {
+    expect(regraDaSerie(["2026-12-31", "2027-01-31", "2027-02-28"])).toBe("FREQ=MONTHLY;BYMONTHDAY=-1");
+    expect(regraDaSerie(["2026-08-31", "2026-09-30", "2026-10-31"])).toBe("FREQ=MONTHLY;BYMONTHDAY=-1");
+    expect(regraDaSerie(["2026-08-29", "2026-09-28", "2026-10-29"])).toBe("FREQ=MONTHLY;BYMONTHDAY=29");
+    // 30/06 é o último de junho, 30/05 não: fica o dia 30.
+    expect(regraDaSerie(["2026-05-30", "2026-06-30", "2026-07-30"])).toBe("FREQ=MONTHLY;BYMONTHDAY=30");
+    const fevereiro = [
+      l("ALUGUEL", "2026-12-31", -250_000),
+      l("ALUGUEL", "2027-01-31", -250_000),
+      l("ALUGUEL", "2027-02-28", -250_000),
+    ];
+    expect(detectarRecorrencias(fevereiro, "2027-03-10").map((d) => d.regra)).toEqual([
+      "FREQ=MONTHLY;BYMONTHDAY=-1",
+    ]);
+    const meioDoMes = [
+      l("SEGURO", "2026-08-29", -9_000),
+      l("SEGURO", "2026-09-28", -9_000),
+      l("SEGURO", "2026-10-29", -9_000),
+    ];
+    expect(detectarRecorrencias(meioDoMes, HOJE).map((d) => d.regra)).toEqual(["FREQ=MONTHLY;BYMONTHDAY=29"]);
   });
 
   test("valor a até 10% do menor: 10% passa, um centavo acima corta a série", () => {
@@ -326,7 +375,8 @@ describe("recorrentes", () => {
       regra: "FREQ=MONTHLY;BYMONTHDAY=27",
       valorCentavos: -4_490,
     });
-    expect(mudada).toMatchObject({ proximaEm: "2026-11-27", valorCentavos: -4_490, descricao: "Streaming" });
+    // A próxima era 10/12: o novo dia recomeça em dezembro, o mês dela.
+    expect(mudada).toMatchObject({ proximaEm: "2026-12-27", valorCentavos: -4_490, descricao: "Streaming" });
     expect(servico.definir({ id: academia.id, ativa: true })).toMatchObject({
       ativa: true,
       proximaEm: "2026-12-01",
@@ -337,6 +387,52 @@ describe("recorrentes", () => {
     expect(() => servico.definir({ id: aluguel.id, regra: "FREQ=SECONDLY" })).toThrow(ErroDasRecorrencias);
     expect(() => servico.definir({ id: "nao-existe", ativa: false })).toThrow(
       MENSAGEM_RECORRENTE_NAO_ENCONTRADA,
+    );
+  });
+
+  test("regra nova com o começo ainda por vir recomeça do mês dele, não de hoje", () => {
+    const { servico } = montar();
+    const futura = servico.criar({
+      ...STREAMING,
+      regra: "FREQ=MONTHLY;BYMONTHDAY=1",
+      comecaEm: "2027-03-01",
+    });
+    expect(futura.proximaEm).toBe("2027-03-01");
+    expect(servico.definir({ id: futura.id, regra: "FREQ=MONTHLY;BYMONTHDAY=10" }).proximaEm).toBe(
+      "2027-03-10",
+    );
+    // Com a data atual já no mês de hoje, recomeça de hoje.
+    const deste = servico.criar({ ...STREAMING, regra: "FREQ=MONTHLY;BYMONTHDAY=30" });
+    expect(servico.definir({ id: deste.id, regra: "FREQ=MONTHLY;BYMONTHDAY=28" }).proximaEm).toBe(
+      "2026-11-28",
+    );
+  });
+
+  test("pausar num dia e retomar noutro: volta na primeira de hoje em diante, e o COUNT conta a pausa", () => {
+    const { servico, irPara } = montar();
+    const tres = servico.criar({ ...STREAMING, regra: "FREQ=MONTHLY;BYMONTHDAY=10;COUNT=3" });
+    expect(tres.proximaEm).toBe("2026-12-10");
+    servico.definir({ id: tres.id, ativa: false });
+    irPara("2027-01-15T15:00:00.000Z");
+    // 10/12 e 10/01 passaram na pausa e contam: falta a de 10/02.
+    expect(servico.definir({ id: tres.id, ativa: true })).toMatchObject({
+      ativa: true,
+      proximaEm: "2027-02-10",
+    });
+    irPara("2027-02-15T15:00:00.000Z");
+    expect(servico.listar()[0]!.proximaEm).toBeNull();
+  });
+
+  test("categoria arquivada: criar recusa, e a que já era dela fica", () => {
+    const { db, servico } = montar();
+    const { id: categoriaId } = db
+      .prepare("SELECT id FROM categorias WHERE apagado_em IS NULL ORDER BY id LIMIT 1")
+      .get() as { id: string };
+    const criada = servico.criar({ ...STREAMING, categoriaId });
+    db.prepare("UPDATE categorias SET arquivada = 1 WHERE id = ?").run(categoriaId);
+    expect(() => servico.criar({ ...STREAMING, categoriaId })).toThrow(MENSAGEM_CATEGORIA_ARQUIVADA);
+    expect(servico.definir({ id: criada.id, categoriaId, valorCentavos: -4_490 }).categoriaId).toBe(
+      categoriaId,
     );
   });
 
@@ -517,7 +613,44 @@ describe("sugestões", () => {
     ]);
   });
 
-  test("fora da detecção: parcelas, transferências, conta arquivada e lançamento já ligado", () => {
+  test("vencimento no último dia do mês: a sugestão vale também para novembro", () => {
+    const { servico, lancamentos, corrente } = montar();
+    for (const data of ["2026-08-31", "2026-09-30", "2026-10-31"]) {
+      lancamentos.lancar({
+        contaId: corrente.id,
+        data,
+        descricao: "CONDOMINIO EDIFICIO",
+        valorCentavos: -60_000,
+      });
+    }
+    expect(servico.sugestoes()).toMatchObject([
+      { chave: "saida:CONDOMINIO EDIFICIO", regra: "FREQ=MONTHLY;BYMONTHDAY=-1", proximaEm: "2026-11-30" },
+    ]);
+  });
+
+  test("aceitar com a categoria arquivada: a recorrente nasce sem categoria", () => {
+    const { servico, db, lancamentos, corrente } = montar();
+    const { id: categoriaId } = db
+      .prepare("SELECT id FROM categorias WHERE apagado_em IS NULL AND tipo = 'gasto' ORDER BY id LIMIT 1")
+      .get() as { id: string };
+    for (const m of ["09", "10", "11"]) {
+      lancamentos.lancar({
+        contaId: corrente.id,
+        data: `2026-${m}-05`,
+        descricao: "NETFLIX.COM",
+        valorCentavos: -3_990,
+        categoriaId,
+      });
+    }
+    expect(servico.sugestoes()[0]!.categoriaId).toBe(categoriaId);
+    db.prepare("UPDATE categorias SET arquivada = 1 WHERE id = ?").run(categoriaId);
+    expect(servico.aceitar({ chave: "saida:NETFLIX.COM" })).toMatchObject({
+      categoriaId: null,
+      detectadaAutomaticamente: true,
+    });
+  });
+
+  test("fora da detecção: parcelas, transferências, conta arquivada, pagamento de dívida e lançamento já ligado", () => {
     const { servico, db, contas, lancamentos, corrente, lancarMensal } = montar();
     lancamentos.lancar({
       contaId: corrente.id,
@@ -542,6 +675,11 @@ describe("sugestões", () => {
     const ligados = lancarMensal("AMAZON PRIME", "09", -1_990, ["09", "10", "11"]);
     db.prepare(`UPDATE lancamentos SET recorrencia_id = 'prime' WHERE id IN (?, ?, ?)`).run(
       ...ligados.map((x) => x.id),
+    );
+    const parcelas = lancarMensal("EMPRESTIMO BANCO", "15", -45_210, ["09", "10", "11"]);
+    expect(servico.sugestoes().map((s) => s.chave)).toEqual(["saida:EMPRESTIMO BANCO"]);
+    db.prepare(`UPDATE lancamentos SET divida_id = 'emprestimo' WHERE id IN (?, ?, ?)`).run(
+      ...parcelas.map((x) => x.id),
     );
     expect(servico.sugestoes()).toEqual([]);
   });
