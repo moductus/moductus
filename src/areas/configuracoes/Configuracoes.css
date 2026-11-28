@@ -129,6 +129,12 @@
   color: var(--aviso);
 }
 
+/* O caminho para resolver (o "Escolher outra" do atalho recusado) fica no fim da linha. */
+.config-aviso > .botao {
+  flex: none;
+  margin-inline-start: auto;
+}
+
 .config-feito {
   margin: 0;
   font-size: var(--tipo-12);

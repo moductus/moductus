@@ -2,6 +2,8 @@
 //! autostart só a casca sabe aplicar. O serviço pede `{"tipo":"aplicar","config",
 //! "mudou"}` pelo canal do sidecar e só grava se a casca responder sem erro.
 
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use serde::Deserialize;
 use serde_json::{json, Value};
 use tauri::AppHandle;
@@ -53,9 +55,15 @@ pub fn atalhos_mudados(atuais: &atalhos::Atalhos, pedidos: &AtalhosConfig) -> Ve
     mudados
 }
 
+/// Já chegou a configuração salva: o primeiro `aplicar` é o do serviço ao subir.
+static APLICOU: AtomicBool = AtomicBool::new(false);
+
 /// Aplica dock e autostart primeiro (não falham por conflito) e os atalhos por último:
-/// se um atalho é recusado, os já trocados nesta chamada voltam ao anterior.
+/// se um atalho é recusado, os já trocados nesta chamada voltam ao anterior. Ao subir, a
+/// configuração salva vale sobre o padrão que a casca registrou: a combinação que o Windows
+/// recusa fica recusada, com o motivo, em vez de derrubar a configuração inteira.
 pub fn aplicar(app: &AppHandle, pedido: PedidoAplicar) -> Value {
+    let ao_subir = !APLICOU.swap(true, Ordering::SeqCst);
     let mudou = |chave: &str| pedido.mudou.iter().any(|m| m == chave);
     let c = pedido.config;
 
@@ -71,12 +79,13 @@ pub fn aplicar(app: &AppHandle, pedido: PedidoAplicar) -> Value {
         let anteriores = atalhos::atuais();
         let mut trocados: Vec<Acao> = Vec::new();
         for (acao, combinacao) in atalhos_mudados(&anteriores, &c.atalhos) {
-            match atalhos::definir(app, acao, &combinacao) {
+            match atalhos::definir(app, acao, &combinacao, ao_subir) {
                 Ok(_) => trocados.push(acao),
                 Err(motivo) => {
+                    // A volta aceita a recusa: o anterior que o Windows já recusava volta recusado.
                     for a in trocados {
                         if let Some(antigo) = anteriores.get(&a) {
-                            let _ = atalhos::definir(app, a, antigo);
+                            let _ = atalhos::definir(app, a, antigo, true);
                         }
                     }
                     crate::registro::info(&format!("configuração recusada: {motivo}"));

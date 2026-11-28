@@ -1,4 +1,6 @@
 import type { Atalhos } from "@moductus/contrato";
+import { useRef, useState } from "react";
+import { Botao } from "../../componentes/Botao.tsx";
 import { CampoAtalho } from "../../componentes/CampoAtalho.tsx";
 import { Aviso, Carregando, Grupo, Opcao } from "./Partes.tsx";
 import { Secao } from "./Secao.tsx";
@@ -13,6 +15,11 @@ const ACOES: readonly { acao: keyof Atalhos; nome: string; descricao: string }[]
   },
   { acao: "captura", nome: "Captura rápida", descricao: "Abre a barra para anotar uma tarefa ou ideia." },
   {
+    acao: "foco",
+    nome: "Iniciar ou pausar o foco",
+    descricao: "Começa um ciclo de foco, pausa e retoma, sem abrir o Moductus.",
+  },
+  {
     acao: "privacidade",
     nome: "Modo privacidade",
     descricao: "Esconde valores e textos sensíveis da tela, para compartilhar a tela, e mostra de novo.",
@@ -20,11 +27,16 @@ const ACOES: readonly { acao: keyof Atalhos; nome: string; descricao: string }[]
 ];
 
 /**
- * Atalhos globais: o campo grava a combinação e manda ao serviço, que pede à casca. Se o
- * Windows recusar, o motivo aparece e o atalho anterior continua valendo.
+ * Atalhos globais: o campo grava a combinação e manda ao serviço, que pede à casca. A recusa
+ * aparece na linha do atalho: a que o Windows deu ao registrar (outro programa já usa a
+ * combinação), com o botão que volta ao campo para escolher outra, ou a da troca que acabou de
+ * falhar, quando o atalho anterior continua valendo.
  */
 export function SecaoAtalhos() {
   const { estado, conectado, erro, definir } = useConfig();
+  // A linha da última troca pedida: é nela que a recusa da troca aparece.
+  const [trocando, setTrocando] = useState<keyof Atalhos | null>(null);
+  const campos = useRef<Partial<Record<keyof Atalhos, HTMLButtonElement | null>>>({});
   if (!estado) {
     return (
       <Secao titulo="Atalhos">
@@ -38,22 +50,53 @@ export function SecaoAtalhos() {
       <Grupo titulo="Atalhos globais">
         {ACOES.map(({ acao, nome, descricao }) => {
           const falha = estado.falhasAtalhos[acao];
+          const recusaDaTroca = trocando === acao ? erro : null;
           return (
             <div key={acao} className="config-atalho">
               <Opcao titulo={nome} descricao={descricao}>
                 <CampoAtalho
+                  ref={(campo) => {
+                    campos.current[acao] = campo;
+                  }}
                   rotulo={nome}
                   valor={atalhos[acao]}
                   desativado={!conectado}
-                  aoCapturar={(combinacao) => void definir({ atalhos: { ...atalhos, [acao]: combinacao } })}
+                  aoCapturar={(combinacao) => {
+                    setTrocando(acao);
+                    void definir({ atalhos: { ...atalhos, [acao]: combinacao } });
+                  }}
                 />
               </Opcao>
-              {falha && <Aviso>{falha}</Aviso>}
+              {recusaDaTroca ? (
+                <Aviso>{`${recusaDaTroca.replace(/\.$/, "")}. O atalho anterior continua valendo.`}</Aviso>
+              ) : (
+                falha && (
+                  <Aviso
+                    acao={
+                      atalhos[acao] !== "" && (
+                        <Botao
+                          variante="fantasma"
+                          tamanho="pequeno"
+                          disabled={!conectado}
+                          onClick={() => {
+                            const campo = campos.current[acao];
+                            campo?.focus();
+                            campo?.click();
+                          }}
+                        >
+                          Escolher outra
+                        </Botao>
+                      )
+                    }
+                  >
+                    {`${falha.replace(/\.$/, "")}.`}
+                  </Aviso>
+                )
+              )}
             </div>
           );
         })}
       </Grupo>
-      {erro && <Aviso>{`${erro.replace(/\.$/, "")}. O atalho anterior continua valendo.`}</Aviso>}
     </Secao>
   );
 }

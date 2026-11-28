@@ -6,6 +6,7 @@ import { Personagem } from "../../componentes/personagem/Personagem.tsx";
 import { PrivacidadeContexto } from "../../componentes/privacidade.ts";
 import { TextoSensivel } from "../../componentes/TextoSensivel.tsx";
 import { Valor } from "../../componentes/Valor.tsx";
+import { atalhoQueVale } from "../../servico/atalhos.ts";
 import { Aviso, Carregando } from "./Partes.tsx";
 import { Secao } from "./Secao.tsx";
 import type { PropsSecao } from "./secoes.ts";
@@ -70,7 +71,8 @@ export function SecaoPrivacidade({ aoEscolherSecao }: Partial<PropsSecao>) {
   }
   const { config, portable } = estado;
   const ligado = config.privacidade.ativo;
-  const atalho = config.atalhos.privacidade;
+  // A combinação que o Windows recusou não aparece como se valesse.
+  const atalho = atalhoQueVale(estado, "privacidade");
   return (
     <Secao titulo="Privacidade" intro={INTRO}>
       <div className="config-privacidade">
@@ -95,7 +97,13 @@ export function SecaoPrivacidade({ aoEscolherSecao }: Partial<PropsSecao>) {
           {erro && <Aviso>{erro}</Aviso>}
           <dl className="config-privacidade-linhas">
             <Linha rotulo="Atalho">
-              {atalho ? <Atalho teclas={atalho} /> : "sem atalho"}
+              {atalho ? (
+                <Atalho teclas={atalho} />
+              ) : config.atalhos.privacidade ? (
+                "recusado pelo Windows"
+              ) : (
+                "sem atalho"
+              )}
               <button
                 type="button"
                 className="config-privacidade-link"
