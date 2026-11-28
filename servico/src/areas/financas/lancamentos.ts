@@ -194,6 +194,9 @@ export interface TotaisDaMoeda {
   moeda: string;
   entradas: number;
   saidas: number;
+  /** Quantos lançamentos de entrada e de saída somaram. */
+  nEntradas: number;
+  nSaidas: number;
 }
 
 /**
@@ -446,14 +449,22 @@ export class RepositorioLancamentos {
         .prepare(
           `SELECT c.moeda AS moeda,
                   COALESCE(SUM(CASE WHEN l.valor_centavos > 0 THEN l.valor_centavos END), 0) AS entradas,
-                  COALESCE(SUM(CASE WHEN l.valor_centavos < 0 THEN -l.valor_centavos END), 0) AS saidas
+                  COALESCE(SUM(CASE WHEN l.valor_centavos < 0 THEN -l.valor_centavos END), 0) AS saidas,
+                  COUNT(CASE WHEN l.valor_centavos > 0 THEN 1 END) AS nEntradas,
+                  COUNT(CASE WHEN l.valor_centavos < 0 THEN 1 END) AS nSaidas
              FROM lancamentos l JOIN contas c ON c.id = l.conta_id
             WHERE l.apagado_em IS NULL AND l.data >= ? AND l.data <= ? AND ${NAO_E_TRANSFERENCIA}
             GROUP BY c.moeda
             ORDER BY c.moeda`,
         )
         .all(inicio, fim) as unknown as TotaisDaMoeda[]
-    ).map((t) => ({ moeda: t.moeda, entradas: Number(t.entradas), saidas: Number(t.saidas) }));
+    ).map((t) => ({
+      moeda: t.moeda,
+      entradas: Number(t.entradas),
+      saidas: Number(t.saidas),
+      nEntradas: Number(t.nEntradas),
+      nSaidas: Number(t.nSaidas),
+    }));
   }
 
   /** As saídas vivas do período numa moeda, por categoria (com a mãe dela), sem transferências. */
@@ -583,7 +594,7 @@ export class ServicoLancamentos {
     const porMoeda = this.repo.totais(inicio, fim).map(paraTotais);
     const totais =
       porMoeda.find((t) => t.moeda === MOEDA_PADRAO) ??
-      paraTotais({ moeda: MOEDA_PADRAO, entradas: 0, saidas: 0 });
+      paraTotais({ moeda: MOEDA_PADRAO, entradas: 0, saidas: 0, nEntradas: 0, nSaidas: 0 });
     return {
       mes,
       totais,
@@ -1045,5 +1056,7 @@ function paraTotais(t: TotaisDaMoeda): Totais {
     entradasCentavos: t.entradas,
     saidasCentavos: t.saidas,
     sobraCentavos: t.entradas - t.saidas,
+    lancamentosEntrada: t.nEntradas,
+    lancamentosSaida: t.nSaidas,
   };
 }

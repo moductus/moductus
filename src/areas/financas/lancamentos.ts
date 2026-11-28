@@ -53,6 +53,9 @@ const MESES_CURTOS = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "s
 
 export const mesDoDia = (dia: string): string => dia.slice(0, 7);
 
+/** "1 lançamento", "71 lançamentos". */
+export const plural = (n: number, um: string, varios: string): string => `${n} ${n === 1 ? um : varios}`;
+
 /** O mês `delta` meses depois (ou antes) de `mes`, `AAAA-MM`. */
 export function mesVizinho(mes: string, delta: number): string {
   const total = Number(mes.slice(0, 4)) * 12 + Number(mes.slice(5, 7)) - 1 + delta;
@@ -116,14 +119,17 @@ export interface Opcao {
 
 /**
  * As categorias que um lançamento pode ter, mãe e logo abaixo as filhas, em ordem de nome: as de
- * gasto para saída, as de receita para entrada. A arquivada só aparece se é a atual.
+ * gasto para saída, as de receita para entrada. A atual aparece sempre, mesmo arquivada ou de outro
+ * tipo (o serviço aceita, como o estorno numa categoria de gasto), para a lista não mentir "sem
+ * categoria"; `extras` entram também (a de transferência, no importado sem o outro lado).
  */
 export function opcoesDeCategoria(
   categorias: readonly Categoria[],
   tipo: Exclude<TipoCategoria, "transferencia">,
   atual: string | null = null,
+  extras: readonly string[] = [],
 ): Opcao[] {
-  const vale = (c: Categoria) => c.tipo === tipo && (!c.arquivada || c.id === atual);
+  const vale = (c: Categoria) => c.id === atual || extras.includes(c.id) || (c.tipo === tipo && !c.arquivada);
   const porNome = (a: Categoria, b: Categoria) => a.nome.localeCompare(b.nome, "pt-BR");
   const maes = categorias.filter((c) => vale(c) && c.categoriaPaiId === null).sort(porNome);
   const opcoes: Opcao[] = [];
@@ -150,6 +156,26 @@ export function opcoesDeConta(contas: readonly Conta[], atual: string | null = n
 export const ehTransferencia = (l: Pick<Lancamento, "transferenciaId">): boolean =>
   l.transferenciaId !== null;
 
+/**
+ * As categorias do detalhe de um lançamento: as do sentido dele, a atual e, no importado sem o outro
+ * lado ("Pix para minha poupança"), a de transferência, que o serviço só aceita nesse caso.
+ */
+export function opcoesDoLancamento(
+  categorias: readonly Categoria[],
+  l: Pick<Lancamento, "valorCentavos" | "categoriaId" | "importacaoId" | "transferenciaId">,
+): Opcao[] {
+  const importadoSemPar = l.importacaoId !== null && l.transferenciaId === null;
+  const deTransferencia = importadoSemPar
+    ? categorias.filter((c) => ehCategoriaDeTransferencia(c.id) && !c.arquivada).map((c) => c.id)
+    : [];
+  return opcoesDeCategoria(
+    categorias,
+    l.valorCentavos < 0 ? "gasto" : "receita",
+    l.categoriaId,
+    deTransferencia,
+  );
+}
+
 // ---------- Linhas e grupos ----------
 
 /** Uma linha da lista: a transferência com os dois lados na página vira uma linha só, a da saída. */
@@ -168,9 +194,17 @@ export interface GrupoDoDia {
 
 /**
  * A página em grupos por dia, do mais novo ao mais antigo (a ordem do serviço). O total do dia soma
- * só o que está na tela, em real e sem as transferências entre contas suas (ADR-0046).
+ * o que está na tela, em real, fora do gasto e da receita o que o serviço também tira (ADR-0046): o
+ * lado de uma transferência e o que está numa categoria do tipo transferência. Com a página cortada
+ * (`completa` falso), o último dia pode estar pela metade e fica sem total.
  */
-export function gruposPorDia(itens: readonly Lancamento[], hoje: string): GrupoDoDia[] {
+export function gruposPorDia(
+  itens: readonly Lancamento[],
+  hoje: string,
+  categorias: readonly Categoria[] = [],
+  completa = true,
+): GrupoDoDia[] {
+  const deTransferencia = new Set(categorias.filter((c) => c.tipo === "transferencia").map((c) => c.id));
   const porTransferencia = new Map<string, Lancamento[]>();
   for (const l of itens) {
     if (l.transferenciaId === null) continue;
@@ -191,10 +225,14 @@ export function gruposPorDia(itens: readonly Lancamento[], hoje: string): GrupoD
       grupos.push(grupo);
     }
     grupo.linhas.push({ lancamento: l, outroLado });
-    if (l.transferenciaId === null && l.moeda === MOEDA_PADRAO) {
+    const foraDoTotal =
+      l.transferenciaId !== null || (l.categoriaId !== null && deTransferencia.has(l.categoriaId));
+    if (!foraDoTotal && l.moeda === MOEDA_PADRAO) {
       grupo.totalCentavos = (grupo.totalCentavos ?? 0) + l.valorCentavos;
     }
   }
+  const ultimo = grupos.at(-1);
+  if (!completa && ultimo) ultimo.totalCentavos = null;
   return grupos;
 }
 
@@ -228,10 +266,14 @@ export function origemDaLinha(
 
 /**
  * O resumo da compra parcelada no detalhe: "Parcela 3 de 10", o total e o dia da compra (a primeira
- * parcela), quantas vieram antes e o que falta depois desta, somando as parcelas que o serviço
- * devolveu.
+ * parcela), quantas vieram antes, quantas estão numa fatura paga (no cartão; `null` fora dele) e o
+ * que falta depois desta, somando as parcelas que o serviço devolveu.
  */
-export function resumoDaCompra(atual: Lancamento, outras: readonly Lancamento[]) {
+export function resumoDaCompra(
+  atual: Lancamento,
+  outras: readonly Lancamento[],
+  faturas: readonly Pick<Fatura, "id" | "estado">[] = [],
+) {
   const todas = [atual, ...outras].sort((a, b) => (a.parcelaNumero ?? 0) - (b.parcelaNumero ?? 0));
   const numero = atual.parcelaNumero ?? 1;
   const depois = todas.filter((p) => (p.parcelaNumero ?? 0) > numero);
@@ -241,6 +283,10 @@ export function resumoDaCompra(atual: Lancamento, outras: readonly Lancamento[])
     compraCentavos: todas.reduce((soma, p) => soma + p.valorCentavos, 0),
     compraEm: todas[0]?.data ?? atual.data,
     antes: todas.filter((p) => (p.parcelaNumero ?? 0) < numero).length,
+    pagas:
+      atual.faturaId === null
+        ? null
+        : todas.filter((p) => faturas.some((f) => f.id === p.faturaId && f.estado === "paga")).length,
     faltam: depois.length,
     faltamCentavos: depois.reduce((soma, p) => soma + p.valorCentavos, 0),
   };
@@ -293,27 +339,35 @@ export interface DadosLancamentos {
   categorias: Categoria[];
   resumo: ResumoMes;
   pagina: PaginaLancamentos;
-  /** Quantos do mês estão sem categoria (até o limite do canal). */
+  /** Quantos do mês estão sem categoria, até o limite do canal; `semCategoriaMais` diz que há mais. */
   semCategoria: number;
+  semCategoriaMais: boolean;
 }
+
+/** O que identifica os dados de um filtro: trocar o mês ou o filtro pede dados novos. */
+const chaveDoFiltro = (f: Filtro) =>
+  JSON.stringify([f.mes, f.contaId, f.categoriaId, f.texto, f.semCategoria]);
 
 /**
  * A lista do mês com o filtro, o resumo do mês, as contas, as categorias e quantos estão sem
- * categoria; recarrega com `financas.mudou`. `limite` cresce com o "Carregar mais".
+ * categoria; recarrega com `financas.mudou`. `limite` cresce com o "Carregar mais". Os dados de
+ * outro mês ou filtro não passam pelos deste: até os novos chegarem, a leitura espera (ou falhou,
+ * com o "Tentar de novo"); `ultimos` são os que vieram por último, para os filtros continuarem na
+ * tela enquanto isso.
  */
 export function useLancamentos(
   canal: EstadoConexao,
   filtro: Filtro,
   limite: number,
-): Leitura<DadosLancamentos> & { recarregando: boolean } {
-  const [dados, setDados] = useState<DadosLancamentos | null>(null);
-  const [falhou, setFalhou] = useState(false);
-  const [recarregando, setRecarregando] = useState(false);
+): Leitura<DadosLancamentos> & { ultimos: DadosLancamentos | null } {
+  const [lido, setLido] = useState<{ chave: string; dados: DadosLancamentos } | null>(null);
+  const [falhou, setFalhou] = useState<string | null>(null);
   const [versao, setVersao] = useState(0);
   const tentarDeNovo = useCallback(() => {
-    setFalhou(false);
+    setFalhou(null);
     setVersao((v) => v + 1);
   }, []);
+  const chave = chaveDoFiltro(filtro);
 
   useEffect(() => {
     let pendente: ReturnType<typeof setTimeout> | null = null;
@@ -336,8 +390,8 @@ export function useLancamentos(
   useEffect(() => {
     if (canal !== "conectado") return;
     let vivo = true;
-    setRecarregando(true);
     const atual = { mes, contaId, categoriaId, texto, semCategoria };
+    const pedida = chaveDoFiltro(atual);
     Promise.all([
       servico.pedir("financas.contas", { todas: true }),
       servico.pedir("financas.categorias"),
@@ -347,23 +401,31 @@ export function useLancamentos(
     ])
       .then(([contas, categorias, resumo, pagina, semCat]) => {
         if (!vivo) return;
-        setFalhou(false);
-        setDados({ contas, categorias, resumo, pagina, semCategoria: semCat.itens.length });
+        setFalhou(null);
+        setLido({
+          chave: pedida,
+          dados: {
+            contas,
+            categorias,
+            resumo,
+            pagina,
+            semCategoria: semCat.itens.length,
+            semCategoriaMais: semCat.proximo !== null,
+          },
+        });
       })
       .catch(() => {
-        if (vivo) setFalhou(true);
-      })
-      .finally(() => {
-        if (vivo) setRecarregando(false);
+        if (vivo) setFalhou(pedida);
       });
     return () => {
       vivo = false;
     };
   }, [canal, versao, mes, contaId, categoriaId, texto, semCategoria, limite]);
 
-  if (dados) return { estado: "pronta", dados, recarregando };
-  if (falhou) return { estado: "falhou", tentarDeNovo, recarregando };
-  return { estado: "esperando", recarregando };
+  const ultimos = lido?.dados ?? null;
+  if (lido && lido.chave === chave) return { estado: "pronta", dados: lido.dados, ultimos };
+  if (falhou === chave) return { estado: "falhou", tentarDeNovo, ultimos };
+  return { estado: "esperando", ultimos };
 }
 
 /**
@@ -393,6 +455,8 @@ export interface DadosDetalhe {
   detalhe: DetalheLancamento;
   /** A fatura do cartão em que o lançamento está, quando está numa. */
   fatura: Fatura | null;
+  /** As faturas do cartão (para saber quais parcelas já foram pagas); vazio fora do cartão. */
+  faturas: Fatura[];
 }
 
 /**
@@ -423,14 +487,12 @@ export function useDetalhe(
       .pedir("financas.obterLancamento", { id })
       .then(async (detalhe) => {
         const { faturaId, contaId } = detalhe.lancamento;
-        const fatura =
+        const faturas =
           faturaId === null
-            ? null
-            : ((await servico
-                .pedir("financas.faturas", { contaId })
-                .then((faturas) => faturas.find((f) => f.id === faturaId) ?? null)
-                .catch(() => null)) ?? null);
-        if (vivo) setDados({ detalhe, fatura });
+            ? []
+            : await servico.pedir("financas.faturas", { contaId }).catch((): Fatura[] => []);
+        const fatura = faturas.find((f) => f.id === faturaId) ?? null;
+        if (vivo) setDados({ detalhe, fatura, faturas });
       })
       .catch(() => {
         // Lançamento que não existe mais (apagado em outro lugar) fecha o detalhe.

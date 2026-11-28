@@ -457,6 +457,9 @@ export const Totais = z.object({
   entradasCentavos: Quantia,
   saidasCentavos: Quantia,
   sobraCentavos: Centavos,
+  /** Quantos lançamentos de entrada e de saída somaram ("71 lançamentos, sem transferências"). */
+  lancamentosEntrada: z.number().int().nonnegative(),
+  lancamentosSaida: z.number().int().nonnegative(),
 });
 export type Totais = z.infer<typeof Totais>;
 

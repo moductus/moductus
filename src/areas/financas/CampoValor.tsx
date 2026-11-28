@@ -1,14 +1,24 @@
-import { formatarCentavos, lerValor, type Lancamento } from "@moductus/contrato";
+import {
+  formatarCentavos,
+  lerValor,
+  MOEDA_PADRAO,
+  simboloDaMoeda,
+  type Lancamento,
+} from "@moductus/contrato";
 import { useEffect, useId, useRef } from "react";
 import { usePrivacidade } from "../../componentes/privacidade.ts";
 import { Valor } from "../../componentes/Valor.tsx";
 
-/** O valor no campo, como o `Valor` escreve: "− R$ 289,90"; a transferência vai sem sinal. */
+/**
+ * O número no campo, como o contrato escreve, sem o símbolo (que fica ao lado): "−289,90". A
+ * transferência vai sem sinal. Sem o símbolo, o que se digita numa conta em CAD ou JPY também se lê.
+ */
 export function valorNoCampo(l: Pick<Lancamento, "valorCentavos" | "moeda" | "transferenciaId">): string {
   const transferencia = l.transferenciaId !== null;
   return formatarCentavos(transferencia ? Math.abs(l.valorCentavos) : l.valorCentavos, {
     moeda: l.moeda,
     sinal: !transferencia,
+    semSimbolo: true,
   });
 }
 
@@ -22,16 +32,27 @@ export function lerNoSentido(texto: string, valorAtual: number): number | null {
   return valorAtual < 0 ? -Math.abs(lido) : Math.abs(lido);
 }
 
+/** O símbolo da moeda ao lado do número ("R$", "US$"). */
+function Simbolo({ moeda }: { moeda: string }) {
+  return (
+    <span className="lanc-valor-simbolo" aria-hidden="true">
+      {simboloDaMoeda(moeda)}
+    </span>
+  );
+}
+
 /**
- * O valor grande do detalhe: grava ao sair (ou no Enter) quando mudou; o que não dá para ler volta
- * ao valor gravado. Com o modo privacidade ligado, o valor aparece mascarado e não se edita.
+ * O valor grande do detalhe: grava ao sair (ou no Enter) quando mudou; o que não dá para ler, ou o
+ * que o serviço recusou, volta ao valor gravado. Com o modo privacidade ligado, o valor aparece
+ * mascarado e não se edita.
  */
 export function ValorEditavel({
   lancamento,
   aoGravar,
 }: {
   lancamento: Pick<Lancamento, "valorCentavos" | "moeda" | "transferenciaId">;
-  aoGravar: (valorCentavos: number) => void;
+  /** `voltar` devolve o campo ao valor gravado, quando o pedido não deu certo. */
+  aoGravar: (valorCentavos: number, voltar: () => void) => void;
 }) {
   const id = useId();
   const mascarado = usePrivacidade();
@@ -58,6 +79,7 @@ export function ValorEditavel({
       <label htmlFor={id} className="so-leitor">
         Valor
       </label>
+      <Simbolo moeda={lancamento.moeda} />
       <input
         ref={campo}
         id={id}
@@ -73,7 +95,11 @@ export function ValorEditavel({
             return;
           }
           el.value = valorNoCampo({ ...lancamento, valorCentavos: novo });
-          if (novo !== lancamento.valorCentavos) aoGravar(novo);
+          if (novo !== lancamento.valorCentavos) {
+            aoGravar(novo, () => {
+              if (campo.current && campo.current !== document.activeElement) campo.current.value = escrito;
+            });
+          }
         }}
         onKeyDown={(e) => {
           if (e.key === "Enter") {
@@ -86,19 +112,28 @@ export function ValorEditavel({
   );
 }
 
-/** O valor grande do novo lançamento: só o número, o sentido vem do tipo escolhido. */
-export function CampoValorNovo({ valor, aoMudar }: { valor: string; aoMudar: (texto: string) => void }) {
+/** O valor grande do novo lançamento: só o número, na moeda da conta; o sentido vem do tipo escolhido. */
+export function CampoValorNovo({
+  valor,
+  moeda = MOEDA_PADRAO,
+  aoMudar,
+}: {
+  valor: string;
+  moeda?: string;
+  aoMudar: (texto: string) => void;
+}) {
   const id = useId();
   return (
     <div className="lanc-valor-campo">
       <label htmlFor={id} className="so-leitor">
         Valor
       </label>
+      <Simbolo moeda={moeda} />
       <input
         id={id}
         className="lanc-valor-grande lanc-valor-entrada"
         value={valor}
-        placeholder={formatarCentavos(0)}
+        placeholder={formatarCentavos(0, { moeda, semSimbolo: true })}
         inputMode="decimal"
         autoComplete="off"
         autoFocus

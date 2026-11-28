@@ -6,6 +6,7 @@ import {
   nomeDaCategoria,
   nomeDoDia,
   opcoesDeCategoria,
+  opcoesDoLancamento,
   origemDaLinha,
   pedidoDaLista,
   resumoDaCompra,
@@ -100,6 +101,26 @@ describe("categorias", () => {
     expect(opcoesDeCategoria(categorias, "gasto", "velha").map((o) => o.valor)).toContain("velha");
     expect(opcoesDeCategoria(categorias, "receita").map((o) => o.valor)).toEqual(["salario"]);
   });
+
+  it("a atual de outro tipo aparece pelo nome completo: o estorno numa categoria de gasto", () => {
+    const estorno = lancamento({ valorCentavos: 4180, categoriaId: "mercado", importacaoId: "imp" });
+    const opcoes = opcoesDoLancamento(categorias, estorno);
+    expect(opcoes).toContainEqual({ valor: "mercado", rotulo: "Casa › Mercado" });
+    expect(opcoes.map((o) => o.valor)).toContain("salario");
+    expect(opcoes.map((o) => o.valor)).not.toContain("lazer");
+  });
+
+  it("a de transferência só aparece no importado sem o outro lado, ou quando já é a atual", () => {
+    const comTransferencia = [
+      ...categorias,
+      categoria("transferencia", "Transferência", { tipo: "transferencia" }),
+    ];
+    const valores = (extra: Partial<Lancamento>) =>
+      opcoesDoLancamento(comTransferencia, lancamento(extra)).map((o) => o.valor);
+    expect(valores({ importacaoId: "imp" })).toContain("transferencia");
+    expect(valores({})).not.toContain("transferencia");
+    expect(valores({ categoriaId: "transferencia" })).toContain("transferencia");
+  });
 });
 
 describe("grupos por dia", () => {
@@ -133,6 +154,20 @@ describe("grupos por dia", () => {
     const [grupo] = gruposPorDia([entra], "2026-11-21");
     expect(grupo?.linhas).toEqual([{ lancamento: entra, outroLado: null }]);
     expect(grupo?.totalCentavos).toBeNull();
+  });
+
+  it("o que está numa categoria de transferência fica fora do total, como no resumo do serviço", () => {
+    const categorias = [categoria("transferencia", "Transferência", { tipo: "transferencia" })];
+    const itens = [
+      lancamento({ id: "pix", valorCentavos: -30_000, categoriaId: "transferencia", importacaoId: "imp" }),
+      lancamento({ id: "padaria", valorCentavos: -1890 }),
+    ];
+    expect(gruposPorDia(itens, "2026-11-21", categorias)[0]?.totalCentavos).toBe(-1890);
+  });
+
+  it("com a página cortada, o último dia pode estar pela metade e fica sem total", () => {
+    const itens = [lancamento({ id: "a", data: "2026-11-21" }), lancamento({ id: "b", data: "2026-11-20" })];
+    expect(gruposPorDia(itens, "2026-11-21", [], false).map((g) => g.totalCentavos)).toEqual([-1890, null]);
   });
 });
 
@@ -199,5 +234,27 @@ describe("compra parcelada no detalhe", () => {
       faltamCentavos: -202_930,
     });
     expect(r.compraEm).toBe("2026-09-12");
+    // Fora do cartão não há fatura: quantas foram pagas não se sabe.
+    expect(r.pagas).toBeNull();
+  });
+
+  it("no cartão, conta as parcelas cuja fatura está paga", () => {
+    const parcela = (n: number) =>
+      lancamento({
+        id: `p${n}`,
+        valorCentavos: -10_000,
+        parcelaNumero: n,
+        parcelaTotal: 4,
+        compraId: "compra",
+        faturaId: `f${n}`,
+      });
+    const [p1, p2, p3, p4] = [1, 2, 3, 4].map(parcela);
+    const faturas = [
+      { id: "f1", estado: "paga" as const },
+      { id: "f2", estado: "paga" as const },
+      { id: "f3", estado: "fechada" as const },
+      { id: "f4", estado: "aberta" as const },
+    ];
+    expect(resumoDaCompra(p3!, [p1!, p2!, p4!], faturas)).toMatchObject({ pagas: 2, antes: 2, faltam: 1 });
   });
 });

@@ -85,8 +85,11 @@
   background: var(--fundo-cartao);
 }
 
+/* Na lista estreita (com o detalhe aberto), o valor termina em reticências em vez de invadir o vizinho. */
 .lanc-total-valor {
+  display: flex;
   min-width: 0;
+  overflow: hidden;
   font-size: var(--tipo-22);
   letter-spacing: var(--tracado-titulo);
 }
@@ -233,16 +236,6 @@
 .lanc-contagem {
   font-family: var(--fonte-mono);
   font-size: var(--tipo-11);
-}
-
-.lanc-apagado {
-  display: flex;
-  align-items: center;
-  gap: var(--esp-8);
-  margin: 0;
-  padding-left: var(--esp-4);
-  font-size: var(--tipo-12);
-  color: var(--texto-2);
 }
 
 /* ---------- A lista ---------- */
@@ -448,9 +441,19 @@
 }
 
 /* ---------- Detalhe ---------- */
+/* O símbolo da moeda ao lado do número, no mesmo corpo: o campo só tem o número. */
 .lanc-valor-campo {
   display: flex;
-  flex-direction: column;
+  align-items: baseline;
+  gap: var(--esp-8);
+}
+
+.lanc-valor-simbolo {
+  flex: none;
+  font-family: var(--fonte-mono);
+  font-size: var(--tipo-30);
+  letter-spacing: var(--tracado-titulo);
+  color: var(--texto-3);
 }
 
 .lanc-valor-grande {
@@ -461,6 +464,8 @@
 }
 
 .lanc-valor-entrada {
+  flex: 1;
+  min-width: 0;
   width: 100%;
   padding: 0;
   border: 0;
@@ -728,4 +733,29 @@
   gap: var(--esp-8);
   padding-top: var(--esp-10);
   border-top: var(--espessura-borda) solid var(--borda);
+}
+
+/* O fim do detalhe (DetalheLancamento.dc.html): apagar e o "salvo" na linha, a frase embaixo. */
+.lanc-rodape-detalhe {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-2);
+  padding-top: var(--esp-10);
+  border-top: var(--espessura-borda) solid var(--borda);
+}
+
+.lanc-rodape-detalhe-linha {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-8);
+}
+
+.lanc-apagar {
+  padding: 0 var(--esp-4);
+  color: var(--perigo);
+}
+
+.lanc-rodape-detalhe-nota {
+  padding-left: var(--esp-4);
+  text-wrap: pretty;
 }

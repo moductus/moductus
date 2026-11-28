@@ -20,7 +20,8 @@
 
   .campo-caixa:focus-within,
   .busca-caixa:focus-within,
-  .captura-campo:focus-within {
+  .captura-campo:focus-within,
+  .lanc-busca:focus-within {
     border-color: Highlight;
     outline-color: Highlight;
   }
@@ -34,6 +35,8 @@
   .dock .dock-privacidade,
   .uso-passo[data-estado="atual"] .uso-passo-marca,
   .contagem,
+  .lanc-sem-categoria-filtro[aria-pressed="true"],
+  .lanc[data-aberta] .lanc-abrir,
   .botao--primario:not(:disabled),
   .botao-janela--fechar:hover {
     forced-color-adjust: none;
@@ -44,6 +47,17 @@
   .navegacao-item[aria-current="page"] .navegacao-atalho,
   .navegacao-item[aria-current="page"] .navegacao-contagem {
     color: inherit;
+  }
+
+  /* O lançamento aberto e o "Sem categoria" ligado: o que está dentro segue o HighlightText. */
+  .lanc[data-aberta] .lanc-abrir *,
+  .lanc-sem-categoria-filtro[aria-pressed="true"] * {
+    border-color: currentColor;
+    color: inherit;
+  }
+
+  .lanc-sem-categoria-filtro[aria-pressed="true"] .lanc-ponto-aviso {
+    background: HighlightText;
   }
 
   /* O time aberto no painel: o grupo inteiro ganha contorno (as cabeças mantêm as cores). */
@@ -110,14 +124,26 @@
   .dock-divisor,
   .dock-estado-ponto,
   .dock-agente-ponto,
-  .selo-ponto {
+  .selo-ponto,
+  .lanc-ponto-aviso,
+  .lanc-parcelas-segmento[data-estado="antes"] {
     forced-color-adjust: none;
     background: CanvasText;
   }
 
   .busca-atalho,
-  .linha-lancamento-parcela {
+  .linha-lancamento-parcela,
+  .lanc-parcela,
+  .lanc-codigo,
+  .lanc-parcelas-segmento {
     border: var(--espessura-borda) solid CanvasText;
+  }
+
+  /* A parcela deste lançamento na barra das parcelas. */
+  .lanc-parcelas-segmento[data-estado="esta"] {
+    forced-color-adjust: none;
+    border-color: Highlight;
+    background: Highlight;
   }
 
   /* ---------- desenhos: ficam com as próprias cores, como imagem ---------- */

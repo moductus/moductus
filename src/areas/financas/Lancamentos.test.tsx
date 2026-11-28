@@ -162,29 +162,48 @@ const NOTEBOOK = lanc("notebook-3", {
   parcelaNumero: 3,
   parcelaTotal: 10,
   compraId: "compra-notebook",
+  // Lançado à mão em 21/11 e achado depois no extrato.
+  importacaoId: "imp1",
   conciliado: true,
   faturaId: "fat-dez",
 });
 const LANCAMENTOS = [PADARIA, MERCADO, FARMACIA, SAI, ENTRA, NOTEBOOK];
 
-const FATURA: Fatura = {
-  id: "fat-dez",
+/** As outras parcelas do notebook: as duas primeiras em faturas já pagas. */
+const PARCELAS_NOTEBOOK = [1, 2, 4, 5, 6, 7, 8, 9, 10].map((n) => ({
+  ...NOTEBOOK,
+  id: `notebook-${n}`,
+  parcelaNumero: n,
+  faturaId: n === 1 ? "fat-out" : n === 2 ? "fat-nov" : `fat-${n}`,
+}));
+
+const fatura = (id: string, mesReferencia: string, estado: Fatura["estado"]): Fatura => ({
+  id,
   contaId: "cartao",
-  mesReferencia: "2026-12",
-  fechaEm: "2026-12-03",
-  venceEm: "2026-12-10",
+  mesReferencia,
+  fechaEm: `${mesReferencia}-03`,
+  venceEm: `${mesReferencia}-10`,
   totalCentavos: -33_170,
-  estado: "aberta",
+  estado,
   pagamentoLancamentoId: null,
   criadoEm: INSTANTE,
   atualizadoEm: INSTANTE,
-};
+});
+const FATURAS = [
+  fatura("fat-dez", "2026-12", "aberta"),
+  fatura("fat-nov", "2026-11", "paga"),
+  fatura("fat-out", "2026-10", "paga"),
+];
+
+/** O que o "Novo lançamento" lançou, para o detalhe abrir com ele. */
+const lancados = new Map<string, Lancamento>();
 
 function detalheDe(id: string): DetalheLancamento {
-  const lancamento = LANCAMENTOS.find((l) => l.id === id)!;
+  const lancamento = LANCAMENTOS.find((l) => l.id === id) ?? lancados.get(id);
+  if (!lancamento) throw new Error(`lançamento não encontrado: ${id}`);
   return {
     lancamento,
-    parcelas: [],
+    parcelas: id === NOTEBOOK.id ? PARCELAS_NOTEBOOK : [],
     outroLado: id === "t-sai" ? ENTRA : id === "t-entra" ? SAI : null,
     importacao:
       lancamento.importacaoId === null
@@ -200,7 +219,14 @@ function responder(itens: Lancamento[] = LANCAMENTOS) {
     "financas.categorias": CATEGORIAS,
     "financas.resumo": {
       mes: "2026-11",
-      totais: { moeda: "BRL", entradasCentavos: 685_000, saidasCentavos: 431_862, sobraCentavos: 253_138 },
+      totais: {
+        moeda: "BRL",
+        entradasCentavos: 685_000,
+        saidasCentavos: 431_862,
+        sobraCentavos: 253_138,
+        lancamentosEntrada: 2,
+        lancamentosSaida: 71,
+      },
       outrasMoedas: [],
       porCategoria: [],
     },
@@ -209,7 +235,7 @@ function responder(itens: Lancamento[] = LANCAMENTOS) {
       proximo: null,
     }),
     "financas.obterLancamento": ({ id }: { id: string }) => detalheDe(id),
-    "financas.faturas": [FATURA],
+    "financas.faturas": FATURAS,
     "financas.definirLancamento": (m: { id: string; categoriaId?: string | null }) => {
       const atual = LANCAMENTOS.find((l) => l.id === m.id)!;
       return {
@@ -244,8 +270,12 @@ function responder(itens: Lancamento[] = LANCAMENTOS) {
       percentualCom: 91,
       situacaoCom: "alerta",
     },
-    "financas.lancar": (novo: { parcelas?: number }) =>
-      Array.from({ length: novo.parcelas ?? 1 }, (_, i) => lanc(`novo-${i + 1}`, { contaId: "cartao" })),
+    "financas.lancar": (novo: { parcelas?: number; descricao: string }) =>
+      Array.from({ length: novo.parcelas ?? 1 }, (_, i) => {
+        const l = lanc(`novo-${i + 1}`, { contaId: "cartao", descricao: novo.descricao });
+        lancados.set(l.id, l);
+        return l;
+      }),
   };
 }
 
@@ -267,6 +297,7 @@ async function montar(secao = "lancamentos", privacidade = false) {
 }
 
 beforeEach(() => {
+  lancados.clear();
   vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
   vi.setSystemTime(AGORA);
   falso.pedidos.length = 0;
@@ -307,6 +338,14 @@ function texto(el: Element | null): string | undefined {
     ?.replace(/\s+/g, " ")
     .replace(/\s+([.,;:])/g, "$1")
     .trim();
+}
+
+/** O texto que aparece com o modo privacidade: o que está mascarado (escondido por baixo) não conta. */
+function semMascarado(el: Element | null): string | undefined {
+  if (!el) return undefined;
+  const copia = el.cloneNode(true) as Element;
+  copia.querySelectorAll("[data-mascarado]").forEach((s) => s.remove());
+  return texto(copia);
 }
 
 /** O campo pelo rótulo visível, dentro de um pedaço da tela. */
@@ -370,8 +409,8 @@ describe("Lançamentos · lista", () => {
     expect(por(".pagina-titulo")?.textContent).toBe("Lançamentos");
     expect(por(".lanc-mes")?.textContent).toBe("Novembro 2026");
     expect(todos(".lanc-total").map((t) => texto(t))).toEqual([
-      "Entradas + R$ 6.850,00 em novembro",
-      "Saídas − R$ 4.318,62 sem transferências",
+      "Entradas + R$ 6.850,00 2 lançamentos",
+      "Saídas − R$ 4.318,62 71 lançamentos, sem transferências",
       "Sobra R$ 2.531,38 até hoje, dia 21",
     ]);
     expect(texto(por(".lanc-colunas"))).toBe("Descrição e origem Categoria Conta Valor");
@@ -389,7 +428,7 @@ describe("Lançamentos · lista", () => {
       "Nubank → Poupança você · 10:05 Transferência Nubank e Poupança R$ 500,00",
     );
     expect(texto(linha("Notebook"))).toBe(
-      "Notebook 3/10 você · em 21/11 conciliado Compras Cartão Nubank − R$ 289,90",
+      "Notebook 3/10 importado hoje conciliado Compras Cartão Nubank − R$ 289,90",
     );
     expect(texto(por(".lanc-sem-categoria-filtro"))).toBe("Sem categoria 1");
     expect(por(".lanc-sem-categoria-filtro")?.getAttribute("aria-label")).toBe("Sem categoria: 1 lançamento");
@@ -420,6 +459,31 @@ describe("Lançamentos · lista", () => {
     expect(pedidosDaLista().at(-1)).toMatchObject({ mes: "2026-12" });
   });
 
+  it("o mês que não leu não mostra os dados do anterior: diz que falhou e tenta de novo", async () => {
+    await montar();
+    let mesDoPedido = "";
+    let resumoFalha = true;
+    const resumoBom = falso.servidor["financas.resumo"];
+    falso.servidor["financas.resumo"] = (pedido: { mes: string }) => {
+      mesDoPedido = pedido.mes;
+      if (resumoFalha) throw new Error("caiu");
+      return { ...(resumoBom as object), mes: pedido.mes };
+    };
+    await clicar(botao("›")!);
+    expect(mesDoPedido).toBe("2026-12");
+    expect(por(".lanc-mes")?.textContent).toBe("Dezembro 2026");
+    // Nada de novembro fica na tela com o título de dezembro: nem os totais nem a lista.
+    expect(por(".lanc-total")).toBeNull();
+    expect(linhas()).toEqual([]);
+    expect(por(".estado-vazio-titulo")?.textContent).toBe("O serviço não respondeu");
+    // Os filtros continuam, para não perder o que estava escrito.
+    expect(por(".lanc-filtros")).not.toBeNull();
+    resumoFalha = false;
+    await clicar(botao("Tentar de novo")!);
+    expect(por(".lanc-total")).not.toBeNull();
+    expect(linhas().length).toBeGreaterThan(0);
+  });
+
   it("o filtro sem nada explica e limpa; o mês vazio leva ao novo lançamento", async () => {
     responder([]);
     await montar();
@@ -431,30 +495,52 @@ describe("Lançamentos · lista", () => {
     expect(pedidosDaLista().at(-1)).toEqual({ mes: "2026-12", limite: 100 });
   });
 
-  it("as setas andam entre as linhas e o Enter (clique) abre o detalhe; Esc fecha e devolve o foco", async () => {
+  it("as setas andam entre as linhas, o detalhe abre com o foco no primeiro campo e o Esc devolve o foco", async () => {
     await montar();
     linhas()[0]!.focus();
     await tecla(linhas()[0]!, "ArrowDown");
     expect(document.activeElement).toBe(linha("Mercado Bom"));
     await clicar(linha("Mercado Bom"));
     expect(detalhe()?.getAttribute("aria-label")).toBe("Detalhe do lançamento");
+    expect(document.activeElement).toBe(campo("Valor", detalhe()!));
     expect(linha("Mercado Bom").getAttribute("aria-expanded")).toBe("true");
     // Com o detalhe aberto, a lista fica sem a coluna da conta e sem os botões do alto.
     expect(por(".lanc-colunas")).toBeNull();
     expect(texto(linha("Padaria"))).not.toContain("Nubank −");
     expect(botao("Novo lançamento")).toBeUndefined();
-    await tecla(por("input", detalhe()!)!, "Escape");
+    await tecla(document.activeElement as HTMLElement, "Escape");
     expect(detalhe()).toBeNull();
     expect(document.activeElement).toBe(linha("Mercado Bom"));
   });
 
-  it("com o modo privacidade, valores e descrições ficam mascarados", async () => {
+  it("com o modo privacidade, a lista e o detalhe mascaram valores, descrições, contas e o arquivo", async () => {
     await montar("lancamentos", true);
     expect(texto(por(".lanc-total-valor"))).toContain("R$ •••");
     expect(por(".lanc-descricao")?.dataset.mascarado).toBe("true");
-    await clicar(linha("Padaria"));
-    expect(por(".lanc-valor-entrada")).toBeNull();
-    expect(texto(por(".lanc-valor-grande", detalhe()!))).toContain("R$ •••");
+    await clicar(linha("Farmácia"));
+    const painel = detalhe()!;
+    // O valor, a descrição e a conta só se leem, mascarados; nada disso fica num campo.
+    expect(por(".lanc-valor-entrada", painel)).toBeNull();
+    expect(texto(por(".lanc-valor-grande", painel))).toContain("R$ •••");
+    expect(todos("input", painel).map((i) => i.value)).not.toContain("Farmácia Centro");
+    expect(semMascarado(painel)).not.toMatch(
+      /Farmácia Centro|FARMACIA CENTRO 1234|Cartão Nubank|nubank-novembro/,
+    );
+    expect(por(".tarefas-detalhe-rotulo [data-mascarado]", painel)).not.toBeNull();
+    expect(por(".lanc-no-extrato [data-mascarado]", painel)).not.toBeNull();
+    expect(por(".lanc-detalhe-origem [data-mascarado]", painel)).not.toBeNull();
+    // A regra proposta e o aviso de apagar também não mostram a descrição.
+    await escolher(campo("Categoria", painel), "saude");
+    expect(por(".lanc-proposta [data-mascarado]")).not.toBeNull();
+    expect(semMascarado(por(".lanc-proposta"))).not.toContain("FARMACIA CENTRO");
+    await clicar(botao("Apagar lançamento")!);
+    expect(por(".dia-desfazer [data-mascarado]")).not.toBeNull();
+    expect(semMascarado(por(".dia-desfazer"))).not.toContain("Farmácia");
+    // A transferência mascara as duas contas.
+    await clicar(linha("Poupança"));
+    expect(todos(".lanc-lado-conta[data-mascarado]", detalhe()!)).toHaveLength(2);
+    expect(semMascarado(detalhe())).not.toContain("Reserva do mês");
+    expect(auditar(recipiente)).toEqual([]);
   });
 });
 
@@ -464,15 +550,60 @@ describe("Lançamentos · detalhe", () => {
     await clicar(linha("Farmácia"));
     const painel = detalhe()!;
     expect(texto(por(".tarefas-detalhe-rotulo", painel))).toBe("Cartão Nubank · gasto");
-    expect(campo<HTMLInputElement>("Valor", painel).value).toBe("− R$ 41,80");
+    expect(campo<HTMLInputElement>("Valor", painel).value).toBe("−41,80");
+    expect(texto(por(".lanc-valor-campo", painel))).toBe("R$");
     expect(texto(painel)).toContain("No extrato: FARMACIA CENTRO 1234");
     expect(texto(por(".lanc-detalhe-origem", painel))).toBe("Importado de nubank-novembro.ofx em 21/11.");
     expect(texto(painel)).toContain("Fatura fecha 3 dez, vence 10 dez");
     expect(campo<HTMLSelectElement>("Categoria", painel).value).toBe("");
-    expect(texto(por(".tarefas-detalhe-rodape", painel))).toContain(
-      "vai para a Lixeira e não volta no próximo extrato",
+    // A nota do apagar vem embaixo, em frase, como no quadro.
+    expect(texto(por(".lanc-rodape-detalhe-nota", painel))).toBe(
+      "Vai para a Lixeira e não volta no próximo extrato.",
     );
     expect(auditar(recipiente)).toEqual([]);
+  });
+
+  it("a categoria atual aparece mesmo de outro tipo, e o importado sem par oferece a de transferência", async () => {
+    // Um estorno (entrada) importado, já numa categoria de gasto.
+    const estorno = { ...FARMACIA, valorCentavos: 4180, categoriaId: "saude" };
+    falso.servidor["financas.obterLancamento"] = () => ({ ...detalheDe("farmacia"), lancamento: estorno });
+    await montar();
+    await clicar(linha("Farmácia"));
+    const categoria = campo<HTMLSelectElement>("Categoria", detalhe()!);
+    expect(categoria.value).toBe("saude");
+    const opcoes = todos("option", categoria).map((o) => o.textContent);
+    expect(opcoes).toContain("Saúde");
+    expect(opcoes).toContain("Salário");
+    expect(opcoes).toContain("Transferência");
+  });
+
+  it("o lançado à mão não oferece a categoria de transferência", async () => {
+    await montar();
+    await clicar(linha("Padaria"));
+    const opcoes = todos("option", campo("Categoria", detalhe()!)).map((o) => o.textContent);
+    expect(opcoes).not.toContain("Transferência");
+    expect(opcoes).toContain("Casa › Mercado");
+  });
+
+  it("a compra parcelada diz quantas parcelas estão em fatura paga e com que compra foi conciliada", async () => {
+    await montar();
+    await clicar(linha("Notebook"));
+    const painel = detalhe()!;
+    const parcelas = por(".lanc-parcelas", painel)!;
+    expect(texto(parcelas)).toBe(
+      "Parcela 3 de 10 compra de R$ 2.899,00 em 12/11 2 pagas · esta na fatura de dezembro faltam 7: R$ 2.029,30",
+    );
+    expect(todos(".lanc-parcelas-segmento", parcelas).map((s) => s.dataset.estado)).toEqual([
+      "antes",
+      "antes",
+      "esta",
+      ...Array<string>(7).fill("depois"),
+    ]);
+    expect(texto(por(".lanc-detalhe-origem", painel))).toBe(
+      "Importado de nubank-novembro.ofx em 21/11 e conciliado com a compra que você lançou em 21/11.",
+    );
+    // A parcela fica na conta da compra.
+    expect(campo<HTMLSelectElement>("Conta", painel).disabled).toBe(true);
   });
 
   it("trocar a categoria de um importado oferece a regra; criar a regra manda a proposta como veio", async () => {
@@ -487,7 +618,7 @@ describe("Lançamentos · detalhe", () => {
       { padrao: "FARMACIA CENTRO", tipoPadrao: "contem", categoriaId: "saude" },
     ]);
     expect(por(".lanc-proposta")).toBeNull();
-    expect(texto(detalhe())).toContain("Regra criada: o que tiver “FARMACIA CENTRO” vai para Saúde.");
+    expect(texto(detalhe())).toContain("Regra criada: o que tiver “ FARMACIA CENTRO ” vai para Saúde.");
   });
 
   it("“Agora não” guarda a categoria e deixa a regra para depois", async () => {
@@ -499,7 +630,7 @@ describe("Lançamentos · detalhe", () => {
     expect(pedidosDe("financas.criarRegra")).toEqual([]);
   });
 
-  it("o valor grava ao sair, no sentido do lançamento; o ilegível volta ao que era", async () => {
+  it("o valor grava ao sair, no sentido do lançamento; o ilegível e o recusado voltam ao que era", async () => {
     await montar();
     await clicar(linha("Padaria"));
     const valor = campo<HTMLInputElement>("Valor", detalhe()!);
@@ -507,24 +638,45 @@ describe("Lançamentos · detalhe", () => {
     await escrever(valor, "20,50");
     await act(async () => valor.blur());
     expect(pedidosDe("financas.definirLancamento")).toEqual([{ id: "padaria", valorCentavos: -2050 }]);
+    expect(valor.value).toBe("−20,50");
     valor.focus();
     await escrever(valor, "abc");
     await act(async () => valor.blur());
     expect(pedidosDe("financas.definirLancamento")).toHaveLength(1);
+    expect(valor.value).toBe("−20,50");
+    // O serviço recusa: o campo volta ao valor gravado e a recusa aparece.
+    falso.servidor["financas.definirLancamento"] = () => {
+      throw new Error("recusado");
+    };
+    valor.focus();
+    await escrever(valor, "99");
+    await act(async () => valor.blur());
+    expect(valor.value).toBe("−20,50");
+    expect(por('[role="alert"]', detalhe()!)).not.toBeNull();
   });
 
-  it("a transferência mostra os dois lados e abre o outro", async () => {
+  it("a transferência mostra os dois lados; o outro lado abre com o foco nele, e o Esc ainda fecha", async () => {
     await montar();
     await clicar(linha("Poupança"));
-    const painel = detalhe()!;
+    let painel = detalhe()!;
     expect(painel.getAttribute("aria-label")).toBe("Detalhe da transferência");
     expect(todos(".lanc-lado", painel).map((l) => texto(l))).toEqual([
       "Sai de Nubank − R$ 500,00",
       "Entra em Poupança + R$ 500,00 Abrir o outro lado",
     ]);
-    expect(campo<HTMLInputElement>("Valor", painel).value).toBe("R$ 500,00");
+    expect(campo<HTMLInputElement>("Valor", painel).value).toBe("500,00");
     await clicar(botao("Abrir o outro lado")!);
+    painel = detalhe()!;
     expect(pedidosDe("financas.obterLancamento").at(-1)).toEqual({ id: "t-entra" });
+    // Agora o lado aberto é o da entrada: o botão vai para o lado da saída.
+    expect(todos(".lanc-lado", painel).map((l) => texto(l))).toEqual([
+      "Sai de Nubank − R$ 500,00 Abrir o outro lado",
+      "Entra em Poupança + R$ 500,00",
+    ]);
+    expect(painel.contains(document.activeElement)).toBe(true);
+    await tecla(document.activeElement as HTMLElement, "Escape");
+    expect(detalhe()).toBeNull();
+    expect(document.activeElement).toBe(linha("Poupança"));
   });
 
   it("apagar manda à Lixeira, fecha o detalhe e oferece desfazer por 10 s", async () => {
@@ -533,16 +685,16 @@ describe("Lançamentos · detalhe", () => {
     await clicar(botao("Apagar lançamento")!);
     expect(pedidosDe("financas.apagarLancamento")).toEqual([{ id: "padaria" }]);
     expect(detalhe()).toBeNull();
-    expect(texto(por(".lanc-apagado"))).toBe("Padaria Central foi para a Lixeira. Desfazer");
+    expect(texto(por(".dia-desfazer"))).toBe("Padaria Central foi para a Lixeira. Desfazer");
     await clicar(botao("Desfazer")!);
     expect(pedidosDe("financas.restaurarLancamento")).toEqual([{ id: "padaria" }]);
-    expect(por(".lanc-apagado")).toBeNull();
+    expect(por(".dia-desfazer")).toBeNull();
 
     await clicar(linha("Mercado Bom"));
     await clicar(botao("Apagar lançamento")!);
-    expect(por(".lanc-apagado")).not.toBeNull();
+    expect(por(".dia-desfazer")).not.toBeNull();
     await esperar(DESFAZER_APAGAR_MS);
-    expect(por(".lanc-apagado")).toBeNull();
+    expect(por(".dia-desfazer")).toBeNull();
   });
 
   it("o lançamento apagado em outro lugar fecha o detalhe", async () => {
@@ -602,11 +754,32 @@ describe("Lançamentos · novo", () => {
         parcelas: 3,
       },
     ]);
-    // O lançado abre no detalhe.
-    expect(pedidosDe("financas.obterLancamento").at(-1)).toEqual({ id: "novo-1" });
+    // O lançado abre no detalhe, com o foco nele; o Esc fecha e devolve o foco ao "Novo lançamento".
+    const aberto = detalhe()!;
+    expect(aberto.getAttribute("aria-label")).toBe("Detalhe do lançamento");
+    expect(campo<HTMLInputElement>("Descrição", aberto).value).toBe("Cadeira de escritório");
+    expect(aberto.contains(document.activeElement)).toBe(true);
+    await tecla(document.activeElement as HTMLElement, "Escape");
+    expect(detalhe()).toBeNull();
+    expect(document.activeElement).toBe(botao("Novo lançamento"));
   });
 
-  it("a transferência sai e entra em contas comuns; sem valor, a tela diz o que falta", async () => {
+  it("numa conta em outra moeda, o valor vem no símbolo dela e o orçamento em real não entra", async () => {
+    const contas = [...CONTAS, conta("wise", "Wise", { moeda: "USD" })];
+    falso.servidor["financas.contas"] = contas;
+    await montar();
+    await clicar(botao("Novo lançamento")!);
+    const painel = detalhe()!;
+    await escolher(campo("Conta", painel), "wise");
+    expect(texto(por(".lanc-valor-campo", painel))).toBe("US$");
+    await escrever(campo("Valor", painel), "100");
+    await escolher(campo("Categoria", painel), "casa");
+    await esperar(ESPERA_PREVIA_MS);
+    expect(pedidosDe("financas.previaOrcamento")).toEqual([]);
+    expect(por(".lanc-orcamento", painel)).toBeNull();
+  });
+
+  it("a transferência sai e entra em contas comuns; sem valor ou sem data, a tela diz o que falta", async () => {
     falso.servidor["financas.transferir"] = () => [SAI, ENTRA];
     await montar();
     await clicar(botao("Novo lançamento")!);
@@ -620,6 +793,10 @@ describe("Lançamentos · novo", () => {
     await clicar(botao("Transferir")!);
     expect(texto(por('[role="alert"]', painel))).toBe("Escreva o valor, como 45,90.");
     await escrever(campo("Valor", painel), "500");
+    await escrever(campo("Data", painel), "");
+    await clicar(botao("Transferir")!);
+    expect(texto(por('[role="alert"]', painel))).toBe("Escolha a data.");
+    await escrever(campo("Data", painel), "2026-11-21");
     // Enter no campo lança, como no resto do Moductus.
     await act(async () => {
       por("form", painel)!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));

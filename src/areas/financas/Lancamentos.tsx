@@ -11,9 +11,9 @@ import type { Destino } from "../areas.ts";
 import { hojeNoFuso } from "../dia.ts";
 import { LeituraPendente } from "../FaixaNuno.tsx";
 import { EstadoVazio, Pagina } from "../Pagina.tsx";
-import { mensagemDaRecusa } from "../tarefas/tarefas.ts";
+import { chaveDoAviso, LinhaDesfazer, useAvisoDesfazer } from "../../janelas/painel/Dia.tsx";
 import { useAgora } from "../tempo.ts";
-import { DetalheLancamento } from "./DetalheLancamento.tsx";
+import { DetalheLancamento, type LancamentoApagado } from "./DetalheLancamento.tsx";
 import {
   DESFAZER_APAGAR_MS,
   ESPERA_BUSCA_MS,
@@ -26,6 +26,7 @@ import {
   nomeDoMes,
   opcoesDeCategoria,
   origemDaLinha,
+  plural,
   POR_PAGINA,
   temFiltro,
   tituloDoMes,
@@ -40,12 +41,6 @@ import { NovoLancamento } from "./NovoLancamento.tsx";
 import "./Lancamentos.css";
 
 type Aberto = { tipo: "lancamento"; id: string } | { tipo: "novo" };
-
-/** O que foi para a Lixeira há pouco, com o id que o traz de volta. */
-interface Apagado {
-  id: string;
-  texto: string;
-}
 
 /**
  * Finanças · Lançamentos (AreaLancamentos.dc.html): o mês com as setas, entradas, saídas e sobra,
@@ -62,9 +57,10 @@ export function Lancamentos({ ir }: { ir: (destino: Destino) => void }) {
   const [busca, setBusca] = useState("");
   const [paginas, setPaginas] = useState(1);
   const [aberto, setAberto] = useState<Aberto | null>(null);
-  const [apagado, setApagado] = useState<Apagado | null>(null);
-  const [erro, setErro] = useState<string | null>(null);
+  const [aviso, setAviso] = useAvisoDesfazer();
   const quemAbriu = useRef<HTMLElement | null>(null);
+  // O último aberto, para o foco voltar à linha dele quando quem abriu saiu da tela.
+  const ultimoAberto = useRef<Aberto | null>(null);
   const devolverFoco = useRef(false);
 
   const fuso = useFuso(canal);
@@ -83,29 +79,49 @@ export function Lancamentos({ ir }: { ir: (destino: Destino) => void }) {
     return () => clearTimeout(relogio);
   }, [busca]);
 
-  useEffect(() => {
-    if (!apagado) return;
-    const relogio = setTimeout(() => setApagado(null), DESFAZER_APAGAR_MS);
-    return () => clearTimeout(relogio);
-  }, [apagado]);
-
+  // Ao fechar, o foco volta a quem abriu; se ele saiu da tela (o "Novo lançamento" some com o
+  // detalhe aberto), à linha do último lançamento aberto, ou ao botão do novo.
   useEffect(() => {
     if (aberto !== null || !devolverFoco.current) return;
     devolverFoco.current = false;
     const alvo = quemAbriu.current;
+    const ultimo = ultimoAberto.current;
     quemAbriu.current = null;
-    if (alvo?.isConnected) alvo.focus();
+    ultimoAberto.current = null;
+    if (alvo?.isConnected) return alvo.focus();
+    const linha =
+      ultimo?.tipo === "lancamento"
+        ? document.querySelector<HTMLElement>(`[data-lancamento~="${CSS.escape(ultimo.id)}"] .lanc-abrir`)
+        : null;
+    (linha ?? document.querySelector<HTMLElement>(".lanc-novo-botao"))?.focus();
   }, [aberto]);
 
+  /** Abre o detalhe ou o novo; trocar de um para o outro guarda quem abriu o primeiro. */
   const abrir = (a: Aberto) => {
-    if (aberto === null && document.activeElement instanceof HTMLElement) {
+    if (
+      aberto === null &&
+      document.activeElement instanceof HTMLElement &&
+      document.activeElement !== document.body
+    ) {
       quemAbriu.current = document.activeElement;
     }
+    ultimoAberto.current = a;
     setAberto(a);
   };
   const fechar = () => {
     devolverFoco.current = true;
     setAberto(null);
+  };
+  /** Foi para a Lixeira: o "Desfazer" fica 10 s, com a descrição mascarável. */
+  const apagou = (a: LancamentoApagado) => {
+    setAviso({
+      ...(a.descricao !== null
+        ? { sensivel: a.descricao, texto: " foi para a Lixeira." }
+        : { texto: "A transferência foi para a Lixeira, com os dois lados." }),
+      desfazer: () => servico.pedir("financas.restaurarLancamento", { id: a.id }),
+      ate: Date.now() + DESFAZER_APAGAR_MS,
+    });
+    fechar();
   };
   const mudarFiltro = (parte: Partial<typeof filtro>) => {
     setFiltro((f) => ({ ...f, ...parte }));
@@ -114,15 +130,6 @@ export function Lancamentos({ ir }: { ir: (destino: Destino) => void }) {
   const trocarMes = (delta: number) => {
     setMes(mesVizinho(mesAtual, delta));
     setPaginas(1);
-  };
-
-  const desfazer = async (a: Apagado) => {
-    setApagado(null);
-    try {
-      await servico.pedir("financas.restaurarLancamento", { id: a.id });
-    } catch (e) {
-      setErro(mensagemDaRecusa(e));
-    }
   };
 
   const comDetalhe = aberto !== null;
@@ -142,7 +149,7 @@ export function Lancamentos({ ir }: { ir: (destino: Destino) => void }) {
           <Botao className="lanc-importar" onClick={() => ir({ area: "financas", secao: "importar" })}>
             Importar extrato
           </Botao>
-          <Botao variante="primario" onClick={() => abrir({ tipo: "novo" })}>
+          <Botao variante="primario" className="lanc-novo-botao" onClick={() => abrir({ tipo: "novo" })}>
             Novo lançamento
           </Botao>
         </>
@@ -150,60 +157,61 @@ export function Lancamentos({ ir }: { ir: (destino: Destino) => void }) {
     </div>
   );
 
-  let corpo: ReactNode;
-  if (leitura.estado !== "pronta") {
-    corpo = (
-      <LeituraPendente
-        agente="tula"
-        oQue="os seus lançamentos"
-        tentarDeNovo={leitura.estado === "falhou" ? leitura.tentarDeNovo : undefined}
-      />
-    );
-  } else {
-    const { dados } = leitura;
+  const pendente = leitura.estado !== "pronta" && (
+    <LeituraPendente
+      agente="tula"
+      oQue="os seus lançamentos"
+      tentarDeNovo={leitura.estado === "falhou" ? leitura.tentarDeNovo : undefined}
+    />
+  );
+  const desfazer = aviso && (
+    <LinhaDesfazer key={chaveDoAviso(aviso)} aviso={aviso} aoAcabar={() => setAviso(null)} />
+  );
+  // Trocou o mês ou o filtro: os filtros ficam no mesmo lugar (o que se digita não se perde), com as
+  // contas e categorias que vieram por último, e o resto espera os dados novos.
+  const dadosDosFiltros = leitura.estado === "pronta" ? leitura.dados : leitura.ultimos;
+  let corpo: ReactNode = pendente;
+  if (dadosDosFiltros) {
     corpo = (
       <>
-        <Totais dados={dados} mes={mesAtual} hoje={hoje} compacto={comDetalhe} />
-        <Filtros dados={dados} filtro={filtro} busca={busca} aoBuscar={setBusca} aoMudar={mudarFiltro} />
-        {erro && (
-          <p className="lanc-erro" role="alert">
-            {erro}
-          </p>
+        {leitura.estado === "pronta" && (
+          <Totais dados={leitura.dados} mes={mesAtual} hoje={hoje} compacto={comDetalhe} />
         )}
-        {/* A região de status fica montada, para o leitor de tela ouvir o "apagado" quando ele chega. */}
-        <div role="status">
-          {apagado && (
-            <p className="lanc-apagado">
-              <span>{apagado.texto}</span>
-              <Botao variante="fantasma" tamanho="pequeno" onClick={() => void desfazer(apagado)}>
-                Desfazer
-              </Botao>
-            </p>
-          )}
-        </div>
-        <Lista
-          dados={dados}
-          filtro={filtroCompleto}
-          hoje={hoje}
-          fuso={fuso}
-          agora={agora}
-          comDetalhe={comDetalhe}
-          aberto={aberto?.tipo === "lancamento" ? aberto.id : null}
-          limite={limite}
-          aoAbrir={(id) => abrir({ tipo: "lancamento", id })}
-          aoNovo={() => abrir({ tipo: "novo" })}
-          aoLimpar={() => {
-            setBusca("");
-            mudarFiltro({ ...FILTRO_VAZIO });
-          }}
-          aoMais={() => setPaginas((p) => p + 1)}
-          aoContas={() => ir({ area: "financas", secao: "contas" })}
+        <Filtros
+          dados={dadosDosFiltros}
+          filtro={filtro}
+          busca={busca}
+          aoBuscar={setBusca}
+          aoMudar={mudarFiltro}
         />
+        {desfazer}
+        {leitura.estado !== "pronta" ? (
+          pendente
+        ) : (
+          <Lista
+            dados={leitura.dados}
+            filtro={filtroCompleto}
+            hoje={hoje}
+            fuso={fuso}
+            agora={agora}
+            comDetalhe={comDetalhe}
+            aberto={aberto?.tipo === "lancamento" ? aberto.id : null}
+            limite={limite}
+            aoAbrir={(id) => abrir({ tipo: "lancamento", id })}
+            aoNovo={() => abrir({ tipo: "novo" })}
+            aoLimpar={() => {
+              setBusca("");
+              mudarFiltro({ ...FILTRO_VAZIO });
+            }}
+            aoMais={() => setPaginas((p) => p + 1)}
+            aoContas={() => ir({ area: "financas", secao: "contas" })}
+          />
+        )}
       </>
     );
   }
 
-  const dados = leitura.estado === "pronta" ? leitura.dados : null;
+  const dados = dadosDosFiltros;
   return (
     <>
       <div className="lanc-conteudo" data-com-detalhe={comDetalhe || undefined}>
@@ -224,12 +232,8 @@ export function Lancamentos({ ir }: { ir: (destino: Destino) => void }) {
           categorias={dados.categorias}
           fuso={fuso}
           agora={agora}
-          aoAbrir={(id) => setAberto({ tipo: "lancamento", id })}
-          aoApagar={(a) => {
-            setErro(null);
-            setApagado(a);
-            fechar();
-          }}
+          aoAbrir={(id) => abrir({ tipo: "lancamento", id })}
+          aoApagar={apagou}
           aoFechar={fechar}
         />
       )}
@@ -241,7 +245,7 @@ export function Lancamentos({ ir }: { ir: (destino: Destino) => void }) {
           contaPadrao={filtro.contaId}
           aoLancar={(l) => {
             if (mesDoDia(l.data) !== mesAtual) setMes(mesDoDia(l.data));
-            setAberto({ tipo: "lancamento", id: l.id });
+            abrir({ tipo: "lancamento", id: l.id });
           }}
           aoFechar={fechar}
         />
@@ -268,17 +272,17 @@ function Totais({
     {
       rotulo: "Entradas",
       valor: <Valor centavos={totais.entradasCentavos} moeda={totais.moeda} sinal />,
-      nota: `em ${nomeDoMes(mes)}`,
+      nota: plural(totais.lancamentosEntrada, "lançamento", "lançamentos"),
     },
     {
       rotulo: "Saídas",
       valor: <Valor centavos={-totais.saidasCentavos} moeda={totais.moeda} />,
-      nota: "sem transferências",
+      nota: `${plural(totais.lancamentosSaida, "lançamento", "lançamentos")}, sem transferências`,
     },
     {
       rotulo: "Sobra",
       valor: <Valor centavos={totais.sobraCentavos} moeda={totais.moeda} />,
-      nota: noMes ? `até hoje, dia ${Number(hoje.slice(8, 10))}` : `em ${nomeDoMes(mes)}`,
+      nota: noMes ? `até hoje, dia ${Number(hoje.slice(8, 10))}` : "entradas menos saídas",
     },
   ];
   return (
@@ -351,12 +355,12 @@ function Filtros({ dados, filtro, busca, aoBuscar, aoMudar }: PropsFiltros) {
         type="button"
         className="lanc-sem-categoria-filtro"
         aria-pressed={filtro.semCategoria}
-        aria-label={`Sem categoria: ${dados.semCategoria} ${dados.semCategoria === 1 ? "lançamento" : "lançamentos"}`}
+        aria-label={`Sem categoria: ${dados.semCategoriaMais ? "mais de " : ""}${plural(dados.semCategoria, "lançamento", "lançamentos")}`}
         onClick={() => aoMudar({ semCategoria: !filtro.semCategoria, categoriaId: null })}
       >
         <span className="lanc-ponto-aviso" aria-hidden="true" />
         Sem categoria
-        <span className="lanc-contagem">{dados.semCategoria}</span>
+        <span className="lanc-contagem">{`${dados.semCategoria}${dados.semCategoriaMais ? "+" : ""}`}</span>
       </button>
     </div>
   );
@@ -424,7 +428,7 @@ function Lista({
   aoContas,
 }: PropsLista) {
   const raiz = useRef<HTMLDivElement>(null);
-  const grupos = gruposPorDia(dados.pagina.itens, hoje);
+  const grupos = gruposPorDia(dados.pagina.itens, hoje, dados.categorias, dados.pagina.proximo === null);
 
   if (grupos.length === 0) {
     if (dados.contas.length === 0) {
@@ -554,7 +558,11 @@ function LinhaDaTabela({ linha, categorias, contaDe, fuso, agora, comDetalhe, ab
   const categoria = nomeDaCategoria(categorias, l.categoriaId);
   const origem = origemDaLinha(l, fuso, agora);
   return (
-    <li className="lanc" data-aberta={aberta || undefined}>
+    <li
+      className="lanc"
+      data-aberta={aberta || undefined}
+      data-lancamento={[l.id, outroLado?.id].filter(Boolean).join(" ")}
+    >
       <button type="button" className="lanc-abrir" aria-expanded={aberta} onClick={aoAbrir}>
         <span className="lanc-texto">
           <span className="lanc-principal">

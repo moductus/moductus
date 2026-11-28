@@ -1,5 +1,6 @@
 import {
   lerValor,
+  MOEDA_PADRAO,
   PARCELAS_MAXIMAS,
   type Categoria,
   type Conta,
@@ -79,7 +80,9 @@ export function NovoLancamento({ contas, categorias, hoje, contaPadrao, aoLancar
   const numeroVezes = Number(vezes);
   const vezesValidas = Number.isInteger(numeroVezes) && numeroVezes >= 2 && numeroVezes <= PARCELAS_MAXIMAS;
   const comParcelas = tipo === "gasto" && parcelado && vezesValidas;
-  const cartao = contas.find((c) => c.id === contaId)?.tipo === "cartao";
+  const conta = contas.find((c) => c.id === contaId);
+  const cartao = conta?.tipo === "cartao";
+  const moeda = conta?.moeda ?? MOEDA_PADRAO;
 
   // As parcelas como o serviço lançaria (valor, dia e fatura), sem gravar. A resposta vale só para
   // o pedido que a gerou: mudou o valor, as vezes, a conta ou a data, ela sai da tela.
@@ -110,12 +113,17 @@ export function NovoLancamento({ contas, categorias, hoje, contaPadrao, aoLancar
   }, [chavePrevia, quantia, contaId, data, numeroVezes]);
   const parcelas = previa !== null && previa.chave === chavePrevia ? previa.parcelas : null;
 
-  // Como o orçamento da categoria fica com o gasto (ou com a 1ª parcela, no mês dela).
+  // Como o orçamento da categoria fica com o gasto (ou com a 1ª parcela, no mês dela). O orçamento
+  // é em real: o gasto de uma conta em outra moeda não entra nele (ADR-0046).
   const primeiraParcela = parcelas?.[0];
   const gastoDoMes = primeiraParcela ? Math.abs(primeiraParcela.valorCentavos) : comParcelas ? null : quantia;
   const mesDoGasto = primeiraParcela ? mesDoDia(primeiraParcela.data) : data ? mesDoDia(data) : null;
   const chaveOrcamento =
-    tipo === "gasto" && categoriaId !== "" && gastoDoMes !== null && mesDoGasto !== null
+    tipo === "gasto" &&
+    moeda === MOEDA_PADRAO &&
+    categoriaId !== "" &&
+    gastoDoMes !== null &&
+    mesDoGasto !== null
       ? JSON.stringify([categoriaId, mesDoGasto, gastoDoMes])
       : null;
   useEffect(() => {
@@ -141,6 +149,7 @@ export function NovoLancamento({ contas, categorias, hoje, contaPadrao, aoLancar
     setAviso(null);
     if (quantia === null) return setAviso("Escreva o valor, como 45,90.");
     if (contaId === "") return setAviso("Escolha a conta.");
+    if (data === "") return setAviso("Escolha a data.");
     if (tipo === "transferencia") {
       if (paraContaId === "" || paraContaId === contaId) return setAviso("Escolha outra conta para receber.");
       gravacao.gravar(
@@ -202,7 +211,7 @@ export function NovoLancamento({ contas, categorias, hoje, contaPadrao, aoLancar
             }
           }}
         />
-        <CampoValorNovo valor={valor} aoMudar={setValor} />
+        <CampoValorNovo valor={valor} moeda={moeda} aoMudar={setValor} />
         <div className="tarefas-detalhe-grade lanc-detalhe-grade">
           {tipo === "transferencia" ? (
             <>
@@ -279,7 +288,7 @@ export function NovoLancamento({ contas, categorias, hoje, contaPadrao, aoLancar
                       {p.numero}ª parcela ·{" "}
                       {p.faturaMes ? `fatura de ${nomeDoMes(p.faturaMes)}` : diaEMesCurto(p.data)}
                     </span>
-                    <Valor className="lanc-previa-valor" centavos={Math.abs(p.valorCentavos)} />
+                    <Valor className="lanc-previa-valor" centavos={Math.abs(p.valorCentavos)} moeda={moeda} />
                   </li>
                 ))}
               </ul>

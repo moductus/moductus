@@ -590,9 +590,19 @@ describe("resumo do mês", () => {
       entradasCentavos: 500_000,
       saidasCentavos: 21_000,
       sobraCentavos: 479_000,
+      // O salário entrou; mercado, feira e o cartão saíram. A transferência e o pagamento da fatura não contam.
+      lancamentosEntrada: 1,
+      lancamentosSaida: 3,
     });
     expect(resumo.outrasMoedas).toEqual([
-      { moeda: "USD", entradasCentavos: 0, saidasCentavos: 1_500, sobraCentavos: -1_500 },
+      {
+        moeda: "USD",
+        entradasCentavos: 0,
+        saidasCentavos: 1_500,
+        sobraCentavos: -1_500,
+        lancamentosEntrada: 0,
+        lancamentosSaida: 1,
+      },
     ]);
     expect(resumo.porCategoria).toEqual([
       { categoriaId: null, gastoCentavos: 12_000, lancamentos: 1 },
@@ -608,7 +618,14 @@ describe("resumo do mês", () => {
     const { servico } = montar();
     expect(servico.resumo({ mes: "2025-01" })).toEqual({
       mes: "2025-01",
-      totais: { moeda: "BRL", entradasCentavos: 0, saidasCentavos: 0, sobraCentavos: 0 },
+      totais: {
+        moeda: "BRL",
+        entradasCentavos: 0,
+        saidasCentavos: 0,
+        sobraCentavos: 0,
+        lancamentosEntrada: 0,
+        lancamentosSaida: 0,
+      },
       outrasMoedas: [],
       porCategoria: [],
     });

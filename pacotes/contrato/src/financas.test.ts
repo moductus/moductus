@@ -234,17 +234,36 @@ describe("categorias", () => {
 });
 
 describe("resumo, relatórios e vencimentos", () => {
-  const totais = { moeda: "BRL", entradasCentavos: 486_000, saidasCentavos: 321_477, sobraCentavos: 164_523 };
+  const totais = {
+    moeda: "BRL",
+    entradasCentavos: 486_000,
+    saidasCentavos: 321_477,
+    sobraCentavos: 164_523,
+    lancamentosEntrada: 2,
+    lancamentosSaida: 71,
+  };
 
   test("saídas sem sinal e sobra com sinal; outra moeda fica à parte", () => {
     const resumo = {
       mes: "2026-10",
       totais,
-      outrasMoedas: [{ moeda: "USD", entradasCentavos: 0, saidasCentavos: 1200, sobraCentavos: -1200 }],
+      outrasMoedas: [
+        {
+          moeda: "USD",
+          entradasCentavos: 0,
+          saidasCentavos: 1200,
+          sobraCentavos: -1200,
+          lancamentosEntrada: 0,
+          lancamentosSaida: 1,
+        },
+      ],
       porCategoria: [{ categoriaId: null, gastoCentavos: 4500, lancamentos: 1 }],
     };
     expect(ResumoMes.parse(resumo)).toEqual(resumo);
     expect(ResumoMes.safeParse({ ...resumo, totais: { ...totais, saidasCentavos: -321_477 } }).success).toBe(
+      false,
+    );
+    expect(ResumoMes.safeParse({ ...resumo, totais: { ...totais, lancamentosSaida: -1 } }).success).toBe(
       false,
     );
   });
