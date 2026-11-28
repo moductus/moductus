@@ -702,10 +702,32 @@ export class ServicoContas {
   }
 
   /**
+   * As datas da fatura em que a compra do cartão no dia `data` cairia, sem criar nada: a prévia das
+   * parcelas antes de lançar (`financas.previaParcelas`) usa a mesma regra do `faturaDaCompra`.
+   */
+  datasDaCompra(contaId: string, data: string): DatasFatura {
+    const { datas, linha } = this.faturaPrevista(this.exigirCartao(contaId), data);
+    return linha === null
+      ? datas
+      : { mesReferencia: linha.mes_referencia, fechaEm: linha.fecha_em, venceEm: linha.vence_em };
+  }
+
+  private linhaDaCompra(cartao: Conta, data: string): LinhaFatura {
+    const { datas, linha } = this.faturaPrevista(cartao, data);
+    if (linha !== null) return linha;
+    const novas = datas;
+    return this.repo.transacao(() => {
+      this.repo.criarFatura(this.gerarId(), cartao.id, novas, this.instante());
+      return this.repo.faturaDoMes(cartao.id, novas.mesReferencia) as LinhaFatura;
+    });
+  }
+
+  /**
    * A fatura do mês pela regra, ou a seguinte se a do mês já fechou antes da compra: acontece quando
    * o dia de fechamento mudou depois que ela nasceu (a paga e a já fechada guardam as datas antigas).
+   * `linha` é a fatura que já existe; vazia, `datas` é a que nasceria.
    */
-  private linhaDaCompra(cartao: Conta, data: string): LinhaFatura {
+  private faturaPrevista(cartao: Conta, data: string): { datas: DatasFatura; linha: LinhaFatura | null } {
     const diaF = cartao.diaFechamento as number;
     const diaV = cartao.diaVencimento as number;
     let datas = datasDaFatura(data, diaF, diaV);
@@ -715,12 +737,7 @@ export class ServicoContas {
       datas = datasDoMes(...mesSeguinte(ano, mes), diaF, diaV);
       linha = this.repo.faturaDoMes(cartao.id, datas.mesReferencia);
     }
-    if (linha !== null) return linha;
-    const novas = datas;
-    return this.repo.transacao(() => {
-      this.repo.criarFatura(this.gerarId(), cartao.id, novas, this.instante());
-      return this.repo.faturaDoMes(cartao.id, novas.mesReferencia) as LinhaFatura;
-    });
+    return { datas, linha };
   }
 
   /**

@@ -11,6 +11,7 @@ type MetodosDosLancamentos =
   | "financas.definirLancamento"
   | "financas.apagarLancamento"
   | "financas.restaurarLancamento"
+  | "financas.previaParcelas"
   | "financas.resumo";
 
 /**
@@ -29,6 +30,7 @@ export function atendentesDosLancamentos(
     "financas.definirLancamento": protegido((mudanca) => lancamentos.definirLancamento(mudanca)),
     "financas.apagarLancamento": protegido((pedido) => lancamentos.apagarLancamento(pedido)),
     "financas.restaurarLancamento": protegido((pedido) => lancamentos.restaurarLancamento(pedido)),
+    "financas.previaParcelas": protegido((pedido) => lancamentos.previaParcelas(pedido)),
     "financas.resumo": protegido((pedido) => lancamentos.resumo(pedido)),
   };
 }

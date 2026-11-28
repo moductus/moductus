@@ -158,6 +158,65 @@ describe("compra parcelada", () => {
     for (const p of parcelas) expect(contas.faturaDaCompra(cartao.id, p.data).id).toBe(p.faturaId);
   });
 
+  test("a prévia das parcelas dá o que o lançar grava, sem criar fatura nem lançamento", () => {
+    const { db, servico, contas } = montar();
+    const pagadora = contas.criarConta({ nome: "Itaú", tipo: "corrente" });
+    const cartao = contas.criarConta({
+      nome: "Cartão Itaú",
+      tipo: "cartao",
+      diaFechamento: 31,
+      diaVencimento: 8,
+      contaPagamentoId: pagadora.id,
+    });
+    const pedido = { contaId: cartao.id, data: "2026-01-30", valorCentavos: -30_001, parcelas: 3 };
+    const previa = servico.previaParcelas(pedido);
+    confere("financas.previaParcelas", previa);
+    expect(contas.faturas({ contaId: cartao.id })).toEqual([]);
+    expect(db.prepare("SELECT count(*) AS n FROM lancamentos").get()).toEqual({ n: 0 });
+
+    const parcelas = servico.lancar({ ...pedido, descricao: "Geladeira" });
+    const faturas = contas.faturas({ contaId: cartao.id });
+    expect(previa).toEqual(
+      parcelas.map((p) => ({
+        numero: p.parcelaNumero,
+        data: p.data,
+        valorCentavos: p.valorCentavos,
+        faturaMes: faturas.find((f) => f.id === p.faturaId)?.mesReferencia,
+      })),
+    );
+    expect(previa.map((p) => p.faturaMes)).toEqual(["2026-01", "2026-02", "2026-03"]);
+  });
+
+  test("a prévia segue a fatura que já existe e, fora do cartão, não tem fatura", () => {
+    const { servico, contas, cartao, corrente } = montar();
+    // A fatura de novembro nasceu com fechamento no dia 15; o cartão passa a fechar no dia 5.
+    contas.faturaDaCompra(cartao.id, "2026-11-03");
+    contas.definirConta({ id: cartao.id, diaFechamento: 5 });
+    const previa = servico.previaParcelas({
+      contaId: cartao.id,
+      data: "2026-11-08",
+      valorCentavos: -10_000,
+      parcelas: 2,
+    });
+    const lancadas = servico.lancar({
+      contaId: cartao.id,
+      data: "2026-11-08",
+      descricao: "Mesa",
+      valorCentavos: -10_000,
+      parcelas: 2,
+    });
+    const faturas = contas.faturas({ contaId: cartao.id });
+    expect(previa.map((p) => p.faturaMes)).toEqual(
+      lancadas.map((l) => faturas.find((f) => f.id === l.faturaId)?.mesReferencia),
+    );
+    expect(
+      servico.previaParcelas({ contaId: corrente.id, data: "2026-11-10", valorCentavos: 900, parcelas: 2 }),
+    ).toEqual([
+      { numero: 1, data: "2026-11-10", valorCentavos: 450, faturaMes: null },
+      { numero: 2, data: "2026-12-10", valorCentavos: 450, faturaMes: null },
+    ]);
+  });
+
   test("fora do cartão, uma parcela por mês, sem fatura; o mês curto usa o último dia", () => {
     const { servico, corrente } = montar();
     const parcelas = servico.lancar({

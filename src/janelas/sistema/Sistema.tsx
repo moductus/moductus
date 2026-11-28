@@ -259,7 +259,7 @@ function ConteudoArea({ destino, ir, primeiroUso }: PropsConteudoArea) {
     case "foco":
       return <Foco />;
     case "financas":
-      return <Financas />;
+      return <Financas secao={destino.secao} ir={ir} />;
     case "dev":
       return <Dev />;
     case "notas":

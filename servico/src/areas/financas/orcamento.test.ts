@@ -359,6 +359,47 @@ describe("situação da linha", () => {
   });
 });
 
+describe("prévia antes de lançar", () => {
+  test("R$ 120 de R$ 500 e, com a parcela de R$ 333,34, R$ 453,34 no alerta, sem gravar nada", () => {
+    const { servico, gasto, lancamentos } = montar();
+    servico.definirOrcamento({ categoriaId: "casa", mes: null, limiteCentavos: 50_000 });
+    gasto("2027-02-03", 12_000, "casa");
+    const previa = servico.previaOrcamento({ categoriaId: "casa", mes: "2027-02", gastoCentavos: 33_334 });
+    expect(METODOS["financas.previaOrcamento"].saida.safeParse(previa).success).toBe(true);
+    expect(previa).toEqual({
+      categoriaId: "casa",
+      limiteCentavos: 50_000,
+      gastoCentavos: 12_000,
+      gastoComCentavos: 45_334,
+      percentualCom: 91,
+      situacaoCom: "alerta",
+    });
+    expect(lancamentos.lancamentos({ mes: "2027-02" }).itens).toHaveLength(1);
+  });
+
+  test("a filha sem limite usa o da mãe; sem limite nos dois, ou fora de gasto, volta vazia", () => {
+    const { servico, categorias } = montar();
+    const hortifruti = categorias.criarCategoria({
+      nome: "Hortifruti",
+      tipo: "gasto",
+      categoriaPaiId: "mercado",
+    });
+    const pedido = { categoriaId: hortifruti.id, mes: "2027-02", gastoCentavos: 1_000 };
+    expect(servico.previaOrcamento(pedido)).toBeNull();
+    servico.definirOrcamento({ categoriaId: "mercado", mes: null, limiteCentavos: 500 });
+    expect(servico.previaOrcamento(pedido)).toMatchObject({
+      categoriaId: "mercado",
+      gastoComCentavos: 1_000,
+      percentualCom: 200,
+      situacaoCom: "estourado",
+    });
+    expect(servico.previaOrcamento({ ...pedido, categoriaId: "salario" })).toBeNull();
+    expect(() => servico.previaOrcamento({ ...pedido, categoriaId: "nao-existe" })).toThrow(
+      MENSAGEM_CATEGORIA_NAO_ENCONTRADA,
+    );
+  });
+});
+
 describe("definir e remover", () => {
   test("define em todo mês, muda na mesma linha e a do mês vence a de todo mês", () => {
     const { db, servico, eventos } = montar();

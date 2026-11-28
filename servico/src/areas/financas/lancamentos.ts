@@ -13,9 +13,11 @@ import {
   type NovaTransferencia,
   type NovoLancamento,
   type PaginaLancamentos,
+  type ParcelaPrevista,
   type PedidoLancamento,
   type PedidoLancamentos,
   type PedidoMes,
+  type PedidoPreviaParcelas,
   type ResumoMes,
   type TipoCategoria,
   type TipoConta,
@@ -95,6 +97,28 @@ function dentroDaFatura(data: string, desde: string, fechaEm: string): string {
   if (data < desde) return desde;
   if (data >= fechaEm) return somarDias(fechaEm, -1);
   return data;
+}
+
+/**
+ * O dia e a fatura de cada parcela (ADR-0046): uma por mês a partir da compra e, no cartão, a
+ * primeira na fatura da data da compra e cada seguinte na fatura depois da anterior. `faturaDe` dá
+ * a fatura de um dia: a de verdade ao lançar, a prevista na prévia.
+ */
+function planoDasParcelas<F extends { fechaEm: string }>(
+  dataCompra: string,
+  valores: readonly number[],
+  cartao: boolean,
+  faturaDe: (data: string) => F,
+): { data: string; valorCentavos: number; fatura: F | null }[] {
+  let anterior: F | null = null;
+  return valores.map((valorCentavos, i) => {
+    let data = mesmoDiaMesesDepois(dataCompra, i);
+    if (!cartao) return { data, valorCentavos, fatura: null };
+    const fatura = faturaDe(anterior === null ? dataCompra : anterior.fechaEm);
+    if (anterior !== null) data = dentroDaFatura(data, anterior.fechaEm, fatura.fechaEm);
+    anterior = fatura;
+    return { data, valorCentavos, fatura };
+  });
 }
 
 // ---------- Repositório ----------
@@ -482,8 +506,8 @@ export class RepositorioLancamentos {
 // ---------- Serviço ----------
 
 export interface DepsLancamentos {
-  /** A fatura em que cai a compra do cartão (F4-08), criada sob demanda. */
-  contas: Pick<ServicoContas, "faturaDaCompra">;
+  /** A fatura em que cai a compra do cartão (F4-08), criada sob demanda, ou só prevista. */
+  contas: Pick<ServicoContas, "faturaDaCompra" | "datasDaCompra">;
   /** A categorização por código e a proposta de regra (F4-10, ADR-0045). */
   categorias: Pick<ServicoCategorias, "categorizar" | "registrarAplicacoes" | "proporRegra">;
   /** O fuso de `config`, lido a cada pergunta: "este mês" muda quando o fuso muda. */
@@ -656,20 +680,11 @@ export class ServicoLancamentos {
     const agora = this.instante();
     const ids = this.repo.transacao(() => {
       const ids: string[] = [];
-      let anterior: Fatura | null = null;
-      for (const [i, valorCentavos] of valores.entries()) {
-        let data = mesmoDiaMesesDepois(novo.data, i);
-        let faturaId: string | null = null;
-        if (conta.tipo === "cartao") {
-          // A primeira pela data da compra; cada seguinte, a fatura depois da anterior.
-          const fatura: Fatura = this.deps.contas.faturaDaCompra(
-            conta.id,
-            anterior === null ? novo.data : anterior.fechaEm,
-          );
-          if (anterior !== null) data = dentroDaFatura(data, anterior.fechaEm, fatura.fechaEm);
-          faturaId = fatura.id;
-          anterior = fatura;
-        }
+      const plano = planoDasParcelas(novo.data, valores, conta.tipo === "cartao", (dia): Fatura =>
+        this.deps.contas.faturaDaCompra(conta.id, dia),
+      );
+      for (const [i, { data, valorCentavos, fatura }] of plano.entries()) {
+        const faturaId = fatura?.id ?? null;
         const id = this.gerarId();
         this.repo.criar(
           {
@@ -704,6 +719,23 @@ export class ServicoLancamentos {
         if (regraId !== null) this.deps.categorias.registrarAplicacoes([regraId]);
       },
     };
+  }
+
+  /**
+   * A prévia da compra parcelada (quadro `DetalheLancamento`): os valores, os dias e, no cartão, o
+   * mês da fatura de cada parcela, pela mesma regra do `lancar`, sem gravar nem criar fatura.
+   */
+  previaParcelas(pedido: PedidoPreviaParcelas): ParcelaPrevista[] {
+    const conta = this.exigirContaAtiva(pedido.contaId);
+    const valores = this.parcelar(pedido.valorCentavos, pedido.parcelas);
+    return planoDasParcelas(pedido.data, valores, conta.tipo === "cartao", (dia) =>
+      this.deps.contas.datasDaCompra(conta.id, dia),
+    ).map(({ data, valorCentavos, fatura }, i) => ({
+      numero: i + 1,
+      data,
+      valorCentavos,
+      faturaMes: fatura?.mesReferencia ?? null,
+    }));
   }
 
   /**

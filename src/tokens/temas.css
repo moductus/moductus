@@ -327,6 +327,22 @@
      agenda com o anel de 2 (a cor vem junto, o destaque) */
   --sombra-linha-aberta-area: inset 3px 0 0;
   --sombra-bloco-aberto-area: 0 0 0 2px;
+  /* Finanças · lançamentos (AreaLancamentos.dc.html, DetalheLancamento.dc.html): as colunas da
+     lista (categoria de 190, conta de 120 e valor de 110; com o detalhe aberto, categoria de 130,
+     valor de 104 e sem conta), a linha de 46, a lista ao lado do detalhe com pelo menos 360, o
+     segmento da parcela de 6 com canto de 3, o campo das vezes de 48 por 30 e o trilho do
+     orçamento de 80 no novo lançamento */
+  --largura-col-categoria-lanc: 190px;
+  --largura-col-conta-lanc: 120px;
+  --largura-col-valor-lanc: 110px;
+  --largura-col-categoria-lanc-detalhe: 130px;
+  --largura-col-valor-lanc-detalhe: 104px;
+  --altura-linha-lanc: 46px;
+  --altura-parcela-lanc: 6px;
+  --raio-parcela-lanc: 3px;
+  --largura-vezes-lanc: 48px;
+  --altura-vezes-lanc: 30px;
+  --largura-trilho-orcamento-lanc: 80px;
   /* Notas (AreaNotas.dc.html, PainelNotas.dc.html): a lista à esquerda, a coluna do que está
      ligado à nota à direita, a margem do texto, a linha de leitura e o entrelinha de quem escreve */
   --largura-lista-notas: 290px;

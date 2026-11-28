@@ -1,20 +1,68 @@
+import { Botao } from "../../componentes/Botao.tsx";
+import type { Destino } from "../areas.ts";
+import { ListaNavegacao } from "../ListaNavegacao.tsx";
 import { EstadoVazio, Pagina } from "../Pagina.tsx";
 import { AlvoDeArquivo } from "./AlvoDeArquivo.tsx";
+import { Lancamentos } from "./Lancamentos.tsx";
+import {
+  eIdSecaoFinancas,
+  nomeDaSecao,
+  SECAO_INICIAL_FINANCAS,
+  SECOES_MES,
+  SECOES_TRAZER,
+  type IdSecaoFinancas,
+} from "./secoes.ts";
+import "./Financas.css";
+
+interface PropsFinancas {
+  /** A seção pedida ("lancamentos"); desconhecida ou ausente abre a Visão do mês. */
+  secao?: string;
+  ir: (destino: Destino) => void;
+}
 
 /**
- * Finanças no Sistema. Enquanto as telas do dinheiro não chegam, o vazio e o alvo de soltar: um
- * extrato ou comprovante solto na janela, ou escolhido no diálogo, vira a autorização de uso único.
+ * Finanças no Sistema (AreaLancamentos.dc.html): a sub-navegação com as seções do mês e o que
+ * traz dinheiro de fora, e a seção escolhida ao lado. As seções que ainda não chegaram mostram o
+ * vazio que leva aos Lançamentos; a Visão do mês guarda o alvo de soltar o extrato ou comprovante:
+ * o arquivo solto na janela, ou escolhido no diálogo, vira a autorização de uso único.
  */
-export function Financas() {
+export function Financas({ secao, ir }: PropsFinancas) {
+  const ativa: IdSecaoFinancas = eIdSecaoFinancas(secao) ? secao : SECAO_INICIAL_FINANCAS;
+  const escolher = (id: IdSecaoFinancas) => ir({ area: "financas", secao: id });
   return (
-    <Pagina titulo="Finanças">
-      <EstadoVazio
-        agentes={["tula"]}
-        titulo="0 lançamentos"
-        texto="A Tula lança gastos por texto ou comprovante, importa extrato OFX e CSV e acompanha orçamento, dívidas e planos."
-        quando="Fase 4"
-      />
-      <AlvoDeArquivo />
-    </Pagina>
+    <div className="financas">
+      <aside className="financas-lateral" aria-label="Seções das Finanças">
+        <h2 className="financas-lateral-titulo">Finanças</h2>
+        <ListaNavegacao rotulo="Finanças do mês" itens={SECOES_MES} ativo={ativa} aoEscolher={escolher} />
+        <span className="financas-lateral-grupo" aria-hidden="true">
+          Trazer
+        </span>
+        <ListaNavegacao rotulo="Trazer" itens={SECOES_TRAZER} ativo={ativa} aoEscolher={escolher} />
+      </aside>
+      {ativa === "lancamentos" ? (
+        <Lancamentos ir={ir} />
+      ) : (
+        <div className="financas-conteudo">
+          {/* A visão do mês é a página da área: o título continua "Finanças". */}
+          <Pagina
+            titulo={ativa === "visao" ? "Finanças" : nomeDaSecao(ativa)}
+            rotulo={ativa === "visao" ? undefined : "Finanças"}
+          >
+            <EstadoVazio
+              agentes={["tula"]}
+              titulo={`${nomeDaSecao(ativa)} chega em seguida`}
+              texto="Esta parte das Finanças ainda está sendo feita. Os lançamentos já funcionam: lance, edite e categorize por lá."
+              quando="Fase 4"
+              acoes={
+                <Botao variante="primario" onClick={() => escolher("lancamentos")}>
+                  Abrir Lançamentos
+                </Botao>
+              }
+            />
+            {ativa === "visao" && <AlvoDeArquivo />}
+          </Pagina>
+        </div>
+      )}
+    </div>
   );
 }
