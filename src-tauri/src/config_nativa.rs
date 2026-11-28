@@ -2,7 +2,10 @@
 //! autostart só a casca sabe aplicar. O serviço pede `{"tipo":"aplicar","config",
 //! "mudou"}` pelo canal do sidecar e só grava se a casca responder sem erro.
 
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::{
+    collections::BTreeMap,
+    sync::atomic::{AtomicBool, Ordering},
+};
 
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -36,10 +39,15 @@ pub struct PedidoAplicar {
     pub mudou: Vec<String>,
 }
 
-/// Atalhos pedidos que diferem dos atuais, na ordem em que serão registrados: primeiro os que
-/// ficam vazios, que soltam a combinação (o Ctrl+Alt+P do foco, o Ctrl+Alt+H da privacidade) para
-/// o atalho salvo pelo usuário.
-pub fn atalhos_mudados(atuais: &atalhos::Atalhos, pedidos: &AtalhosConfig) -> Vec<(Acao, String)> {
+/// Atalhos pedidos que diferem dos atuais, mais os que o Windows recusou (`falhas`: pedir de novo
+/// tenta outra vez, o outro programa pode ter fechado), na ordem em que serão registrados: primeiro
+/// os que ficam vazios, que soltam a combinação (o Ctrl+Alt+P do foco, o Ctrl+Alt+H da privacidade)
+/// para o atalho salvo pelo usuário.
+pub fn atalhos_mudados(
+    atuais: &atalhos::Atalhos,
+    falhas: &BTreeMap<Acao, String>,
+    pedidos: &AtalhosConfig,
+) -> Vec<(Acao, String)> {
     let mut mudados: Vec<(Acao, String)> = [
         (Acao::Sistema, &pedidos.sistema),
         (Acao::Dock, &pedidos.dock),
@@ -48,14 +56,17 @@ pub fn atalhos_mudados(atuais: &atalhos::Atalhos, pedidos: &AtalhosConfig) -> Ve
         (Acao::Privacidade, &pedidos.privacidade),
     ]
         .into_iter()
-        .filter(|(acao, novo)| atuais.get(acao).map(|a| !a.eq_ignore_ascii_case(novo)).unwrap_or(true))
+        .filter(|(acao, novo)| {
+            falhas.contains_key(acao) || atuais.get(acao).map(|a| !a.eq_ignore_ascii_case(novo)).unwrap_or(true)
+        })
         .map(|(acao, novo)| (acao, novo.clone()))
         .collect();
     mudados.sort_by_key(|(_, novo)| !novo.is_empty());
     mudados
 }
 
-/// Já chegou a configuração salva: o primeiro `aplicar` é o do serviço ao subir.
+/// Já chegou a configuração salva: o primeiro `aplicar` que leva os atalhos e termina é o do
+/// serviço ao subir.
 static APLICOU: AtomicBool = AtomicBool::new(false);
 
 /// Aplica dock e autostart primeiro (não falham por conflito) e os atalhos por último:
@@ -63,7 +74,7 @@ static APLICOU: AtomicBool = AtomicBool::new(false);
 /// configuração salva vale sobre o padrão que a casca registrou: a combinação que o Windows
 /// recusa fica recusada, com o motivo, em vez de derrubar a configuração inteira.
 pub fn aplicar(app: &AppHandle, pedido: PedidoAplicar) -> Value {
-    let ao_subir = !APLICOU.swap(true, Ordering::SeqCst);
+    let ao_subir = !APLICOU.load(Ordering::SeqCst);
     let mudou = |chave: &str| pedido.mudou.iter().any(|m| m == chave);
     let c = pedido.config;
 
@@ -78,7 +89,7 @@ pub fn aplicar(app: &AppHandle, pedido: PedidoAplicar) -> Value {
     if mudou("atalhos") {
         let anteriores = atalhos::atuais();
         let mut trocados: Vec<Acao> = Vec::new();
-        for (acao, combinacao) in atalhos_mudados(&anteriores, &c.atalhos) {
+        for (acao, combinacao) in atalhos_mudados(&anteriores, &atalhos::atalhos_falhas(), &c.atalhos) {
             match atalhos::definir(app, acao, &combinacao, ao_subir) {
                 Ok(_) => trocados.push(acao),
                 Err(motivo) => {
@@ -93,6 +104,7 @@ pub fn aplicar(app: &AppHandle, pedido: PedidoAplicar) -> Value {
                 }
             }
         }
+        APLICOU.store(true, Ordering::SeqCst);
     }
     json!({ "ok": true, "falhas_atalhos": atalhos::atalhos_falhas() })
 }
@@ -127,9 +139,24 @@ mod testes {
             foco: "Ctrl+Alt+P".into(),
             privacidade: "Ctrl+Alt+H".into(),
         };
-        assert_eq!(atalhos_mudados(&atuais, &pedidos), vec![(Acao::Captura, "Ctrl+Alt+K".to_string())]);
+        assert_eq!(atalhos_mudados(&atuais, &BTreeMap::new(), &pedidos), vec![(Acao::Captura, "Ctrl+Alt+K".to_string())]);
         let pedidos = AtalhosConfig { foco: "Ctrl+Alt+F".into(), captura: "Ctrl+Alt+Space".into(), ..pedidos };
-        assert_eq!(atalhos_mudados(&atuais, &pedidos), vec![(Acao::Foco, "Ctrl+Alt+F".to_string())]);
+        assert_eq!(atalhos_mudados(&atuais, &BTreeMap::new(), &pedidos), vec![(Acao::Foco, "Ctrl+Alt+F".to_string())]);
+    }
+
+    #[test]
+    fn o_atalho_recusado_pedido_igual_e_trocado_de_novo() {
+        let atuais = atalhos::padrao();
+        let pedidos = AtalhosConfig {
+            sistema: "Ctrl+Alt+N".into(),
+            dock: "Ctrl+Alt+D".into(),
+            captura: "Ctrl+Alt+Space".into(),
+            foco: "Ctrl+Alt+P".into(),
+            privacidade: "Ctrl+Alt+H".into(),
+        };
+        assert_eq!(atalhos_mudados(&atuais, &BTreeMap::new(), &pedidos), vec![]);
+        let falhas = BTreeMap::from([(Acao::Captura, "recusado".to_string())]);
+        assert_eq!(atalhos_mudados(&atuais, &falhas, &pedidos), vec![(Acao::Captura, "Ctrl+Alt+Space".to_string())]);
     }
 
     #[test]
@@ -143,7 +170,7 @@ mod testes {
             privacidade: "Ctrl+Alt+H".into(),
         };
         assert_eq!(
-            atalhos_mudados(&atuais, &pedidos),
+            atalhos_mudados(&atuais, &BTreeMap::new(), &pedidos),
             vec![(Acao::Foco, String::new()), (Acao::Sistema, "Ctrl+Alt+P".to_string())]
         );
     }
@@ -159,7 +186,7 @@ mod testes {
             privacidade: String::new(),
         };
         assert_eq!(
-            atalhos_mudados(&atuais, &pedidos),
+            atalhos_mudados(&atuais, &BTreeMap::new(), &pedidos),
             vec![(Acao::Privacidade, String::new()), (Acao::Dock, "Ctrl+Alt+H".to_string())]
         );
     }

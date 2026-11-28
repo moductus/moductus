@@ -51,6 +51,8 @@ export function SecaoAtalhos() {
         {ACOES.map(({ acao, nome, descricao }) => {
           const falha = estado.falhasAtalhos[acao];
           const recusaDaTroca = trocando === acao ? erro : null;
+          // Só um atalho registrado de fato "continua valendo" depois de uma troca recusada.
+          const anteriorValia = !falha && atalhos[acao] !== "";
           return (
             <div key={acao} className="config-atalho">
               <Opcao titulo={nome} descricao={descricao}>
@@ -60,6 +62,7 @@ export function SecaoAtalhos() {
                   }}
                   rotulo={nome}
                   valor={atalhos[acao]}
+                  reenviarIgual={Boolean(falha) && atalhos[acao] !== ""}
                   desativado={!conectado}
                   aoCapturar={(combinacao) => {
                     setTrocando(acao);
@@ -67,31 +70,32 @@ export function SecaoAtalhos() {
                   }}
                 />
               </Opcao>
-              {recusaDaTroca ? (
-                <Aviso>{`${recusaDaTroca.replace(/\.$/, "")}. O atalho anterior continua valendo.`}</Aviso>
-              ) : (
-                falha && (
-                  <Aviso
-                    acao={
-                      atalhos[acao] !== "" && (
-                        <Botao
-                          variante="fantasma"
-                          tamanho="pequeno"
-                          disabled={!conectado}
-                          onClick={() => {
-                            const campo = campos.current[acao];
-                            campo?.focus();
-                            campo?.click();
-                          }}
-                        >
-                          Escolher outra
-                        </Botao>
-                      )
-                    }
-                  >
-                    {`${falha.replace(/\.$/, "")}.`}
-                  </Aviso>
-                )
+              {recusaDaTroca && (
+                <Aviso>
+                  {`${recusaDaTroca.replace(/\.$/, "")}.${anteriorValia ? " O atalho anterior continua valendo." : ""}`}
+                </Aviso>
+              )}
+              {falha && (
+                <Aviso
+                  acao={
+                    atalhos[acao] !== "" && (
+                      <Botao
+                        variante="fantasma"
+                        tamanho="pequeno"
+                        disabled={!conectado}
+                        onClick={() => {
+                          const campo = campos.current[acao];
+                          campo?.focus();
+                          campo?.click();
+                        }}
+                      >
+                        Escolher outra
+                      </Botao>
+                    )
+                  }
+                >
+                  {`${falha.replace(/\.$/, "")}.`}
+                </Aviso>
               )}
             </div>
           );

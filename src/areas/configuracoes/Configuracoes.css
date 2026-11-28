@@ -124,15 +124,27 @@
   color: var(--texto);
 }
 
-.config-aviso > svg {
+.config-aviso svg {
   flex: none;
   color: var(--aviso);
 }
 
-/* O caminho para resolver (o "Escolher outra" do atalho recusado) fica no fim da linha. */
-.config-aviso > .botao {
+/* Com o caminho para resolver (o "Escolher outra" do atalho recusado): o alerta e, no fim da
+   linha, o botão, fora do alerta. */
+.config-aviso--com-acao {
+  align-items: center;
+}
+
+.config-aviso-texto {
+  display: flex;
+  flex: 1;
+  align-items: flex-start;
+  gap: var(--esp-8);
+  margin: 0;
+}
+
+.config-aviso--com-acao > .botao {
   flex: none;
-  margin-inline-start: auto;
 }
 
 .config-feito {

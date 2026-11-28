@@ -32,6 +32,8 @@ interface PropsCampoAtalho {
   valor: string;
   aoCapturar: (combinacao: string) => void;
   desativado?: boolean;
+  /** Manda de novo a mesma combinação (a que o Windows recusou: o outro programa pode ter fechado). */
+  reenviarIgual?: boolean;
   /** Para quem leva o foco ao campo e começa a gravar (o aviso de atalho recusado). */
   ref?: Ref<HTMLButtonElement>;
 }
@@ -40,7 +42,7 @@ interface PropsCampoAtalho {
  * Campo que grava uma combinação: Enter ou clique começa, a próxima combinação com tecla
  * comum vale, Esc ou sair do campo cancela. Mostra o chip do atalho atual.
  */
-export function CampoAtalho({ rotulo, valor, aoCapturar, desativado, ref }: PropsCampoAtalho) {
+export function CampoAtalho({ rotulo, valor, aoCapturar, desativado, reenviarIgual, ref }: PropsCampoAtalho) {
   const [gravando, setGravando] = useState(false);
 
   const aoTeclar = (e: KeyboardEvent<HTMLButtonElement>) => {
@@ -55,7 +57,7 @@ export function CampoAtalho({ rotulo, valor, aoCapturar, desativado, ref }: Prop
     const combinacao = combinacaoDoTeclado(e);
     if (!combinacao) return;
     setGravando(false);
-    if (combinacao !== valor) aoCapturar(combinacao);
+    if (combinacao !== valor || reenviarIgual) aoCapturar(combinacao);
   };
 
   return (

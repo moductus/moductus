@@ -295,6 +295,38 @@ describe("Atalhos", () => {
     ]);
   });
 
+  it("a troca recusada numa linha já recusada pelo Windows não diz que o anterior continua valendo", async () => {
+    servicoQueAceita(estadoBase({ falhasAtalhos: { captura: RECUSA_ESPACO } }));
+    const aceitar = falso.responder;
+    const conflito = "Ctrl+Alt+N já é o atalho para abrir o Sistema";
+    falso.responder = (metodo, dados) =>
+      metodo === "config.definir" ? Promise.reject(new Error(conflito)) : aceitar(metodo, dados);
+    await montar(<SecaoAtalhos />);
+    const campo = por('button[aria-label^="Captura rápida"]');
+    await clicar(campo);
+    await teclar(campo, { key: "n", code: "KeyN", ctrlKey: true, altKey: true });
+    const alertas = [...linhaDoAtalho("Captura rápida").querySelectorAll('[role="alert"]')].map(
+      (a) => a.textContent,
+    );
+    expect(alertas).toEqual([`${conflito}.`, `${RECUSA_ESPACO}.`]);
+    // O aviso do Windows continua com o caminho para trocar, ao lado do alerta e não dentro dele.
+    expect(botao("Escolher outra").closest('[role="alert"]')).toBeNull();
+    expect(botao("Escolher outra").closest(".config-atalho")).toBe(linhaDoAtalho("Captura rápida"));
+  });
+
+  it("a mesma combinação recusada pode ser pedida de novo; a que vale, não", async () => {
+    servicoQueAceita(estadoBase({ falhasAtalhos: { captura: RECUSA_ESPACO } }));
+    await montar(<SecaoAtalhos />);
+    const captura = por('button[aria-label^="Captura rápida"]');
+    await clicar(captura);
+    await teclar(captura, { key: " ", code: "Space", ctrlKey: true, altKey: true });
+    expect(definicoes()).toEqual([{ atalhos: CONFIG_PADRAO.atalhos }]);
+    const dock = por('button[aria-label^="Mostrar o dock"]');
+    await clicar(dock);
+    await teclar(dock, { key: "d", code: "KeyD", ctrlKey: true, altKey: true });
+    expect(definicoes()).toHaveLength(1);
+  });
+
   it("a recusa que chega de outra janela aparece na linha sem precisar reabrir", async () => {
     servicoQueAceita();
     await montar(<SecaoAtalhos />);

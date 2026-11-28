@@ -9,7 +9,7 @@
 use std::{collections::BTreeMap, str::FromStr, sync::Mutex};
 
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Manager};
+use tauri::AppHandle;
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
@@ -163,7 +163,10 @@ impl Estado {
 static ESTADO: Mutex<Estado> = Mutex::new(Estado { atuais: None, falhas: BTreeMap::new() });
 
 /// Muda o estado sem segurar a trava enquanto fala com o Windows: o plugin registra pela thread
-/// principal, que também lê os atalhos quando uma tecla chega (`acao_do`).
+/// principal, que também lê os atalhos quando uma tecla chega (`acao_do`). Depende de um escritor
+/// só: o `iniciar` roda no setup, antes do serviço subir, e as trocas chegam uma de cada vez pelo
+/// canal do serviço (`config_nativa::aplicar`). Dois escritores ao mesmo tempo perderiam a mudança
+/// de um deles.
 fn com_estado<T>(mudar: impl FnOnce(&mut Estado) -> T) -> T {
     let mut estado = ESTADO.lock().unwrap().clone();
     let resultado = mudar(&mut estado);
@@ -262,22 +265,15 @@ pub fn atalhos_falhas() -> BTreeMap<Acao, String> {
     ESTADO.lock().unwrap().falhas.clone()
 }
 
-#[tauri::command]
-pub fn atalhos_definir(app: AppHandle, acao: Acao, combinacao: String) -> Result<Atalhos, String> {
-    let resultado = definir(app.app_handle(), acao, &combinacao, false);
-    if let Err(motivo) = &resultado {
-        crate::registro::info(&format!("atalho recusado: {motivo}"));
-    }
-    resultado
-}
-
 /// Só no debug: o roteiro atalhos pede Ctrl+Alt+<tecla> para o Sistema. Roda fora da
 /// thread da janela, porque o plugin registra o atalho pela thread principal.
 #[cfg(debug_assertions)]
 pub fn teste_definir_sistema(tecla: char) {
     std::thread::spawn(move || {
         if let Some(app) = crate::dock::app() {
-            let _ = atalhos_definir(app, Acao::Sistema, format!("Ctrl+Alt+{tecla}"));
+            if let Err(motivo) = definir(&app, Acao::Sistema, &format!("Ctrl+Alt+{tecla}"), false) {
+                crate::registro::info(&format!("atalho recusado: {motivo}"));
+            }
         }
     });
 }
