@@ -26,7 +26,7 @@ const eventosCasca = new Map<string, (e: { payload: unknown }) => void>();
 const chamadasCasca: { comando: string; args: unknown }[] = [];
 /** A área que a casca já tinha aberto quando o painel montou (`painel_area_atual`). */
 const casca = { areaAberta: null as string | null };
-// O arrastar e soltar do alvo das Finanças: o teste solta pelo ouvinte guardado aqui.
+// O arrastar e soltar da janela: o painel não deve se inscrever (plano B do ADR-0044).
 const soltura: { ouvinte: ((e: { payload: unknown }) => void) | null } = { ouvinte: null };
 vi.mock("@tauri-apps/api/webview", () => ({
   getCurrentWebview: () => ({
@@ -37,6 +37,11 @@ vi.mock("@tauri-apps/api/webview", () => ({
       };
     },
   }),
+}));
+// O diálogo de abrir do Windows: o "Escolher arquivo" do painel Finanças devolve este caminho.
+vi.mock("@tauri-apps/plugin-dialog", () => ({
+  open: vi.fn(async () => "C:/Users/eu/extrato.ofx"),
+  save: vi.fn(async () => null),
 }));
 vi.mock("@tauri-apps/api/core", () => ({
   invoke: vi.fn(async (comando: string, args?: unknown) => {
@@ -366,29 +371,30 @@ describe("painel: encostado no dock e o clique fora", () => {
     expect(fechou()).toBe(true);
   });
 
-  it("nas Finanças, com o alvo de soltar à vista, o clique fora não fecha: arrastar começa no Explorer", async () => {
+  it("nas Finanças, só o Escolher arquivo, sem alvo nem convite a soltar, e o clique fora fecha", async () => {
     servidor.pendentes = [];
     await montar();
     await abrir("financas");
-    expect(recipiente.querySelector(".alvo-arquivo")).not.toBeNull();
-    await clicarFora();
-    expect(fechou()).toBe(false);
-    await abrir("agentes");
+    expect(botaoCom(recipiente, "Escolher arquivo")).toBeDefined();
+    expect(recipiente.querySelector(".alvo-arquivo")).toBeNull();
+    expect(recipiente.textContent).not.toMatch(/solte|soltar|arraste/i);
+    // A janela do painel não recebe o arquivo solto: nem se inscreve no arrastar.
+    expect(soltura.ouvinte).toBeNull();
     await clicarFora();
     expect(fechou()).toBe(true);
   });
 
-  it("nas Finanças, o arquivo recebido não fica na tela da abertura seguinte", async () => {
+  it("nas Finanças, o arquivo escolhido não fica na tela da abertura seguinte", async () => {
     await montar();
     await abrir("financas");
-    await act(async () =>
-      soltura.ouvinte?.({
-        payload: { type: "drop", paths: ["C:/Users/eu/extrato.ofx"], position: { x: 0, y: 0 } },
-      }),
-    );
+    await act(async () => botaoCom(recipiente, "Escolher arquivo").click());
+    expect(pedir).toHaveBeenCalledWith("arquivos.autorizar", {
+      caminho: "C:/Users/eu/extrato.ofx",
+      finalidade: "extrato",
+    });
     expect(recipiente.querySelector(".alvo-arquivo-estado")?.textContent).toBe("extrato.ofx recebido, 2 KB.");
     await abrir("financas");
-    expect(recipiente.querySelector(".alvo-arquivo")).not.toBeNull();
+    expect(botaoCom(recipiente, "Escolher arquivo")).toBeDefined();
     expect(recipiente.querySelector(".alvo-arquivo-estado")).toBeNull();
   });
 

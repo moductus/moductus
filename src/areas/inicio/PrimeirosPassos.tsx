@@ -43,7 +43,7 @@ const MISSOES: Readonly<Record<MissaoTutorial, DadosMissao>> = {
   "tula-extrato": {
     agente: "tula",
     nome: "Mande um extrato para a Tula",
-    dica: "Arraste um OFX ou CSV para o painel de Finanças",
+    dica: "Escolha um OFX ou CSV no painel de Finanças",
     chegaCom: "Finanças",
     dicaDepois: "A Tula começa a ler extratos quando Finanças chegar.",
   },
