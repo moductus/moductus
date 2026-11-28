@@ -142,6 +142,20 @@ describe("modo privacidade em toda janela", () => {
     expect(recipiente.querySelector("kbd")!.textContent).toBe("");
   });
 
+  it("o atalho que o Windows recusou não chega às telas (o selo do dock) até trocar por um livre", async () => {
+    const recusa = "O Windows não deixou registrar Ctrl+Alt+H: outro programa já usa essa combinação";
+    falso.estado = { ...falso.estado, falhasAtalhos: { privacidade: recusa } };
+    await montar();
+    expect(recipiente.querySelector("kbd")!.textContent).toBe("");
+    const atalhos = { ...CONFIG_PADRAO.atalhos, privacidade: "Ctrl+Shift+H" };
+    await emitir("config.mudou", {
+      ...falso.estado,
+      config: { ...CONFIG_PADRAO, atalhos },
+      falhasAtalhos: {},
+    });
+    expect(recipiente.querySelector("kbd")!.textContent).toBe("Ctrl+Shift+H");
+  });
+
   it("desligar pede ao serviço só a chave da privacidade", async () => {
     await definirPrivacidade(false);
     expect(falso.pedidos).toEqual([{ metodo: "config.definir", dados: { privacidade: { ativo: false } } }]);
