@@ -1,11 +1,16 @@
 import {
+  MOEDA_PADRAO,
   PedidoDesfazerCaptura,
   PedidoEntender,
   PedidoLancar,
+  PedidoOrcamentoGasto,
   TipoLancavel,
   type CamposCaptura,
+  type Conta,
+  type DetalheGasto,
   type LancamentoCaptura,
   type NovaTarefa,
+  type OrcamentoDoGasto,
   type PreviaCaptura,
   type TipoCaptura,
   type TrechoReconhecido,
@@ -13,9 +18,13 @@ import {
 import { novoId } from "../../banco/ulid.ts";
 import type { ServicoAgenda } from "../agenda/agenda.ts";
 import { MENSAGEM_DURACAO_PASSA_DA_REGRA, MENSAGEM_EVENTO_NAO_ENCONTRADO } from "../agenda/agenda.ts";
-import { entenderFrase, type FraseEntendida } from "../dia/frases.ts";
+import { entenderFrase, palavras, type FraseEntendida } from "../dia/frases.ts";
 import { lerRecorrencia } from "../dia/recorrencia.ts";
 import { ehDia, somarDias, TempoDoDia } from "../dia/tempo.ts";
+import type { ServicoCategorias } from "../financas/categorias.ts";
+import type { ServicoContas } from "../financas/contas.ts";
+import { ErroDosLancamentos, type ServicoLancamentos } from "../financas/lancamentos.ts";
+import type { ServicoOrcamento } from "../financas/orcamento.ts";
 import { MENSAGEM_NAO_ENCONTRADO as LEMBRETE_NAO_ENCONTRADO } from "../lembretes/lembretes.ts";
 import type { ServicoLembretes } from "../lembretes/lembretes.ts";
 import { MENSAGEM_NAO_ENCONTRADA as NOTA_NAO_ENCONTRADA } from "../notas/notas.ts";
@@ -25,11 +34,15 @@ import type { Interpretacao, Interprete } from "./modelo.ts";
 
 /**
  * A captura rápida (PRODUCT.md §3; ADR-0034): a frase solta vira uma prévia ("entendeu como") e só
- * depois do Enter vira tarefa, lembrete, evento ou nota, criada pela área de cada um. Quem entende
- * é o entendedor de frases; o modelo da Alba só entra quando a janela pede (comModelo) e ele não
- * reconhece nada além do título,
- * e sem modelo a frase vira tarefa sem data na Entrada. Gasto e memória são reconhecidos, mas só
- * chegam com a Tula e a Memória: a prévia diz isso e oferece tarefa ou nota.
+ * depois do Enter vira tarefa, lembrete, evento, nota ou gasto, criado pela área de cada um. Quem
+ * entende é o entendedor de frases; o modelo da Alba só entra quando a janela pede (comModelo) e ele
+ * não reconhece nada além do título, e sem modelo a frase vira tarefa sem data na Entrada. Memória é
+ * reconhecida, mas só chega com a Memória: a prévia diz isso e oferece nota ou tarefa.
+ *
+ * O gasto (a Tula, ADR-0045 e ADR-0046) cai na conta que a frase disse ou, sem ela, na única conta
+ * ativa; com mais de uma, ou nenhuma, a prévia pede a conta. A categoria vem da regra (ou do
+ * lançamento igual anterior) e, sem elas, do nome de uma categoria de gasto que a descrição traz
+ * ("45 de mercado" é Mercado). Sem data, é de hoje. A prévia traz a linha do orçamento do mês.
  *
  * O lançamento dá para desfazer por 10 s; depois, o desfazer diz por quê não dá mais.
  */
@@ -49,7 +62,11 @@ const DURACAO_PADRAO_DO_EVENTO_MIN = 60;
 /** Erro da regra da captura: a janela mostra como veio. */
 export class ErroDaCaptura extends Error {}
 
-export const AVISO_GASTO = "Gastos chegam com a Tula. Por enquanto, dá para lançar como tarefa ou nota.";
+export const AVISO_GASTO_SEM_CONTAS =
+  "Para lançar o gasto, cadastre uma conta em Finanças. Por enquanto, dá para lançar como tarefa ou nota.";
+export const AVISO_ESCOLHA_A_CONTA = "Qual conta? Diga na frase (no débito, no Nubank) ou escolha com Tab.";
+export const MENSAGEM_GASTO_SEM_CONTA = "O gasto precisa de uma conta: escolha com Tab.";
+export const MENSAGEM_GASTO_SEM_VALOR = "O gasto precisa de um valor: preencha com Tab.";
 export const AVISO_MEMORIA = "A Memória ainda não chegou. Por enquanto, dá para lançar como nota ou tarefa.";
 export const AVISO_LEMBRETE_VIRA_TAREFA =
   "Vai como tarefa: um lembrete que repete não avisa em outro dia, e a tarefa avisa antes de cada vez.";
@@ -87,12 +104,21 @@ const MENSAGENS_DAS_AREAS = new Set([
   NOTA_NAO_ENCONTRADA,
 ]);
 
+/** As áreas da Tula que o gasto usa: contas, categorização, lançar e desfazer, orçamento. */
+export interface FinancasDaCaptura {
+  contas: Pick<ServicoContas, "contas">;
+  categorias: Pick<ServicoCategorias, "categorias" | "categorizar" | "registrarAplicacoes">;
+  lancamentos: Pick<ServicoLancamentos, "lancar" | "apagarLancamento">;
+  orcamento: Pick<ServicoOrcamento, "comGasto">;
+}
+
 export interface DependenciasCaptura {
   lerFuso: () => string;
   tarefas: Pick<ServicoTarefas, "listas" | "criar" | "apagar">;
   lembretes: Pick<ServicoLembretes, "criar" | "cancelar">;
   agenda: Pick<ServicoAgenda, "criarEvento" | "apagarEvento">;
   notas: Pick<ServicoNotas, "criar" | "apagar">;
+  financas: FinancasDaCaptura;
   /** O modelo da Alba; sem ele, a captura fica só com o código. */
   interpretar?: Interprete | null;
   /** Lançou um lembrete pedido pela captura: a missão "peça um lembrete à Alba" fica feita. */
@@ -138,9 +164,13 @@ export class ServicoCaptura {
       .listas()
       .filter((l) => !l.arquivada)
       .map((l) => ({ id: l.id, nome: l.nome }));
+    const contas = this.contasAtivas();
     let frase: FraseEntendida;
     try {
-      frase = entenderFrase(texto, this.tempo, { listas });
+      frase = entenderFrase(texto, this.tempo, {
+        listas,
+        contas: contas.map((c) => ({ id: c.id, nome: c.nome, tipo: c.tipo })),
+      });
     } catch (erro) {
       // Só sinal de controle, sem letra nem número: o `PedidoEntender` deixa passar, o entendedor não.
       if (erro instanceof RangeError) throw new ErroDaCaptura(MENSAGEM_FRASE_VAZIA);
@@ -170,6 +200,20 @@ export class ServicoCaptura {
         alternativas: alternativasDe("tarefa").filter((t) => t !== "lembrete"),
         aviso: AVISO_LEMBRETE_VIRA_TAREFA,
         entendidoPor,
+        gasto: null,
+      };
+    }
+    if (tipo === "gasto") {
+      campos = this.completarGasto(campos, contas);
+      return {
+        texto,
+        tipo,
+        campos,
+        trechos,
+        alternativas: alternativasDe(tipo),
+        aviso: avisoDoGasto(campos, contas),
+        entendidoPor,
+        gasto: this.detalheDoGasto(campos, contas),
       };
     }
     return {
@@ -178,16 +222,28 @@ export class ServicoCaptura {
       campos,
       trechos,
       alternativas: alternativasDe(tipo),
-      aviso: tipo === "gasto" ? AVISO_GASTO : tipo === "memoria" ? AVISO_MEMORIA : null,
+      aviso: tipo === "memoria" ? AVISO_MEMORIA : null,
       entendidoPor,
+      gasto: null,
     };
+  }
+
+  /**
+   * A linha do orçamento de novo, com o que a pessoa corrigiu com Tab. Só para conta ativa em real:
+   * o orçamento não soma outras moedas.
+   */
+  orcamentoDoGasto(pedido: PedidoOrcamentoGasto): OrcamentoDoGasto | null {
+    const { contaId, categoriaId, valorCentavos, dia } = PedidoOrcamentoGasto.parse(pedido);
+    if (!ehDia(dia)) throw new ErroDaCaptura(MENSAGEM_DIA_INVALIDO);
+    const conta = this.contasAtivas().find((c) => c.id === contaId);
+    if (conta?.moeda !== MOEDA_PADRAO) return null;
+    return this.deps.financas.orcamento.comGasto({ categoriaId, valorCentavos, dia });
   }
 
   /** Lança o que a prévia mostrou, pela área do tipo, e devolve até quando dá para desfazer. */
   async lancar(pedido: PedidoLancar): Promise<LancamentoCaptura> {
     const { texto, tipo, campos } = PedidoLancar.parse(pedido);
-    // O contrato já deixa lançar gasto; a área que o recebe chega com a captura da Tula.
-    if (tipo === "gasto") throw new ErroDaCaptura(AVISO_GASTO);
+    if (tipo === "gasto") return this.lancarGasto(campos);
     conferir(tipo, campos);
     if (tipo === "lembrete" && this.avisoMudaODia(campos)) {
       throw new ErroDaCaptura(MENSAGEM_LEMBRETE_MUDA_O_DIA);
@@ -209,15 +265,7 @@ export class ServicoCaptura {
           }).id;
       }
     });
-    const agora = this.agora().getTime();
-    this.esquecerAntigos(agora);
-    const lancamento: LancamentoCaptura = {
-      id: this.gerarId(),
-      tipo,
-      itemId,
-      desfazerAte: new Date(agora + PRAZO_DESFAZER_MS).toISOString(),
-    };
-    this.lancamentos.set(lancamento.id, { lancamento, desfeito: false });
+    const lancamento = this.registrar(tipo, itemId);
     if (tipo === "lembrete" || (tipo === "tarefa" && campos.lembreteMinutosAntes !== null)) {
       this.avisarLembrete();
     }
@@ -249,8 +297,8 @@ export class ServicoCaptura {
           case "nota":
             return this.deps.notas.apagar(item);
           case "gasto":
-            // Nenhum gasto é lançado pela captura ainda: não há o que desfazer.
-            throw new ErroDaCaptura(MENSAGEM_DESFAZER_SUMIU);
+            // Vai à lixeira dos lançamentos, como apagar pela área Finanças.
+            return this.deps.financas.lancamentos.apagarLancamento(item);
         }
       });
     } catch (erro) {
@@ -261,6 +309,103 @@ export class ServicoCaptura {
   }
 
   // Lançar
+
+  /** Guarda o lançado para o desfazer dos 10 s. */
+  private registrar(tipo: TipoLancavel, itemId: string): LancamentoCaptura {
+    const agora = this.agora().getTime();
+    this.esquecerAntigos(agora);
+    const lancamento: LancamentoCaptura = {
+      id: this.gerarId(),
+      tipo,
+      itemId,
+      desfazerAte: new Date(agora + PRAZO_DESFAZER_MS).toISOString(),
+    };
+    this.lancamentos.set(lancamento.id, { lancamento, desfeito: false });
+    return lancamento;
+  }
+
+  /**
+   * O gasto na conta, saindo dela (valor negativo), na data e na categoria da prévia, pela área dos
+   * lançamentos: no cartão, cai na fatura. A regra que deu a categoria conta mais um uso.
+   */
+  private async lancarGasto(campos: CamposCaptura): Promise<LancamentoCaptura> {
+    if (campos.valorCentavos === null || campos.valorCentavos <= 0) {
+      throw new ErroDaCaptura(MENSAGEM_GASTO_SEM_VALOR);
+    }
+    if (campos.contaId === null) throw new ErroDaCaptura(MENSAGEM_GASTO_SEM_CONTA);
+    if (campos.dia !== null && !ehDia(campos.dia)) throw new ErroDaCaptura(MENSAGEM_DIA_INVALIDO);
+    const { lancamentos, categorias } = this.deps.financas;
+    const contaId = campos.contaId;
+    const [lancado] = await this.pelaArea(async () =>
+      lancamentos.lancar({
+        contaId,
+        data: campos.dia ?? this.tempo.hoje(),
+        descricao: campos.titulo,
+        valorCentavos: -campos.valorCentavos!,
+        categoriaId: campos.categoriaId,
+      }),
+    );
+    const [pelaRegra] = categorias.categorizar([{ contaId, descricao: campos.titulo }]);
+    if (pelaRegra?.regraId && pelaRegra.categoriaId === campos.categoriaId) {
+      categorias.registrarAplicacoes([pelaRegra.regraId]);
+    }
+    return this.registrar("gasto", lancado!.id);
+  }
+
+  /** As contas ativas, onde um gasto pode entrar. */
+  private contasAtivas(): Conta[] {
+    return this.deps.financas.contas.contas();
+  }
+
+  /**
+   * O que a frase do gasto não disse: a conta é a única ativa (com mais de uma, fica vazia para a
+   * pessoa escolher) e a categoria vem da regra, do lançamento igual anterior ou do nome de uma
+   * categoria de gasto na descrição. A data vazia fica vazia (é hoje, no lançamento), para o "Na
+   * verdade é tarefa" não ganhar um prazo que a frase não deu.
+   */
+  private completarGasto(campos: CamposCaptura, contas: readonly Conta[]): CamposCaptura {
+    const contaId = campos.contaId ?? (contas.length === 1 ? contas[0]!.id : null);
+    return {
+      ...campos,
+      contaId,
+      categoriaId: campos.categoriaId ?? this.categoriaDoGasto(campos.titulo, contaId),
+    };
+  }
+
+  private categoriaDoGasto(descricao: string, contaId: string | null): string | null {
+    const { categorias } = this.deps.financas;
+    const [pelaRegra] = categorias.categorizar([{ contaId: contaId ?? "", descricao }]);
+    if (pelaRegra?.categoriaId) return pelaRegra.categoriaId;
+    // Sem regra: o nome inteiro de uma categoria de gasto na descrição, o mais longo ("Cuidados
+    // pessoais" antes de um "Pessoais" que você tenha criado).
+    const naDescricao = formas(descricao);
+    let achada: { id: string; tamanho: number } | null = null;
+    for (const c of categorias.categorias()) {
+      if (c.tipo !== "gasto" || c.arquivada) continue;
+      const nome = formas(c.nome);
+      if (nome.length === 0 || (achada !== null && nome.length <= achada.tamanho)) continue;
+      if (contemSequencia(naDescricao, nome)) achada = { id: c.id, tamanho: nome.length };
+    }
+    return achada?.id ?? null;
+  }
+
+  /** Os nomes da conta e da categoria e a linha do orçamento, só para conta em real. */
+  private detalheDoGasto(campos: CamposCaptura, contas: readonly Conta[]): DetalheGasto {
+    const conta = contas.find((c) => c.id === campos.contaId) ?? null;
+    const categoria =
+      campos.categoriaId === null
+        ? null
+        : (this.deps.financas.categorias.categorias().find((c) => c.id === campos.categoriaId) ?? null);
+    const orcamento =
+      conta?.moeda === MOEDA_PADRAO && campos.valorCentavos !== null && campos.valorCentavos > 0
+        ? this.deps.financas.orcamento.comGasto({
+            categoriaId: campos.categoriaId,
+            valorCentavos: campos.valorCentavos,
+            dia: campos.dia ?? this.tempo.hoje(),
+          })
+        : null;
+    return { conta: conta?.nome ?? null, categoria: categoria?.nome ?? null, orcamento };
+  }
 
   /**
    * Se o aviso de um lembrete que repete em dias marcados (`BYDAY`, `BYMONTHDAY`) cai em outro dia
@@ -333,6 +478,7 @@ export class ServicoCaptura {
     } catch (erro) {
       if (
         erro instanceof ErroDasTarefas ||
+        erro instanceof ErroDosLancamentos ||
         (erro instanceof Error && MENSAGENS_DAS_AREAS.has(erro.message))
       ) {
         throw new ErroDaCaptura(erro.message, { cause: erro });
@@ -419,6 +565,8 @@ export class ServicoCaptura {
       lembreteMinutosAntes: hora === null ? null : m.lembreteMinutosAntes,
       listaId: doCodigo.listaId,
       valorCentavos: m.tipo === "gasto" ? m.valorCentavos : null,
+      contaId: doCodigo.contaId,
+      categoriaId: null,
     };
     let tipo: TipoCaptura = m.tipo ?? "tarefa";
     if ((tipo === "evento" && dia === null) || (tipo === "lembrete" && hora === null)) tipo = "tarefa";
@@ -434,6 +582,30 @@ export function alternativasDe(tipo: TipoCaptura): TipoLancavel[] {
   if (tipo === "memoria") return ["nota", "tarefa"];
   // Gasto não é alternativa de quem não tem valor: o "Na verdade é" fica como era.
   return TipoLancavel.options.filter((t) => t !== tipo && t !== "gasto");
+}
+
+/**
+ * O que a prévia do gasto diz quando falta algo para lançar: a conta (nenhuma cadastrada, ou mais
+ * de uma e a frase não disse qual) ou o valor.
+ */
+function avisoDoGasto(campos: CamposCaptura, contas: readonly Conta[]): string | null {
+  if (contas.length === 0) return AVISO_GASTO_SEM_CONTAS;
+  if (campos.contaId === null) return AVISO_ESCOLHA_A_CONTA;
+  if (campos.valorCentavos === null || campos.valorCentavos <= 0) return MENSAGEM_GASTO_SEM_VALOR;
+  return null;
+}
+
+/** As palavras de um texto, sem acento e em minúsculas, como o entendedor de frases as lê. */
+const formas = (texto: string): string[] =>
+  palavras(texto)
+    .map((p) => p.forma)
+    .filter((f) => /[\p{L}\p{N}]/u.test(f));
+
+function contemSequencia(texto: readonly string[], trecho: readonly string[]): boolean {
+  for (let i = 0; i + trecho.length <= texto.length; i++) {
+    if (trecho.every((f, k) => texto[i + k] === f)) return true;
+  }
+  return false;
 }
 
 /** O que cada tipo precisa para ser lançado; o que falta a pessoa preenche com Tab. */

@@ -204,12 +204,15 @@ const previa = (campos: Partial<PreviaCaptura["campos"]> = {}, extra: Partial<Pr
       lembreteMinutosAntes: null,
       listaId: "pessoal",
       valorCentavos: null,
+      contaId: null,
+      categoriaId: null,
       ...campos,
     },
     trechos: [{ campo: "dia", inicio: 16, fim: 22 }],
     alternativas: ["lembrete", "evento", "nota"],
     aviso: null,
     entendidoPor: "codigo",
+    gasto: null,
     ...extra,
   }) satisfies PreviaCaptura;
 

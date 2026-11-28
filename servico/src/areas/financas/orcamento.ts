@@ -6,6 +6,7 @@ import {
   type LinhaOrcamento,
   type MudancaFinancas,
   type Orcamento,
+  type OrcamentoDoGasto,
   type OrcamentoMes,
   type Origem,
   type PedidoDesfazerRemanejar,
@@ -357,6 +358,45 @@ export class ServicoOrcamento {
             diasRestantes: semana.diasRestantes,
           }
         : null,
+    };
+  }
+
+  /**
+   * A linha do orçamento de um gasto em real ainda não lançado (a prévia da captura): o mês dele com
+   * o valor somado contra a soma dos limites e a categoria com limite que ele toca (a dele ou, sem
+   * limite, a mãe), com o percentual depois dele. Gasto sem categoria com limite não muda o total do
+   * mês, que só soma as categorias com limite. Mês sem orçamento, `null`.
+   */
+  comGasto(gasto: {
+    categoriaId: string | null;
+    valorCentavos: number;
+    dia: string;
+  }): OrcamentoDoGasto | null {
+    const mes = gasto.dia.slice(0, 7);
+    const doMes = this.orcamento({ mes });
+    if (doMes.linhas.length === 0) return null;
+    const mae =
+      gasto.categoriaId === null ? null : (this.repo.categoria(gasto.categoriaId)?.categoriaPaiId ?? null);
+    const linha =
+      doMes.linhas.find((l) => l.categoriaId === gasto.categoriaId) ??
+      doMes.linhas.find((l) => mae !== null && l.categoriaId === mae);
+    const soma = linha === undefined ? 0 : gasto.valorCentavos;
+    const nome =
+      linha === undefined
+        ? undefined
+        : this.repo.vigentes(mes).find((v) => v.orcamento.categoriaId === linha.categoriaId)?.nome;
+    return {
+      mes,
+      gastoCentavos: doMes.gastoCentavos + soma,
+      limiteCentavos: doMes.limiteCentavos,
+      categoria:
+        linha === undefined || nome === undefined
+          ? null
+          : {
+              categoriaId: linha.categoriaId,
+              nome,
+              percentual: percentualDo(linha.gastoCentavos + gasto.valorCentavos, linha.limiteCentavos),
+            },
     };
   }
 

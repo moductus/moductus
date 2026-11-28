@@ -544,12 +544,14 @@ catalogo.registrar(
 );
 // Captura rápida (F3-32, ADR-0034): o entendedor de frases e, quando ele não reconhece nada além do
 // título, o modelo da Alba com prazo de 8 s. Lança pela área de cada tipo; o desfazer vale por 10 s.
+// O gasto (F4-27) vai aos lançamentos da Tula, com a conta, a categoria e a linha do orçamento.
 const captura = new ServicoCaptura({
   lerFuso: () => repositorioConfig.ler().dia.fuso,
   tarefas,
   lembretes,
   agenda,
   notas,
+  financas: { contas, categorias, lancamentos, orcamento },
   interpretar: interpretePeloRuntime(runtime, repositorioAgentes),
   pediuLembrete: () => primeiroUso.lembretePedido(),
 });

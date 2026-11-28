@@ -122,6 +122,7 @@ describe("a prévia da frase", () => {
     alternativas: ["lembrete", "evento", "nota"],
     aviso: null,
     entendidoPor: "codigo",
+    gasto: null,
     ...extra,
     campos: {
       titulo: "Ligar pro banco",
@@ -132,6 +133,8 @@ describe("a prévia da frase", () => {
       lembreteMinutosAntes: null,
       listaId: null,
       valorCentavos: null,
+      contaId: null,
+      categoriaId: null,
       ...extra.campos,
     },
   });
@@ -151,5 +154,14 @@ describe("a prévia da frase", () => {
       "gasto",
       "R$ 45,00",
     ]);
+  });
+
+  it("no gasto, a categoria e a conta entendidas; o valor mascarado com o modo privacidade", () => {
+    const gasto = {
+      ...previa({ tipo: "gasto", campos: { valorCentavos: 4500 } }),
+      gasto: { conta: "Nubank", categoria: "Mercado", orcamento: null },
+    };
+    expect(chipsDaPrevia(gasto)).toEqual(["gasto", "R$ 45,00", "Mercado", "Nubank"]);
+    expect(chipsDaPrevia(gasto, true)).toEqual(["gasto", "R$ •••", "Mercado", "Nubank"]);
   });
 });

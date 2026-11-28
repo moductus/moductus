@@ -31,6 +31,8 @@ const VAZIOS: Omit<CamposCaptura, "titulo"> = {
   lembreteMinutosAntes: null,
   listaId: null,
   valorCentavos: null,
+  contaId: null,
+  categoriaId: null,
 };
 
 /** A tabela de frases do ADR-0034, com hoje = quinta, 08/10/2026, 10:00. */
@@ -231,12 +233,13 @@ const TABELA: [string, Esperado][] = [
   ["comprar protetor na lista viagem de dezembro", { titulo: "comprar protetor", listaId: "01VIAGEM" }],
 
   // Gasto (fase 4): o valor em reais marca.
-  ["45 de mercado no débito", { tipo: "gasto", titulo: "mercado no débito", valorCentavos: 4500 }],
+  // "no débito" é o meio: sai do título mesmo sem conta (aqui o entendedor não recebe nenhuma).
+  ["45 de mercado no débito", { tipo: "gasto", titulo: "mercado", valorCentavos: 4500 }],
   ["R$ 32,90 farmácia", { tipo: "gasto", titulo: "farmácia", valorCentavos: 3290 }],
   ["almoço 28 reais", { tipo: "gasto", titulo: "almoço", valorCentavos: 2800 }],
   ["uber R$1.285,50", { tipo: "gasto", titulo: "uber", valorCentavos: 128550 }],
   // O valor sai do leitor do contrato: vírgula com uma casa, ponto decimal, milhar sem centavos.
-  ["gastei 45,9 de pão", { tipo: "gasto", titulo: "gastei de pão", valorCentavos: 4590 }],
+  ["gastei 45,9 de pão", { tipo: "gasto", titulo: "pão", valorCentavos: 4590 }],
   ["café R$ 7.50", { tipo: "gasto", titulo: "café", valorCentavos: 750 }],
   ["aluguel 1.800 reais", { tipo: "gasto", titulo: "aluguel", valorCentavos: 180000 }],
   // Zero não é gasto, e número de dez dígitos é telefone.
@@ -244,21 +247,15 @@ const TABELA: [string, Esperado][] = [
   ["gastei 1199998888 de crédito", { titulo: "gastei 1199998888 de crédito" }],
   ["paguei 0800123456", { titulo: "paguei 0800123456" }],
   ["gastei 1.000.000.000 de crédito", { titulo: "gastei 1.000.000.000 de crédito" }],
-  [
-    "gastei 999.999.999,99 de crédito",
-    { tipo: "gasto", titulo: "gastei de crédito", valorCentavos: 99_999_999_999 },
-  ],
-  [
-    "gastei 120 no posto ontem",
-    { tipo: "gasto", titulo: "gastei no posto", dia: "2026-10-07", valorCentavos: 12000 },
-  ],
+  ["gastei 999.999.999,99 de crédito", { tipo: "gasto", titulo: "crédito", valorCentavos: 99_999_999_999 }],
+  ["gastei 120 no posto ontem", { tipo: "gasto", titulo: "posto", dia: "2026-10-07", valorCentavos: 12000 }],
   [
     "netflix R$ 55,90 todo mês",
     { tipo: "gasto", titulo: "netflix", dia: "2026-10-08", recorrencia: "FREQ=MONTHLY", valorCentavos: 5590 },
   ],
   [
     "paguei 30 de padaria na segunda",
-    { tipo: "gasto", titulo: "paguei de padaria", dia: "2026-10-05", valorCentavos: 3000 },
+    { tipo: "gasto", titulo: "padaria", dia: "2026-10-05", valorCentavos: 3000 },
   ],
   // Pagar ou comprar com data é tarefa: o valor fica no título.
   ["pagar R$ 150 da internet amanhã", { titulo: "pagar R$ 150 da internet", dia: "2026-10-09" }],
@@ -344,6 +341,72 @@ describe("a tabela de frases", () => {
       expect(frase.slice(t.inicio, t.fim).trim()).toBe(frase.slice(t.inicio, t.fim));
     }
     if (r.campos.recorrencia !== null) expect(lerRecorrencia(r.campos.recorrencia).entendida).toBe(true);
+  });
+});
+
+/** Contas como a captura passa: uma de cada tipo, menos duas correntes no teste da ambiguidade. */
+const CONTAS = [
+  { id: "nubank", nome: "Nubank", tipo: "corrente" as const },
+  { id: "inter", nome: "Cartão Inter", tipo: "cartao" as const },
+  { id: "carteira", nome: "Carteira", tipo: "carteira" as const },
+  { id: "poupanca", nome: "Poupança", tipo: "poupanca" as const },
+];
+
+describe("a conta do gasto", () => {
+  const conta = (frase: string, contas = CONTAS) => {
+    const r = entenderFrase(frase, tempo, { contas });
+    return {
+      tipo: r.tipo,
+      titulo: r.campos.titulo,
+      contaId: r.campos.contaId,
+      valor: r.campos.valorCentavos,
+    };
+  };
+
+  test.each([
+    ["45 de mercado no débito", "nubank"],
+    ["uber 23 no crédito", "inter"],
+    ["padaria 12 no pix", "nubank"],
+    ["almoço 28 reais em dinheiro", "carteira"],
+    ["café R$ 7 no Nubank", "nubank"],
+    ["netflix R$ 55,90 no cartão Inter", "inter"],
+    ["R$ 50 de presente com o cartão Inter", "inter"],
+    ["R$ 30 de uber no cartão de crédito", "inter"],
+    ["R$ 30 de uber no débito do Nubank", "nubank"],
+    ["R$ 200 de luz na conta Nubank", "nubank"],
+    ["70 de mercado na poupança", "poupanca"],
+  ])("%s cai em %s", (frase, contaId) => {
+    expect(conta(frase)).toMatchObject({ tipo: "gasto", contaId });
+    // O trecho da conta sai do título.
+    expect(conta(frase).titulo).not.toMatch(/débito|crédito|pix|dinheiro|nubank|inter|poupança|cartão/i);
+  });
+
+  test("o pix sem conta corrente sai da poupança; o meio sem conta que sirva fica vazio", () => {
+    const semCorrente = CONTAS.filter((c) => c.tipo !== "corrente");
+    expect(conta("padaria 12 no pix", semCorrente).contaId).toBe("poupanca");
+    expect(conta("45 de mercado no débito", semCorrente)).toMatchObject({ titulo: "mercado", contaId: null });
+    expect(conta("45 de mercado no débito", [])).toMatchObject({ titulo: "mercado", contaId: null });
+  });
+
+  test("duas contas que servem deixam a conta vazia, para escolher", () => {
+    const duas = [...CONTAS, { id: "itau", nome: "Itaú", tipo: "corrente" as const }];
+    expect(conta("45 de mercado no débito", duas)).toMatchObject({ titulo: "mercado", contaId: null });
+    expect(conta("45 de mercado no débito do Itaú", duas)).toMatchObject({
+      titulo: "mercado",
+      contaId: "itau",
+    });
+  });
+
+  test("nome que não é de conta fica no título; tarefa leva a conta no título", () => {
+    expect(conta("45 de mercado no centro")).toMatchObject({ titulo: "mercado no centro", contaId: null });
+    expect(conta("R$ 200 na conta de luz")).toMatchObject({ titulo: "conta de luz", contaId: null });
+    expect(conta("uber 23 no centro")).toMatchObject({ tipo: "tarefa", titulo: "uber 23 no centro" });
+    expect(conta("pagar 300 do aluguel amanhã no Nubank")).toMatchObject({
+      tipo: "tarefa",
+      titulo: "pagar 300 do aluguel no Nubank",
+      contaId: null,
+      valor: null,
+    });
   });
 });
 

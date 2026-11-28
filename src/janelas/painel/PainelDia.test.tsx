@@ -89,6 +89,7 @@ const previaDe = (texto: string, campos: Partial<PreviaCaptura["campos"]> = {}):
   alternativas: ["lembrete", "evento", "nota"],
   aviso: null,
   entendidoPor: "codigo",
+  gasto: null,
   campos: {
     titulo: texto,
     dia: null,
@@ -98,6 +99,8 @@ const previaDe = (texto: string, campos: Partial<PreviaCaptura["campos"]> = {}):
     lembreteMinutosAntes: null,
     listaId: null,
     valorCentavos: null,
+    contaId: null,
+    categoriaId: null,
     ...campos,
   },
 });
@@ -733,24 +736,56 @@ describe("painel Tarefas", () => {
     expect(chamou("captura.entender")).not.toContainEqual({ texto: "vacina", comModelo: true });
   });
 
-  it("gasto ainda não chega: a prévia diz isso e oferece lançar como outro tipo", async () => {
+  it("gasto sem conta: a prévia pede a conta, o Enter espera e dá para lançar como outro tipo", async () => {
+    const aviso = "Qual conta? Diga na frase (no débito, no Nubank) ou escolha com Tab.";
     servidor.entender = async ({ texto }) => ({
       ...previaDe(texto, { titulo: "Mercado", valorCentavos: 4500 }),
       tipo: "gasto",
       alternativas: ["tarefa", "nota"],
-      aviso: "Gastos chegam com a Tula. Quer guardar como tarefa ou nota?",
+      aviso,
+      gasto: { conta: null, categoria: "Mercado", orcamento: null },
     });
     await abrir("tarefas");
     const campo = recipiente.querySelector<HTMLInputElement>(".frase input")!;
     await digitar(campo, "45 de mercado");
     await enter(campo);
     expect(chamou("captura.lancar")).toHaveLength(0);
-    expect(recipiente.querySelector(".frase-aviso p")?.textContent).toBe(
-      "Gastos chegam com a Tula. Quer guardar como tarefa ou nota?",
-    );
+    expect(recipiente.querySelector(".frase-aviso p")?.textContent).toBe(aviso);
     await act(async () => botaoCom(recipiente, "Lançar como nota").click());
     expect(chamou("captura.lancar")).toEqual([
       { texto: "45 de mercado", tipo: "nota", campos: expect.objectContaining({ titulo: "Mercado" }) },
+    ]);
+  });
+
+  it("gasto com a conta: o Entendi mostra valor, categoria e conta, e o Enter lança o gasto", async () => {
+    servidor.entender = async ({ texto }) => ({
+      ...previaDe(texto, {
+        titulo: "mercado",
+        valorCentavos: 4500,
+        contaId: "01NUBANK",
+        categoriaId: "mercado",
+      }),
+      tipo: "gasto",
+      alternativas: ["tarefa", "nota"],
+      aviso: null,
+      gasto: { conta: "Nubank", categoria: "Mercado", orcamento: null },
+    });
+    await abrir("tarefas");
+    const campo = recipiente.querySelector<HTMLInputElement>(".frase input")!;
+    await digitar(campo, "45 de mercado no débito");
+    expect([...recipiente.querySelectorAll(".frase-previa .selo")].map((s) => s.textContent)).toEqual([
+      "gasto",
+      "R$ 45,00",
+      "Mercado",
+      "Nubank",
+    ]);
+    await enter(campo);
+    expect(chamou("captura.lancar")).toEqual([
+      {
+        texto: "45 de mercado no débito",
+        tipo: "gasto",
+        campos: expect.objectContaining({ valorCentavos: 4500, contaId: "01NUBANK" }),
+      },
     ]);
   });
 });

@@ -259,8 +259,9 @@ export const NOME_DO_TIPO: Readonly<Record<TipoCaptura, string>> = {
   memoria: "Memória",
 };
 
-/** "Tarefa criada", "Lembrete criado": o que a tela diz depois do Enter. */
+/** "Tarefa criada", "Lembrete criado", "Gasto lançado": o que a tela diz depois do Enter. */
 export function lancado(tipo: TipoLancavel): string {
+  if (tipo === "gasto") return "Gasto lançado";
   return tipo === "tarefa" || tipo === "nota"
     ? `${NOME_DO_TIPO[tipo]} criada`
     : `${NOME_DO_TIPO[tipo]} criado`;

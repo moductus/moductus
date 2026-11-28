@@ -1,6 +1,8 @@
 import {
   formatarCentavos,
   LISTA_ENTRADA,
+  MOEDA_PADRAO,
+  simboloDaMoeda,
   type Lista,
   type PreviaCaptura,
   type Tarefa,
@@ -156,9 +158,10 @@ export const NOME_DO_TIPO: Readonly<Record<TipoCaptura, string>> = {
 
 /**
  * Os chips do "Entendi:" (PainelTarefas.dc.html): o tipo e o que a frase deu, na ordem do quadro
- * (tipo, dia, hora, lembrete). O que a frase não disse não aparece.
+ * (tipo, dia, hora, lembrete). O que a frase não disse não aparece. No gasto, o valor (mascarado
+ * com o modo privacidade), a categoria e a conta que a captura entendeu.
  */
-export function chipsDaPrevia(previa: PreviaCaptura): string[] {
+export function chipsDaPrevia(previa: PreviaCaptura, mascarado = false): string[] {
   const { campos } = previa;
   const chips = [NOME_DO_TIPO[previa.tipo]];
   if (campos.dia !== null) chips.push(diaCurto(campos.dia));
@@ -169,7 +172,9 @@ export function chipsDaPrevia(previa: PreviaCaptura): string[] {
     chips.push(lembreteDaTarefa(campos.hora, campos.lembreteMinutosAntes));
   }
   if (previa.tipo === "gasto" && campos.valorCentavos !== null) {
-    chips.push(formatarCentavos(campos.valorCentavos));
+    chips.push(mascarado ? `${simboloDaMoeda(MOEDA_PADRAO)} •••` : formatarCentavos(campos.valorCentavos));
   }
+  if (previa.tipo === "gasto" && previa.gasto?.categoria) chips.push(previa.gasto.categoria);
+  if (previa.tipo === "gasto" && previa.gasto?.conta) chips.push(previa.gasto.conta);
   return chips;
 }

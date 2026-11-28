@@ -1,6 +1,8 @@
 import type {
   CamposCaptura,
   LancamentoCaptura,
+  OrcamentoDoGasto,
+  PedidoOrcamentoGasto,
   PreviaCaptura,
   TipoCaptura,
   TipoLancavel,
@@ -28,6 +30,9 @@ import {
  * - Resposta de uma frase que já não está no campo é descartada.
  * - O Enter só lança o que está na tela: com a prévia atrasada, pede a nova na hora e lança só se
  *   ela disser o mesmo que a pessoa viu; se mudou, mostra a nova e espera outro Enter.
+ * - No gasto, a linha do orçamento vem com a prévia; corrigido o valor, a categoria, a conta ou a
+ *   data com Tab, a janela pede a linha de novo (`captura.orcamento`) e, até ela chegar, não mostra
+ *   número nenhum.
  */
 
 /** Espera depois da última tecla para pedir a prévia do código. */
@@ -59,6 +64,8 @@ export interface EstadoCaptura {
   /** Os campos que vão no lançamento: os da prévia com as correções por cima. */
   campos: CamposCaptura | null;
   errosCampos: Partial<Record<CampoEditavel, string>>;
+  /** A linha do orçamento do gasto com os campos como estão; vazia fora do gasto ou enquanto vem. */
+  orcamento: OrcamentoDoGasto | null;
   /** O que o serviço recusou ou não respondeu, como veio. */
   erro: string | null;
   /** O desfazer que deu certo. */
@@ -75,6 +82,18 @@ export interface EstadoCaptura {
    * por uma frase que ninguém vai lançar. Digitar ou limpar volta ao normal.
    */
   mostrarExemplo: (texto: string) => void;
+}
+
+/** O que a linha do orçamento do gasto precisa: conta e valor; sem data, é hoje. */
+function pedidoDoOrcamento(campos: CamposCaptura, hoje: string): PedidoOrcamentoGasto | null {
+  const { contaId, categoriaId, valorCentavos, dia } = campos;
+  if (contaId === null || valorCentavos === null || valorCentavos <= 0) return null;
+  return { contaId, categoriaId, valorCentavos, dia: dia ?? hoje };
+}
+
+function chaveDoOrcamento(campos: CamposCaptura, hoje: string): string | null {
+  const pedido = pedidoDoOrcamento(campos, hoje);
+  return pedido === null ? null : JSON.stringify(pedido);
 }
 
 function mensagemDe(erro: unknown, incerto = MENSAGEM_SEM_RESPOSTA): string {
@@ -178,8 +197,42 @@ export function useCaptura(canal: EstadoConexao, contexto: Contexto): EstadoCapt
 
   const { campos, erros: errosCampos } = useMemo(() => {
     if (previa === null || tipo === null) return { campos: null, erros: {} };
-    return aplicarEdicoes(previa.campos, edicoesDoTipo(tipo, previa.campos, edicoes), contexto);
+    return aplicarEdicoes(previa.campos, edicoesDoTipo(tipo, previa.campos, edicoes), contexto, tipo);
   }, [previa, tipo, edicoes, contexto]);
+
+  // A linha do orçamento: a da prévia enquanto os campos que pesam nela são os dela; corrigidos, a
+  // do serviço para os campos novos, pedida depois da mesma espera curta da prévia.
+  const [linha, setLinha] = useState<{ chave: string; orcamento: OrcamentoDoGasto | null } | null>(null);
+  const pedidoDaLinha = tipo === "gasto" && campos ? pedidoDoOrcamento(campos, contexto.hoje) : null;
+  const chaveDaLinha = pedidoDaLinha === null ? null : JSON.stringify(pedidoDaLinha);
+  const linhaDaPrevia =
+    previa !== null &&
+    chaveDaLinha !== null &&
+    chaveDaLinha === chaveDoOrcamento(previa.campos, contexto.hoje);
+  useEffect(() => {
+    if (chaveDaLinha === null || linhaDaPrevia) return;
+    let valendo = true;
+    const relogio = setTimeout(() => {
+      servico
+        .pedir("captura.orcamento", JSON.parse(chaveDaLinha) as PedidoOrcamentoGasto)
+        .then((orcamento) => {
+          if (valendo) setLinha({ chave: chaveDaLinha, orcamento });
+        })
+        .catch(() => undefined);
+    }, ESPERA_PREVIA_MS);
+    return () => {
+      valendo = false;
+      clearTimeout(relogio);
+    };
+  }, [chaveDaLinha, linhaDaPrevia]);
+  const orcamento =
+    chaveDaLinha === null
+      ? null
+      : linhaDaPrevia
+        ? (previa?.gasto?.orcamento ?? null)
+        : linha?.chave === chaveDaLinha
+          ? linha.orcamento
+          : null;
 
   const lancar = useCallback(async (): Promise<boolean> => {
     // A trava vem antes de qualquer espera: dois Enter com a prévia atrasada são um lançamento só.
@@ -201,6 +254,7 @@ export function useCaptura(canal: EstadoConexao, contexto: Contexto): EstadoCapt
         mostrada.campos,
         edicoesDoTipo(vai, mostrada.campos, edicoes),
         contexto,
+        vai,
       );
       if (Object.keys(corrigidos.erros).length > 0) return false;
       const feito = await servico.pedir("captura.lancar", {
@@ -286,6 +340,7 @@ export function useCaptura(canal: EstadoConexao, contexto: Contexto): EstadoCapt
     editar,
     campos,
     errosCampos,
+    orcamento,
     erro: erroAcao ?? erroPrevia,
     aviso,
     lancando,

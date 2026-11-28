@@ -3,6 +3,7 @@ import {
   type CamposCaptura,
   lerValor,
   type TipoCaptura,
+  type TipoConta,
   type TrechoReconhecido,
 } from "@moductus/contrato";
 import {
@@ -17,9 +18,10 @@ import { type TempoDoDia, diaDaSemana, diasNoMes, ehDia, somarDias } from "./tem
 /**
  * O entendedor de frases da captura rápida (ADR-0034): uma gramática fechada em pt-BR que tira da
  * frase solta o tipo (tarefa, lembrete, evento, nota) e os campos (dia, hora, duração, repetição,
- * lembrete, lista), com o trecho de onde cada um saiu. Valor em reais marca `gasto` e "guarda isso"
- * marca `memoria`, que só chegam com a Tula e a Memória. É código puro: sem banco, sem modelo, o
- * relógio e o fuso vêm do `TempoDoDia`.
+ * lembrete, lista), com o trecho de onde cada um saiu. Valor em reais marca `gasto`, com a conta
+ * quando a frase diz ("no débito", "no crédito", "no pix", "no Nubank", "no cartão X"), e "guarda
+ * isso" marca `memoria`, que só chega com a Memória. É código puro: sem banco, sem modelo, o relógio
+ * e o fuso vêm do `TempoDoDia`; listas e contas vêm de quem chama.
  *
  * O que ele não reconhece fica no título, nunca vira chute: a prévia mostra e o campo é editável.
  * Frase sem data vira tarefa sem data.
@@ -46,8 +48,16 @@ export interface ListaConhecida {
   nome: string;
 }
 
+/** Uma conta ativa que o gasto pode citar ("no Nubank", "no cartão Inter"). */
+export interface ContaConhecida {
+  id: string;
+  nome: string;
+  tipo: TipoConta;
+}
+
 export interface OpcoesFrase {
   listas?: readonly ListaConhecida[];
+  contas?: readonly ContaConhecida[];
 }
 
 /** Posições de caractere na frase, como no `TrechoReconhecido`. */
@@ -92,12 +102,8 @@ export function entenderFrase(frase: string, tempo: TempoDoDia, opcoes: OpcoesFr
     };
   }
 
-  const listas = (opcoes.listas ?? []).map((l) => ({
-    id: l.id,
-    formas: palavras(l.nome)
-      .map((x) => x.forma)
-      .filter((f) => ehPalavra(f)),
-  }));
+  const listas = (opcoes.listas ?? []).map((l) => ({ id: l.id, formas: formasDoNome(l.nome) }));
+  const contas = (opcoes.contas ?? []).map(prepararConta);
 
   // Primeira passada: os campos, da esquerda para a direita. O primeiro de cada campo vale; um
   // segundo ("amanhã ... sexta") fica no título.
@@ -105,7 +111,7 @@ export function entenderFrase(frase: string, tempo: TempoDoDia, opcoes: OpcoesFr
   const ocupados = new Set<CampoCaptura>();
   let dataRecusada = false;
   for (let i = 0; i < p.length;) {
-    const achado = reconhecer(p, i, listas);
+    const achado = reconhecer(p, i, listas, contas);
     if (achado?.recusada) {
       dataRecusada = true;
       i = achado.fim;
@@ -134,7 +140,8 @@ export function entenderFrase(frase: string, tempo: TempoDoDia, opcoes: OpcoesFr
   // A data que não existe ("reunião 31/02 às 15h") leva a hora junto para o título: nada de hoje.
   const semHora = dataRecusada && !achados.some((a) => a.dia !== undefined);
 
-  // O valor só vale no gasto: na tarefa ("pagar R$ 150 da internet") ele fica no título.
+  // O valor e a conta só valem no gasto: na tarefa ("pagar R$ 150 da internet no Nubank") ficam
+  // no título.
   const hoje = tempo.hoje();
   const campos = camposVazios("");
   const trechos: TrechoReconhecido[] = [];
@@ -142,7 +149,7 @@ export function entenderFrase(frase: string, tempo: TempoDoDia, opcoes: OpcoesFr
   let horaAmbigua: number | null = null;
   let diaDeHoje = false;
   for (const a of achados) {
-    if (a.valorCentavos !== undefined && !ehGasto) continue;
+    if ((a.valorCentavos !== undefined || a.contaId !== undefined) && !ehGasto) continue;
     if (semHora && a.campos.includes("hora")) continue;
     const dia = a.dia === undefined ? null : resolverDia(a.dia, hoje, tempo, ehGasto);
     if (a.dia !== undefined && dia === null) continue;
@@ -158,6 +165,7 @@ export function entenderFrase(frase: string, tempo: TempoDoDia, opcoes: OpcoesFr
     if (a.lembreteMinutosAntes !== undefined) campos.lembreteMinutosAntes = a.lembreteMinutosAntes;
     if (a.listaId !== undefined) campos.listaId = a.listaId;
     if (a.valorCentavos !== undefined) campos.valorCentavos = a.valorCentavos;
+    if (a.contaId !== undefined) campos.contaId = a.contaId;
     const { inicio, fim } = marca(p, a.inicio, a.fim);
     for (const campo of a.campos) trechos.push({ campo, inicio, fim });
     for (let i = a.inicio; i < a.fim; i++) tiradas[i] = true;
@@ -196,7 +204,7 @@ export function entenderFrase(frase: string, tempo: TempoDoDia, opcoes: OpcoesFr
     tipo = "tarefa";
   }
 
-  campos.titulo = titulo(texto, p, tiradas);
+  campos.titulo = titulo(texto, p, tiradas, true, tipo === "gasto");
   const trechoDoTipo = marcaTipo === null ? null : marca(p, marcaTipo.inicio, marcaTipo.fim);
   return {
     tipo,
@@ -341,6 +349,7 @@ const EVENTOS_COM = new Set(["almoco", "jantar", "cafe"]);
  * frase ("45 de mercado"; "com o contador" fica); no fim, também a preposição que levava ao trecho.
  */
 const CONECTORES_NO_COMECO = new Set(["e", "de", "do", "da", "dos", "das", "que"]);
+const CONECTORES_NO_COMECO_DO_GASTO = new Set([...CONECTORES_NO_COMECO, ...termos("no na nos nas em")]);
 const CONECTORES_NO_FIM = new Set([
   ...CONECTORES_NO_COMECO,
   ...termos("no na nos nas em as a ao aos para pra pro ate com por pelo pela"),
@@ -372,6 +381,8 @@ interface Achado {
   lembreteMinutosAntes?: number;
   listaId?: string;
   valorCentavos?: number;
+  /** A conta do gasto; vazia quando a frase disse o meio ("no crédito") e mais de uma conta serve. */
+  contaId?: string | null;
   /** "às 3" sem período: a hora `h` ou `h + 12`, a que vier primeiro. */
   horaAmbigua?: number;
   /** Uma data que não existe ("31/02"). */
@@ -383,7 +394,12 @@ interface ListaPreparada {
   formas: string[];
 }
 
-function reconhecer(p: readonly Palavra[], i: number, listas: readonly ListaPreparada[]): Achado | null {
+function reconhecer(
+  p: readonly Palavra[],
+  i: number,
+  listas: readonly ListaPreparada[],
+  contas: readonly ContaPreparada[],
+): Achado | null {
   return (
     reconhecerRecorrencia(p, i) ??
     reconhecerIntervaloDeHoras(p, i) ??
@@ -394,7 +410,8 @@ function reconhecer(p: readonly Palavra[], i: number, listas: readonly ListaPrep
     reconhecerHora(p, i) ??
     reconhecerPeriodo(p, i) ??
     reconhecerLista(p, i, listas) ??
-    reconhecerValor(p, i)
+    reconhecerValor(p, i, contas) ??
+    reconhecerConta(p, i, contas)
   );
 }
 
@@ -1092,7 +1109,7 @@ export function centavos(f: string | undefined): number | null {
   return valor !== null && valor > 0 ? valor : null;
 }
 
-function reconhecerValor(p: readonly Palavra[], i: number): Achado | null {
+function reconhecerValor(p: readonly Palavra[], i: number, contas: readonly ContaPreparada[]): Achado | null {
   const achou = (inicio: number, fim: number, valor: number): Achado => {
     const reais = forma(p, fim) === "reais" || forma(p, fim) === "real" ? fim + 1 : fim;
     return { inicio, fim: reais, campos: ["valorCentavos"], valorCentavos: valor };
@@ -1106,7 +1123,8 @@ function reconhecerValor(p: readonly Palavra[], i: number): Achado | null {
     const k = forma(p, i + 1) === "de" || forma(p, i + 1) === "uns" ? i + 2 : i + 1;
     const comCifrao = forma(p, k) === "r$";
     const v = centavos(forma(p, comCifrao ? k + 1 : k));
-    return v === null ? null : achou(k, comCifrao ? k + 2 : k + 1, v);
+    // O verbo sai com o valor: "gastei 12,50 de café" é o café.
+    return v === null ? null : achou(i, comCifrao ? k + 2 : k + 1, v);
   }
   const v = centavos(f);
   if (v === null) return null;
@@ -1116,7 +1134,105 @@ function reconhecerValor(p: readonly Palavra[], i: number): Achado | null {
   if (i === 0 && DEPOIS_DO_VALOR_SOLTO.has(depois) && !(depois === "de" && MESES.has(forma(p, 2) ?? ""))) {
     return achou(0, 1, v);
   }
+  // No meio da frase, o número logo antes da conta ("uber 23 no crédito").
+  if (i > 0 && reconhecerConta(p, i + 1, contas) !== null) return achou(i, i + 1, v);
   return null;
+}
+
+// Conta do gasto: "no débito", "no crédito", "no pix", "em dinheiro", "no Nubank", "no cartão
+// Inter", "no débito do Itaú", "na conta Itaú", "com o cartão Nubank".
+
+interface ContaPreparada {
+  id: string;
+  tipo: TipoConta;
+  /** O nome e, sem o "conta" ou "cartão" do começo, o resto dele ("Cartão Inter" vale "Inter"). */
+  nomes: string[][];
+}
+
+const ANTES_DA_CONTA = new Set(termos("no na pelo pela via com em"));
+const DEPOIS_DO_MEIO = new Set(["de", "do", "da"]);
+const GENERICOS_DO_NOME = new Set(["conta", "cartao"]);
+
+/**
+ * O meio de pagamento e as contas que ele aceita, pelo tipo, em ordem de preferência: o pix sai da
+ * conta corrente e, sem ela, da poupança.
+ */
+const MEIOS = new Map<string, readonly (readonly TipoConta[])[]>([
+  ["debito", [["corrente"]]],
+  ["pix", [["corrente"], ["poupanca"]]],
+  ["credito", [["cartao"]]],
+  ["cartao", [["cartao"]]],
+  ["dinheiro", [["carteira"]]],
+  ["conta", [["corrente", "poupanca", "carteira", "investimento"]]],
+]);
+
+function formasDoNome(nome: string): string[] {
+  return palavras(nome)
+    .map((x) => x.forma)
+    .filter((f) => ehPalavra(f));
+}
+
+function prepararConta(conta: ContaConhecida): ContaPreparada {
+  const nome = formasDoNome(conta.nome);
+  const nomes = [nome];
+  if (nome.length > 1 && GENERICOS_DO_NOME.has(nome[0]!)) nomes.push(nome.slice(1));
+  return { id: conta.id, tipo: conta.tipo, nomes: nomes.filter((n) => n.length > 0) };
+}
+
+/** As contas cujo nome está em `j`, com o fim do nome mais longo; nenhuma, `null`. */
+function contasPeloNome(
+  p: readonly Palavra[],
+  j: number,
+  contas: readonly ContaPreparada[],
+): { contas: ContaPreparada[]; fim: number } | null {
+  let fim = -1;
+  let achadas: ContaPreparada[] = [];
+  for (const conta of contas) {
+    const ate = Math.max(...conta.nomes.map((n) => seguido(p, j, n) ?? -1));
+    if (ate < 0 || ate < fim) continue;
+    if (ate > fim) achadas = [];
+    fim = ate;
+    achadas.push(conta);
+  }
+  return achadas.length === 0 ? null : { contas: achadas, fim };
+}
+
+/**
+ * Depois de "no", "na", "pelo", "com (o)", "em": o meio ("débito", "crédito", "cartão", "pix",
+ * "dinheiro", "conta"), com ou sem o nome da conta, ou só o nome. O meio sozinho vale mesmo sem
+ * conta que sirva (a captura pede a conta); o nome sozinho só vale se for de uma conta. Mais de uma
+ * conta servindo, o trecho sai e a conta fica vazia, para a pessoa escolher.
+ */
+function reconhecerConta(p: readonly Palavra[], i: number, contas: readonly ContaPreparada[]): Achado | null {
+  if (!ANTES_DA_CONTA.has(forma(p, i) ?? "")) return null;
+  let k = i + 1;
+  if (forma(p, i) === "com" && (forma(p, k) === "o" || forma(p, k) === "a")) k++;
+  const achou = (fim: number, servem: readonly ContaPreparada[]): Achado => ({
+    inicio: i,
+    fim,
+    campos: ["contaId"],
+    contaId: servem.length === 1 ? servem[0]!.id : null,
+  });
+
+  const meio = MEIOS.get(forma(p, k) ?? "");
+  if (meio !== undefined) {
+    let fim = k + 1;
+    // "cartão de crédito", "cartão crédito"
+    if (forma(p, k) === "cartao") {
+      if (forma(p, fim) === "de" && forma(p, fim + 1) === "credito") fim += 2;
+      else if (forma(p, fim) === "credito") fim++;
+    }
+    const doMeio = contas.filter((c) => meio.some((tipos) => tipos.includes(c.tipo)));
+    const comPreposicao = DEPOIS_DO_MEIO.has(forma(p, fim) ?? "");
+    const nome = contasPeloNome(p, comPreposicao ? fim + 1 : fim, doMeio);
+    if (nome !== null) return achou(nome.fim, nome.contas);
+    // "na conta" sem o nome de uma conta não diz conta nenhuma ("na conta de luz").
+    if (forma(p, k) === "conta") return null;
+    const preferidas = meio.map((tipos) => contas.filter((c) => tipos.includes(c.tipo)));
+    return achou(fim, preferidas.find((c) => c.length > 0) ?? []);
+  }
+  const nome = contasPeloNome(p, k, contas);
+  return nome === null ? null : achou(nome.fim, nome.contas);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1351,10 +1467,17 @@ function acertaODia(regra: Regra, dia: string): boolean {
 /**
  * O título é a frase sem os trechos que viraram campo: os pedaços que sobram, com um espaço onde
  * saiu algo. O sinal colado num trecho tirado sai junto, e o conector que ficou na ponta ("45 de
- * mercado") também, menos no conteúdo da nota e da memória, que fica como foi escrito. Se não
- * sobra nada, o título é a frase inteira.
+ * mercado") também, menos no conteúdo da nota e da memória, que fica como foi escrito. No gasto, o
+ * título é a descrição, e o "no" que sobra no começo também sai ("gastei 120 no posto" é "posto").
+ * Se não sobra nada, o título é a frase inteira.
  */
-function titulo(texto: string, p: readonly Palavra[], tiradas: boolean[], conectores = true): string {
+function titulo(
+  texto: string,
+  p: readonly Palavra[],
+  tiradas: boolean[],
+  conectores = true,
+  gasto = false,
+): string {
   const sai = [...tiradas];
   const solta = (i: number) => PONTUACAO_SOLTA.has(p[i]!.forma);
   for (let i = 1; i < p.length; i++) if (!sai[i] && sai[i - 1] && solta(i)) sai[i] = true;
@@ -1364,7 +1487,8 @@ function titulo(texto: string, p: readonly Palavra[], tiradas: boolean[], conect
   let ultima = sai.lastIndexOf(false);
   const ponta = (i: number, encostou: boolean, lista: ReadonlySet<string>) =>
     solta(i) || (conectores && encostou && lista.has(p[i]!.forma));
-  while (primeira >= 0 && primeira <= ultima && ponta(primeira, primeira > 0, CONECTORES_NO_COMECO)) {
+  const noComeco = gasto ? CONECTORES_NO_COMECO_DO_GASTO : CONECTORES_NO_COMECO;
+  while (primeira >= 0 && primeira <= ultima && ponta(primeira, primeira > 0, noComeco)) {
     primeira++;
   }
   while (primeira >= 0 && ultima >= primeira && ponta(ultima, ultima < p.length - 1, CONECTORES_NO_FIM)) {
@@ -1399,5 +1523,7 @@ function camposVazios(titulo: string): CamposCaptura {
     lembreteMinutosAntes: null,
     listaId: null,
     valorCentavos: null,
+    contaId: null,
+    categoriaId: null,
   };
 }

@@ -100,11 +100,14 @@ describe("a regra do Enter", () => {
       lembreteMinutosAntes: null,
       listaId: null,
       valorCentavos: null,
+      contaId: null,
+      categoriaId: null,
     },
     trechos: [],
     alternativas: ["lembrete", "evento", "nota"],
     aviso: null,
     entendidoPor: "codigo",
+    gasto: null,
   });
 
   it("a prévia da própria frase lança sem pedir outra", async () => {

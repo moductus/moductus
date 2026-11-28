@@ -35,9 +35,11 @@ import { CotacaoBuscada, PedidoBuscarCotacao } from "./cambio.ts";
 import { metodo } from "./canal.ts";
 import {
   LancamentoCaptura,
+  OrcamentoDoGasto,
   PedidoDesfazerCaptura,
   PedidoEntender,
   PedidoLancar,
+  PedidoOrcamentoGasto,
   PreviaCaptura,
 } from "./captura.ts";
 import { Apagados, PedidoPagina } from "./comum.ts";
@@ -380,6 +382,7 @@ export const METODOS = {
   "captura.entender": metodo(PedidoEntender, PreviaCaptura),
   "captura.lancar": metodo(PedidoLancar, LancamentoCaptura),
   "captura.desfazer": metodo(PedidoDesfazerCaptura, LancamentoCaptura),
+  "captura.orcamento": metodo(PedidoOrcamentoGasto, OrcamentoDoGasto.nullable()),
 
   "areas.contagens": metodo(z.undefined(), ContagensAreas),
 

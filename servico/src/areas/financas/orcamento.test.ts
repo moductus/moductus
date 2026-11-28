@@ -672,6 +672,46 @@ describe("remanejar que mudaria o total do mês", () => {
   });
 });
 
+describe("a linha de um gasto ainda não lançado", () => {
+  test("soma o gasto no mês e na categoria com limite que ele toca: a dele ou a mãe", () => {
+    const m = comOQuadro();
+    const feira = m.categorias.criarCategoria({
+      nome: "Feira livre",
+      tipo: "gasto",
+      categoriaPaiId: "mercado",
+    });
+    const dia = "2027-02-11";
+    // Hortifruti tem limite próprio: R$ 80 + R$ 10 de R$ 200; o total soma pela mãe, uma vez só.
+    expect(m.servico.comGasto({ categoriaId: m.hortifruti.id, valorCentavos: 1_000, dia })).toEqual({
+      mes: "2027-02",
+      gastoCentavos: 143_000,
+      limiteCentavos: 240_000,
+      categoria: { categoriaId: m.hortifruti.id, nome: "Hortifruti", percentual: 45 },
+    });
+    // A filha sem limite conta no da mãe: Mercado R$ 1.280 + R$ 40 de R$ 1.200.
+    expect(m.servico.comGasto({ categoriaId: feira.id, valorCentavos: 4_000, dia })).toMatchObject({
+      gastoCentavos: 146_000,
+      categoria: { categoriaId: "mercado", nome: "Mercado", percentual: 110 },
+    });
+    // Categoria sem limite, ou sem categoria: o total não muda e a categoria não aparece.
+    for (const categoriaId of ["restaurantes", null]) {
+      expect(m.servico.comGasto({ categoriaId, valorCentavos: 4_000, dia })).toMatchObject({
+        gastoCentavos: 142_000,
+        categoria: null,
+      });
+    }
+    // Nada foi lançado.
+    expect(m.servico.orcamento({ mes: "2027-02" }).gastoCentavos).toBe(142_000);
+  });
+
+  test("mês sem orçamento não tem linha", () => {
+    const m = montar();
+    expect(
+      m.servico.comGasto({ categoriaId: "mercado", valorCentavos: 4_000, dia: "2027-02-11" }),
+    ).toBeNull();
+  });
+});
+
 describe("orçamento no canal", () => {
   test("erro da regra vai como veio; erro de dentro vira o texto genérico", () => {
     const { servico } = montar();

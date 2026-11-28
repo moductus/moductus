@@ -1,7 +1,10 @@
 import {
   type CampoCaptura,
   type CamposCaptura,
+  type Categoria,
+  type Conta,
   formatarCentavos,
+  lerValor,
   type Lista,
   type PreviaCaptura,
   type TipoCaptura,
@@ -47,7 +50,7 @@ export const AREA_DO_TIPO: Readonly<Record<TipoCaptura, string>> = {
   memoria: "Memória",
 };
 
-const LANCAVEIS: readonly TipoCaptura[] = ["tarefa", "lembrete", "evento", "nota"];
+const LANCAVEIS: readonly TipoCaptura[] = ["tarefa", "lembrete", "evento", "nota", "gasto"];
 
 export function ehLancavel(tipo: TipoCaptura): tipo is TipoLancavel {
   return LANCAVEIS.includes(tipo);
@@ -74,15 +77,12 @@ export function alternativasPara(previa: PreviaCaptura, tipo: TipoCaptura): Tipo
 // ---------- Campos ----------
 
 /** Os campos que a pessoa corrige com Tab. */
-export type CampoEditavel = Extract<
-  CampoCaptura,
-  "titulo" | "dia" | "hora" | "duracaoMin" | "lembreteMinutosAntes" | "listaId"
->;
+export type CampoEditavel = Exclude<CampoCaptura, "recorrencia">;
 
 export interface CampoMostrado {
   campo: CampoCaptura;
   rotulo: string;
-  /** Repetição e valor do gasto só aparecem: a frase é que muda os dois. */
+  /** A repetição só aparece: a frase é que a muda. */
   editavel: boolean;
 }
 
@@ -93,6 +93,9 @@ const EDITAVEIS: readonly CampoCaptura[] = [
   "duracaoMin",
   "lembreteMinutosAntes",
   "listaId",
+  "valorCentavos",
+  "contaId",
+  "categoriaId",
 ];
 
 export function ehEditavel(campo: CampoCaptura): campo is CampoEditavel {
@@ -108,12 +111,17 @@ const ROTULO: Readonly<Record<CampoCaptura, string>> = {
   lembreteMinutosAntes: "Lembrete",
   listaId: "Lista",
   valorCentavos: "Valor",
+  contaId: "Conta",
+  categoriaId: "Categoria",
 };
+
+/** No gasto, o título é a descrição e o dia é a data do lançamento (o quadro `Captura`). */
+const ROTULO_NO_GASTO: Partial<Record<CampoCaptura, string>> = { titulo: "Descrição", dia: "Data" };
 
 /**
  * Os campos de cada tipo, na ordem da tela: os que o tipo precisa sempre (o lembrete pede dia e
- * hora, então os dois aparecem vazios para o Tab) e os que a frase deu além deles. Gasto e memória
- * ainda não se lançam: os campos só mostram o que foi entendido.
+ * hora, então os dois aparecem vazios para o Tab) e os que a frase deu além deles. A memória ainda
+ * não se lança: o campo só mostra o que foi entendido.
  */
 export function camposDoTipo(tipo: TipoCaptura, campos: CamposCaptura): CampoMostrado[] {
   const lista: CampoCaptura[] = (() => {
@@ -128,7 +136,7 @@ export function camposDoTipo(tipo: TipoCaptura, campos: CamposCaptura): CampoMos
       case "memoria":
         return ["titulo"];
       case "gasto":
-        return ["valorCentavos", "titulo", "dia"];
+        return ["valorCentavos", "categoriaId", "contaId", "dia", "titulo"];
     }
   })();
   // Fora do essencial de cada tipo, o campo só aparece quando a frase disse alguma coisa.
@@ -141,7 +149,11 @@ export function camposDoTipo(tipo: TipoCaptura, campos: CamposCaptura): CampoMos
   const lancavel = ehLancavel(tipo);
   return lista
     .filter((c) => !soComValor.includes(c) || campos[c] !== null)
-    .map((c) => ({ campo: c, rotulo: ROTULO[c], editavel: lancavel && ehEditavel(c) }));
+    .map((c) => ({
+      campo: c,
+      rotulo: (tipo === "gasto" ? ROTULO_NO_GASTO[c] : undefined) ?? ROTULO[c],
+      editavel: lancavel && ehEditavel(c),
+    }));
 }
 
 /** O que a tela precisa saber para escrever e ler um campo. */
@@ -149,6 +161,10 @@ export interface Contexto {
   /** Hoje no fuso do usuário, `AAAA-MM-DD`. */
   hoje: string;
   listas: readonly Pick<Lista, "id" | "nome">[];
+  /** As contas ativas, onde o gasto pode cair. */
+  contas: readonly Pick<Conta, "id" | "nome" | "moeda">[];
+  /** As categorias de gasto que não estão arquivadas. */
+  categorias: readonly Pick<Categoria, "id" | "nome">[];
 }
 
 /** O texto do campo na tela; vazio quando a frase não disse (o espaço mostra o "sem dia"). */
@@ -171,14 +187,43 @@ export function formatarCampo(campo: CampoCaptura, campos: CamposCaptura, contex
       return contexto.listas.find((l) => l.id === campos.listaId)?.nome ?? "Outra lista";
     case "valorCentavos":
       return campos.valorCentavos === null ? "" : formatarCentavos(campos.valorCentavos);
+    case "contaId":
+      if (campos.contaId === null) return "";
+      return contexto.contas.find((c) => c.id === campos.contaId)?.nome ?? "Outra conta";
+    case "categoriaId":
+      if (campos.categoriaId === null) return "Sem categoria";
+      return contexto.categorias.find((c) => c.id === campos.categoriaId)?.nome ?? "Outra categoria";
   }
+}
+
+const MESES_POR_EXTENSO = [
+  "Janeiro",
+  "Fevereiro",
+  "Março",
+  "Abril",
+  "Maio",
+  "Junho",
+  "Julho",
+  "Agosto",
+  "Setembro",
+  "Outubro",
+  "Novembro",
+  "Dezembro",
+] as const;
+
+/** "Outubro", o sujeito da linha do orçamento ("Outubro fica em R$ 1.285 de R$ 1.980"). */
+export function mesPorExtenso(mes: string): string {
+  return MESES_POR_EXTENSO[Number(mes.slice(5, 7)) - 1] ?? mes;
 }
 
 /** O que aparece no campo vazio, dizendo o que ele aceita. */
 export function exemploDoCampo(campo: CampoCaptura, tipo: TipoCaptura): string {
   switch (campo) {
     case "dia":
-      return "sem dia";
+      // A data do gasto que a frase não disse é hoje.
+      return tipo === "gasto" ? "Hoje" : "sem dia";
+    case "valorCentavos":
+      return "R$ 0,00";
     case "hora":
       return tipo === "evento" ? "dia inteiro" : "sem hora";
     case "duracaoMin":
@@ -202,16 +247,19 @@ export const ERRO_HORA = "Hora: use HH:MM, como 15:00.";
 export const ERRO_DURACAO = "Duração: use minutos ou horas, como 30 min ou 1 h.";
 export const ERRO_LEMBRETE = "Lembrete: diga quanto antes, como 15 min ou 1 h.";
 export const ERRO_TITULO = "O título não pode ficar vazio.";
+export const ERRO_VALOR = "Valor: use reais, como 45 ou 45,90.";
 
 /**
- * O dia digitado: vazio, "hoje", "amanhã", "dd/mm[/aaaa]" ou o próprio texto da tela ("sex, 9
- * out", "9 out 2027"). Sem ano, vale o próximo dia com essa data a partir de hoje.
+ * O dia digitado: vazio, "hoje", "amanhã", "ontem", "dd/mm[/aaaa]" ou o próprio texto da tela
+ * ("sex, 9 out", "9 out 2027"). Sem ano, vale o próximo dia com essa data a partir de hoje; com
+ * `passado` (a data de um gasto), a última até hoje.
  */
-export function lerDia(texto: string, hoje: string): Leitura<string | null> {
+export function lerDia(texto: string, hoje: string, passado = false): Leitura<string | null> {
   const t = sem(texto);
   if (t === "") return { ok: true, valor: null };
   if (t === "hoje") return { ok: true, valor: hoje };
   if (t === "amanha") return { ok: true, valor: somarDias(hoje, 1) };
+  if (t === "ontem") return { ok: true, valor: somarDias(hoje, -1) };
   let dia: number;
   let mes: number;
   let ano: number | null = null;
@@ -233,8 +281,11 @@ export function lerDia(texto: string, hoje: string): Leitura<string | null> {
   const deHoje = partesDoDia(hoje);
   if (ano === null) {
     ano = deHoje.ano;
-    // "05/01" em outubro é o de janeiro que vem, não o que já passou.
-    if (ehDiaDoCalendario(ano, mes, dia) && diaDoCalendario(ano, mes, dia) < hoje) ano += 1;
+    // "05/01" em outubro é o de janeiro que vem, não o que já passou; no gasto, "20/12" em outubro
+    // é o de dezembro passado.
+    const valido = ehDiaDoCalendario(ano, mes, dia);
+    if (valido && !passado && diaDoCalendario(ano, mes, dia) < hoje) ano += 1;
+    if (valido && passado && diaDoCalendario(ano, mes, dia) > hoje) ano -= 1;
   }
   if (!ehDiaDoCalendario(ano, mes, dia)) return { ok: false, erro: ERRO_DIA };
   return { ok: true, valor: diaDoCalendario(ano, mes, dia) };
@@ -288,14 +339,22 @@ export function lerAntecedencia(texto: string): Leitura<number | null> {
 /** O que a pessoa digitou em cada campo, como digitou (a lista guarda o id; "" é a Entrada). */
 export type Edicoes = Partial<Record<CampoEditavel, string>>;
 
+/** O valor digitado do gasto: "45", "45,90", "R$ 1.234,56"; precisa ser mais que zero. */
+export function lerValorDoGasto(texto: string): Leitura<number> {
+  const centavos = lerValor(texto);
+  return centavos !== null && centavos > 0 ? { ok: true, valor: centavos } : { ok: false, erro: ERRO_VALOR };
+}
+
 /**
  * Os campos que vão para o `captura.lancar`: os da prévia com o que a pessoa corrigiu por cima, e
- * o erro de cada campo que não deu para ler. Campo com erro fica como a prévia mandou.
+ * o erro de cada campo que não deu para ler. Campo com erro fica como a prévia mandou. No gasto, a
+ * data sem ano conta para trás.
  */
 export function aplicarEdicoes(
   campos: CamposCaptura,
   edicoes: Edicoes,
   contexto: Contexto,
+  tipo?: TipoCaptura,
 ): { campos: CamposCaptura; erros: Partial<Record<CampoEditavel, string>> } {
   const final: CamposCaptura = { ...campos };
   const erros: Partial<Record<CampoEditavel, string>> = {};
@@ -310,8 +369,17 @@ export function aplicarEdicoes(
       case "listaId":
         final.listaId = texto === "" ? null : texto;
         break;
+      case "contaId":
+        final.contaId = texto === "" ? null : texto;
+        break;
+      case "categoriaId":
+        final.categoriaId = texto === "" ? null : texto;
+        break;
+      case "valorCentavos":
+        aplicar(campo, lerValorDoGasto(texto), (v) => (final.valorCentavos = v));
+        break;
       case "dia":
-        aplicar(campo, lerDia(texto, contexto.hoje), (v) => (final.dia = v));
+        aplicar(campo, lerDia(texto, contexto.hoje, tipo === "gasto"), (v) => (final.dia = v));
         break;
       case "hora":
         aplicar(campo, lerHora(texto), (v) => (final.hora = v));

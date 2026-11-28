@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import type { CamposCaptura, PreviaCaptura } from "@moductus/contrato";
+import type { CamposCaptura, OrcamentoDoGasto, PreviaCaptura } from "@moductus/contrato";
 import { RecusaDoServico, ServicoIndisponivel } from "@moductus/contrato/cliente";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -54,6 +54,7 @@ vi.mock("../../servico/conexao.ts", () => ({
 }));
 
 const { Captura } = await import("./Captura.tsx");
+const { PrivacidadeContexto } = await import("../../componentes/privacidade.ts");
 
 const VAZIOS: CamposCaptura = {
   titulo: "",
@@ -64,20 +65,43 @@ const VAZIOS: CamposCaptura = {
   lembreteMinutosAntes: null,
   listaId: null,
   valorCentavos: null,
+  contaId: null,
+  categoriaId: null,
+};
+
+/** A linha do quadro `Captura`: "Outubro fica em R$ 1.285 de R$ 1.980 · Mercado chega a 93%". */
+const ORCAMENTO: OrcamentoDoGasto = {
+  mes: "2026-10",
+  gastoCentavos: 128_500,
+  limiteCentavos: 198_000,
+  categoria: { categoriaId: "mercado", nome: "Mercado", percentual: 93 },
 };
 
 /** O entendedor de mentira: "ligar pro banco amanhã 15h" é tarefa com dia e hora; "45 de mercado" é gasto. */
 function entendedor(dados: unknown): PreviaCaptura {
   const { texto } = dados as { texto: string };
   if (texto.startsWith("45")) {
+    // "45 de mercado" sem a conta: com duas contas, a prévia pede qual.
+    const semConta = !texto.endsWith("no débito");
     return {
       texto,
       tipo: "gasto",
-      campos: { ...VAZIOS, titulo: "mercado", dia: "2026-10-18", valorCentavos: 4500 },
+      campos: {
+        ...VAZIOS,
+        titulo: "mercado",
+        valorCentavos: 4500,
+        contaId: semConta ? null : "01NUBANK",
+        categoriaId: "mercado",
+      },
       trechos: [],
       alternativas: ["tarefa", "nota"],
-      aviso: "Gastos chegam com a Tula. Por enquanto, dá para lançar como tarefa ou nota.",
+      aviso: semConta ? "Qual conta? Diga na frase (no débito, no Nubank) ou escolha com Tab." : null,
       entendidoPor: "codigo",
+      gasto: {
+        conta: semConta ? null : "Nubank",
+        categoria: "Mercado",
+        orcamento: semConta ? null : ORCAMENTO,
+      },
     };
   }
   const comData = texto.endsWith("amanhã 15h");
@@ -95,6 +119,7 @@ function entendedor(dados: unknown): PreviaCaptura {
     alternativas: ["lembrete", "evento", "nota"],
     aviso: null,
     entendidoPor: "codigo",
+    gasto: null,
   };
 }
 
@@ -131,11 +156,17 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-async function montar() {
+async function montar(privacidade = false) {
   recipiente = document.createElement("div");
   document.body.appendChild(recipiente);
   raiz = createRoot(recipiente);
-  await act(async () => raiz!.render(<Captura />));
+  await act(async () =>
+    raiz!.render(
+      <PrivacidadeContexto value={privacidade}>
+        <Captura />
+      </PrivacidadeContexto>,
+    ),
+  );
 }
 
 const frase = () => recipiente.querySelector<HTMLInputElement>('input[aria-label="Captura rápida"]')!;
@@ -458,22 +489,140 @@ describe("Tab corrige um campo e o Na verdade é troca o tipo", () => {
     await enter();
     expect((pedidosDe("captura.lancar")[0] as { tipo: string }).tipo).toBe("evento");
   });
+});
 
-  it("gasto ainda não se lança: avisa, e o Enter só vai depois de escolher tarefa ou nota", async () => {
+/** O que aparece na tela: sem o texto do leitor de tela e sem o valor escondido pela máscara. */
+function naTela(el: Element | null): string {
+  if (!el) return "";
+  const copia = el.cloneNode(true) as Element;
+  for (const no of copia.querySelectorAll(".so-leitor, .sensivel[data-mascarado] > .sensivel-texto"))
+    no.remove();
+  return (copia.textContent ?? "").replace(/\s+/g, " ").trim();
+}
+
+describe("gasto", () => {
+  beforeEach(() => {
+    atender.set("financas.contas", () => [
+      { id: "01NUBANK", nome: "Nubank", moeda: "BRL" },
+      { id: "01CARTEIRA", nome: "Carteira", moeda: "BRL" },
+    ]);
+    atender.set("financas.categorias", () => [
+      { id: "mercado", nome: "Mercado", tipo: "gasto", arquivada: false },
+      { id: "lazer", nome: "Lazer", tipo: "gasto", arquivada: false },
+      { id: "antiga", nome: "Antiga", tipo: "gasto", arquivada: true },
+      { id: "salario", nome: "Salário", tipo: "receita", arquivada: false },
+    ]);
+    atender.set("captura.lancar", (dados) => ({
+      id: "01LANCAMENTO",
+      tipo: (dados as { tipo: string }).tipo,
+      itemId: "01GASTO",
+      desfazerAte: new Date(Date.now() + 10_000).toISOString(),
+    }));
+  });
+
+  it("a prévia mostra valor, categoria, conta, data e descrição, com a linha do orçamento, e o Enter lança", async () => {
     await montar();
     await digitar(frase(), "45 de mercado no débito");
     await passar(100);
     expect(texto(".captura-entendeu")).toBe("Finanças entendeu comoGasto");
-    expect(texto(".captura-linha")).toContain("Gastos chegam com a Tula");
-    expect(anuncio()).toBe(
-      "Finanças entendeu como Gasto. Gastos chegam com a Tula. Por enquanto, dá para lançar como tarefa ou nota.",
+    expect((campo("Valor") as HTMLInputElement).value).toBe("R$ 45,00");
+    expect((campo("Categoria") as HTMLSelectElement).value).toBe("mercado");
+    expect((campo("Conta") as HTMLSelectElement).value).toBe("01NUBANK");
+    expect((campo("Data") as HTMLInputElement).placeholder).toBe("Hoje");
+    expect((campo("Descrição") as HTMLInputElement).value).toBe("mercado");
+    // Só as categorias de gasto que não estão arquivadas.
+    expect([...(campo("Categoria") as HTMLSelectElement).options].map((o) => o.textContent)).toEqual([
+      "Sem categoria",
+      "Mercado",
+      "Lazer",
+    ]);
+    expect(naTela(recipiente.querySelector(".captura-corpo .captura-linha"))).toBe(
+      "Outubro fica em R$ 1.285 de R$ 1.980 · Mercado chega a 93% do orçamento",
     );
-    expect(recipiente.querySelector(".captura-lancar")!.getAttribute("aria-disabled")).toBe("true");
+    expect(recipiente.querySelector(".captura-lancar")!.getAttribute("aria-disabled")).toBe("false");
     await enter();
-    expect(pedidosDe("captura.lancar")).toEqual([]);
+    expect(pedidosDe("captura.lancar")).toEqual([
+      {
+        texto: "45 de mercado no débito",
+        tipo: "gasto",
+        campos: {
+          ...VAZIOS,
+          titulo: "mercado",
+          valorCentavos: 4500,
+          contaId: "01NUBANK",
+          categoriaId: "mercado",
+        },
+      },
+    ]);
+    expect(texto(".captura-lancado-texto")).toBe("Gasto lançado: mercado");
+    // A linha que veio com a prévia não pede outra ao serviço.
+    expect(pedidosDe("captura.orcamento")).toEqual([]);
+  });
+
+  it("trocar a categoria ou o valor com Tab pede a linha de novo e lança o corrigido", async () => {
+    atender.set("captura.orcamento", () => ({
+      ...ORCAMENTO,
+      gastoCentavos: 134_000,
+      categoria: { categoriaId: "lazer", nome: "Lazer", percentual: 53 },
+    }));
+    await montar();
+    await digitar(frase(), "45 de mercado no débito");
+    await passar(100);
+    await act(async () => {
+      const select = campo("Categoria") as HTMLSelectElement;
+      select.value = "lazer";
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    await digitar(campo("Valor") as HTMLInputElement, "100");
+    // Até a linha nova chegar, nenhum número antigo fica na tela.
+    expect(recipiente.querySelector(".captura-corpo .captura-linha")).toBeNull();
+    await passar(100);
+    expect(pedidosDe("captura.orcamento")).toEqual([
+      { contaId: "01NUBANK", categoriaId: "lazer", valorCentavos: 10_000, dia: "2026-10-18" },
+    ]);
+    expect(naTela(recipiente.querySelector(".captura-corpo .captura-linha"))).toBe(
+      "Outubro fica em R$ 1.340 de R$ 1.980 · Lazer chega a 53% do orçamento",
+    );
+    await enter();
+    expect((pedidosDe("captura.lancar")[0] as { campos: CamposCaptura }).campos).toMatchObject({
+      valorCentavos: 10_000,
+      categoriaId: "lazer",
+    });
+  });
+
+  it("sem a conta, a prévia pede a conta e o Lançar espera; escolher a conta tira o aviso", async () => {
+    await montar();
+    await digitar(frase(), "45 de mercado");
+    await passar(100);
+    expect(texto(".captura-corpo .captura-linha")).toBe(
+      "Qual conta? Diga na frase (no débito, no Nubank) ou escolha com Tab.",
+    );
+    expect((campo("Conta") as HTMLSelectElement).value).toBe("");
+    expect(recipiente.querySelector(".captura-lancar")!.getAttribute("aria-disabled")).toBe("true");
+    await act(async () => {
+      const select = campo("Conta") as HTMLSelectElement;
+      select.value = "01CARTEIRA";
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    expect(texto(".captura-corpo")).not.toContain("Qual conta?");
+    expect(recipiente.querySelector(".captura-lancar")!.getAttribute("aria-disabled")).toBe("false");
+    // "Na verdade é" ainda leva o gasto para tarefa ou nota.
     await tecla("2", { altKey: true });
     await enter();
     expect((pedidosDe("captura.lancar")[0] as { tipo: string }).tipo).toBe("nota");
+  });
+
+  it("com o modo privacidade, o valor e a linha do orçamento ficam mascarados", async () => {
+    await montar(true);
+    await digitar(frase(), "45 de mercado no débito");
+    await passar(100);
+    // O valor não vira campo de texto, que mostraria o que se digita.
+    expect(recipiente.querySelector('label[for$="valorCentavos"]')).toBeNull();
+    const corpo = naTela(recipiente.querySelector(".captura-corpo"));
+    expect(corpo).not.toMatch(/45,00|1\.285|1\.980/);
+    expect(naTela(recipiente.querySelector(".captura-corpo .captura-linha"))).toBe(
+      "Outubro fica em R$ ••• de R$ ••• · Mercado chega a 93% do orçamento",
+    );
   });
 });
 
