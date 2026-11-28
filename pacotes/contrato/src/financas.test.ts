@@ -366,6 +366,8 @@ describe("recorrentes", () => {
     const nova = { descricao: "Streaming", valorCentavos: -3990, regra: "FREQ=MONTHLY;BYMONTHDAY=5" };
     expect(NovaRecorrente.parse(nova)).toEqual(nova);
     expect(NovaRecorrente.safeParse({ ...nova, valorCentavos: 0 }).success).toBe(false);
+    expect(NovaRecorrente.parse({ ...nova, comecaEm: "2026-12-05" }).comecaEm).toBe("2026-12-05");
+    expect(NovaRecorrente.safeParse({ ...nova, comecaEm: "05/12/2026" }).success).toBe(false);
     const sugestao = {
       chave: "streaming",
       descricao: "STREAMING",
