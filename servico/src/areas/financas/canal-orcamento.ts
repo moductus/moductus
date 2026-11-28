@@ -7,7 +7,8 @@ type MetodosDoOrcamento =
   | "financas.definirOrcamento"
   | "financas.removerOrcamento"
   | "financas.remanejar"
-  | "financas.desfazerRemanejar";
+  | "financas.desfazerRemanejar"
+  | "financas.previaOrcamento";
 
 /**
  * Os métodos do orçamento do canal sobre a área. Erro da regra (categoria que não é de gasto,
@@ -21,6 +22,7 @@ export function atendentesDoOrcamento(orcamento: ServicoOrcamento): Pick<Atenden
     "financas.removerOrcamento": protegido((pedido) => orcamento.removerOrcamento(pedido)),
     "financas.remanejar": protegido((pedido) => orcamento.remanejar(pedido)),
     "financas.desfazerRemanejar": protegido((pedido) => orcamento.desfazerRemanejar(pedido)),
+    "financas.previaOrcamento": protegido((pedido) => orcamento.previaOrcamento(pedido)),
   };
 }
 

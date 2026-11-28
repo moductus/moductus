@@ -13,9 +13,11 @@ import {
   type NovaTransferencia,
   type NovoLancamento,
   type PaginaLancamentos,
+  type ParcelaPrevista,
   type PedidoLancamento,
   type PedidoLancamentos,
   type PedidoMes,
+  type PedidoPreviaParcelas,
   type ResumoMes,
   type TipoCategoria,
   type TipoConta,
@@ -97,6 +99,28 @@ function dentroDaFatura(data: string, desde: string, fechaEm: string): string {
   return data;
 }
 
+/**
+ * O dia e a fatura de cada parcela (ADR-0046): uma por mês a partir da compra e, no cartão, a
+ * primeira na fatura da data da compra e cada seguinte na fatura depois da anterior. `faturaDe` dá
+ * a fatura de um dia: a de verdade ao lançar, a prevista na prévia.
+ */
+function planoDasParcelas<F extends { fechaEm: string }>(
+  dataCompra: string,
+  valores: readonly number[],
+  cartao: boolean,
+  faturaDe: (data: string) => F,
+): { data: string; valorCentavos: number; fatura: F | null }[] {
+  let anterior: F | null = null;
+  return valores.map((valorCentavos, i) => {
+    let data = mesmoDiaMesesDepois(dataCompra, i);
+    if (!cartao) return { data, valorCentavos, fatura: null };
+    const fatura = faturaDe(anterior === null ? dataCompra : anterior.fechaEm);
+    if (anterior !== null) data = dentroDaFatura(data, anterior.fechaEm, fatura.fechaEm);
+    anterior = fatura;
+    return { data, valorCentavos, fatura };
+  });
+}
+
 // ---------- Repositório ----------
 
 interface LinhaContaDoLancamento {
@@ -170,6 +194,9 @@ export interface TotaisDaMoeda {
   moeda: string;
   entradas: number;
   saidas: number;
+  /** Quantos lançamentos de entrada e de saída somaram. */
+  nEntradas: number;
+  nSaidas: number;
 }
 
 /**
@@ -422,14 +449,22 @@ export class RepositorioLancamentos {
         .prepare(
           `SELECT c.moeda AS moeda,
                   COALESCE(SUM(CASE WHEN l.valor_centavos > 0 THEN l.valor_centavos END), 0) AS entradas,
-                  COALESCE(SUM(CASE WHEN l.valor_centavos < 0 THEN -l.valor_centavos END), 0) AS saidas
+                  COALESCE(SUM(CASE WHEN l.valor_centavos < 0 THEN -l.valor_centavos END), 0) AS saidas,
+                  COUNT(CASE WHEN l.valor_centavos > 0 THEN 1 END) AS nEntradas,
+                  COUNT(CASE WHEN l.valor_centavos < 0 THEN 1 END) AS nSaidas
              FROM lancamentos l JOIN contas c ON c.id = l.conta_id
             WHERE l.apagado_em IS NULL AND l.data >= ? AND l.data <= ? AND ${NAO_E_TRANSFERENCIA}
             GROUP BY c.moeda
             ORDER BY c.moeda`,
         )
         .all(inicio, fim) as unknown as TotaisDaMoeda[]
-    ).map((t) => ({ moeda: t.moeda, entradas: Number(t.entradas), saidas: Number(t.saidas) }));
+    ).map((t) => ({
+      moeda: t.moeda,
+      entradas: Number(t.entradas),
+      saidas: Number(t.saidas),
+      nEntradas: Number(t.nEntradas),
+      nSaidas: Number(t.nSaidas),
+    }));
   }
 
   /** As saídas vivas do período numa moeda, por categoria (com a mãe dela), sem transferências. */
@@ -482,8 +517,8 @@ export class RepositorioLancamentos {
 // ---------- Serviço ----------
 
 export interface DepsLancamentos {
-  /** A fatura em que cai a compra do cartão (F4-08), criada sob demanda. */
-  contas: Pick<ServicoContas, "faturaDaCompra">;
+  /** A fatura em que cai a compra do cartão (F4-08), criada sob demanda, ou só prevista. */
+  contas: Pick<ServicoContas, "faturaDaCompra" | "datasDaCompra">;
   /** A categorização por código e a proposta de regra (F4-10, ADR-0045). */
   categorias: Pick<ServicoCategorias, "categorizar" | "registrarAplicacoes" | "proporRegra">;
   /** O fuso de `config`, lido a cada pergunta: "este mês" muda quando o fuso muda. */
@@ -559,7 +594,7 @@ export class ServicoLancamentos {
     const porMoeda = this.repo.totais(inicio, fim).map(paraTotais);
     const totais =
       porMoeda.find((t) => t.moeda === MOEDA_PADRAO) ??
-      paraTotais({ moeda: MOEDA_PADRAO, entradas: 0, saidas: 0 });
+      paraTotais({ moeda: MOEDA_PADRAO, entradas: 0, saidas: 0, nEntradas: 0, nSaidas: 0 });
     return {
       mes,
       totais,
@@ -656,20 +691,11 @@ export class ServicoLancamentos {
     const agora = this.instante();
     const ids = this.repo.transacao(() => {
       const ids: string[] = [];
-      let anterior: Fatura | null = null;
-      for (const [i, valorCentavos] of valores.entries()) {
-        let data = mesmoDiaMesesDepois(novo.data, i);
-        let faturaId: string | null = null;
-        if (conta.tipo === "cartao") {
-          // A primeira pela data da compra; cada seguinte, a fatura depois da anterior.
-          const fatura: Fatura = this.deps.contas.faturaDaCompra(
-            conta.id,
-            anterior === null ? novo.data : anterior.fechaEm,
-          );
-          if (anterior !== null) data = dentroDaFatura(data, anterior.fechaEm, fatura.fechaEm);
-          faturaId = fatura.id;
-          anterior = fatura;
-        }
+      const plano = planoDasParcelas(novo.data, valores, conta.tipo === "cartao", (dia): Fatura =>
+        this.deps.contas.faturaDaCompra(conta.id, dia),
+      );
+      for (const [i, { data, valorCentavos, fatura }] of plano.entries()) {
+        const faturaId = fatura?.id ?? null;
         const id = this.gerarId();
         this.repo.criar(
           {
@@ -704,6 +730,23 @@ export class ServicoLancamentos {
         if (regraId !== null) this.deps.categorias.registrarAplicacoes([regraId]);
       },
     };
+  }
+
+  /**
+   * A prévia da compra parcelada (quadro `DetalheLancamento`): os valores, os dias e, no cartão, o
+   * mês da fatura de cada parcela, pela mesma regra do `lancar`, sem gravar nem criar fatura.
+   */
+  previaParcelas(pedido: PedidoPreviaParcelas): ParcelaPrevista[] {
+    const conta = this.exigirContaAtiva(pedido.contaId);
+    const valores = this.parcelar(pedido.valorCentavos, pedido.parcelas);
+    return planoDasParcelas(pedido.data, valores, conta.tipo === "cartao", (dia) =>
+      this.deps.contas.datasDaCompra(conta.id, dia),
+    ).map(({ data, valorCentavos, fatura }, i) => ({
+      numero: i + 1,
+      data,
+      valorCentavos,
+      faturaMes: fatura?.mesReferencia ?? null,
+    }));
   }
 
   /**
@@ -1013,5 +1056,7 @@ function paraTotais(t: TotaisDaMoeda): Totais {
     entradasCentavos: t.entradas,
     saidasCentavos: t.saidas,
     sobraCentavos: t.entradas - t.saidas,
+    lancamentosEntrada: t.nEntradas,
+    lancamentosSaida: t.nSaidas,
   };
 }

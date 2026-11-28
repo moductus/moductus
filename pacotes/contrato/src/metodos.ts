@@ -94,6 +94,7 @@ import {
   Orcamento,
   OrcamentoMes,
   PaginaLancamentos,
+  ParcelaPrevista,
   PedidoApagarCategoria,
   PedidoConta,
   PedidoContas,
@@ -107,11 +108,14 @@ import {
   PedidoMes,
   PedidoOrcamento,
   PedidoPagarFatura,
+  PedidoPreviaOrcamento,
+  PedidoPreviaParcelas,
   PedidoRecorrente,
   PedidoRegraCategoria,
   PedidoRemanejar,
   PedidoSugestaoRecorrente,
   PedidoVencimentos,
+  PreviaOrcamento,
   Recorrente,
   RegraCategoria,
   RelatorioMes,
@@ -407,6 +411,8 @@ export const METODOS = {
   /** Manda à lixeira; o outro lado da transferência vai junto. */
   "financas.apagarLancamento": metodo(PedidoLancamento, Apagados),
   "financas.restaurarLancamento": metodo(PedidoLancamento, z.array(Lancamento).min(1)),
+  /** As parcelas como o `lancar` faria, sem gravar. */
+  "financas.previaParcelas": metodo(PedidoPreviaParcelas, z.array(ParcelaPrevista).min(2)),
 
   "financas.categorias": metodo(z.undefined(), z.array(Categoria)),
   "financas.criarCategoria": metodo(NovaCategoria, Categoria),
@@ -423,6 +429,7 @@ export const METODOS = {
   "financas.removerOrcamento": metodo(PedidoOrcamento, Apagados),
   "financas.remanejar": metodo(PedidoRemanejar, Remanejamento),
   "financas.desfazerRemanejar": metodo(PedidoDesfazerRemanejar, OrcamentoMes),
+  "financas.previaOrcamento": metodo(PedidoPreviaOrcamento, PreviaOrcamento),
 
   "financas.recorrentes": metodo(z.undefined(), z.array(Recorrente)),
   "financas.criarRecorrente": metodo(NovaRecorrente, Recorrente),

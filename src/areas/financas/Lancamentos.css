@@ -1,0 +1,761 @@
+/* Finanças · Lançamentos (AreaLancamentos.dc.html, DetalheLancamento.dc.html). */
+
+/* A seção ao lado da sub-navegação rola sozinha; com o detalhe aberto, ele encolhe até o mínimo
+   dele antes de a lista ficar abaixo da largura dela, e a margem da direita fica menor. */
+.lanc-conteudo {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: min(
+    var(--largura-min-lista-tarefas-area) + 2 * var(--esp-32),
+    100% - var(--largura-subnav-tarefas) - var(--largura-min-detalhe-area)
+  );
+  padding: var(--espaco-pagina) var(--esp-32);
+  overflow-y: auto;
+}
+
+.lanc-conteudo[data-com-detalhe] {
+  padding-right: var(--esp-24);
+}
+
+.lanc-corpo {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--esp-14);
+  min-width: 0;
+}
+
+.lanc-rot {
+  margin: 0;
+  font-size: var(--tipo-12);
+  color: var(--texto-3);
+}
+
+.lanc-erro {
+  margin: 0;
+  font-size: var(--tipo-12);
+  color: var(--perigo);
+}
+
+.lanc-codigo {
+  padding: var(--esp-1) var(--esp-5);
+  border-radius: var(--raio-atalho);
+  background: var(--fundo-chip);
+  font-family: var(--fonte-mono);
+  font-size: var(--tipo-11);
+  color: var(--texto);
+}
+
+/* ---------- Cabeçalho: o mês e as ações ---------- */
+.lanc-acoes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--esp-8);
+}
+
+.lanc-mes {
+  padding: 0 var(--esp-4);
+  font-size: var(--tipo-13);
+  font-weight: var(--peso-forte);
+  white-space: nowrap;
+}
+
+.lanc-importar {
+  margin-left: var(--esp-8);
+}
+
+/* ---------- Entradas, saídas e sobra ---------- */
+.lanc-totais {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--esp-12);
+}
+
+.lanc-total {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-4);
+  min-width: 0;
+  padding: var(--esp-12) var(--esp-14);
+  border: var(--espessura-borda) solid var(--borda);
+  border-radius: var(--raio-cartao);
+  background: var(--fundo-cartao);
+}
+
+/* Na lista estreita (com o detalhe aberto), o valor termina em reticências em vez de invadir o vizinho. */
+.lanc-total-valor {
+  display: flex;
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--tipo-22);
+  letter-spacing: var(--tracado-titulo);
+}
+
+.lanc-totais[data-compacto] .lanc-total-valor {
+  font-size: var(--tipo-17);
+}
+
+.lanc-total-nota {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---------- Filtros ---------- */
+.lanc-filtros {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--esp-8);
+}
+
+.lanc-filtro {
+  position: relative;
+  display: flex;
+  align-items: center;
+  color: var(--texto);
+}
+
+.lanc-filtro select,
+.lanc-busca {
+  box-sizing: border-box;
+  height: var(--altura-botao);
+  border: var(--espessura-borda) solid var(--borda-forte);
+  border-radius: var(--raio-controle);
+  background: var(--fundo-campo);
+  color: var(--texto);
+  font-size: var(--tipo-13);
+  transition: border-color var(--dur-entrada) ease-out;
+}
+
+.lanc-filtro select {
+  max-width: var(--largura-col-categoria-lanc);
+  padding: 0 calc(var(--esp-10) + var(--icone-12) + var(--esp-6)) 0 var(--esp-10);
+  appearance: none;
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lanc-filtro option {
+  background: var(--fundo-lista-nativa);
+  color: var(--texto-lista-nativa);
+}
+
+.lanc-filtro > .icone {
+  position: absolute;
+  right: var(--esp-10);
+  pointer-events: none;
+}
+
+.lanc-filtro select:hover,
+.lanc-busca:hover {
+  border-color: var(--texto-apagado);
+}
+
+.lanc-filtro select:focus-visible {
+  border-color: var(--cor-foco);
+  outline: var(--espessura-borda) solid var(--cor-foco);
+}
+
+.lanc-busca {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--esp-8);
+  min-width: var(--largura-col-categoria-lanc);
+  padding: 0 var(--esp-10);
+  color: var(--texto-3);
+}
+
+.lanc-busca:focus-within {
+  border-color: var(--cor-foco);
+  outline: var(--espessura-borda) solid var(--cor-foco);
+}
+
+.lanc-busca-entrada {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--texto);
+  font-size: var(--tipo-13);
+}
+
+.lanc-busca-entrada::placeholder {
+  color: var(--texto-3);
+}
+
+.lanc-busca-entrada:focus-visible {
+  outline: 0;
+}
+
+/* "Valor pendente de decisão" do DESIGN §5: tracejado no tom de aviso; ligado, ganha o fundo. */
+.lanc-sem-categoria-filtro {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--esp-6);
+  height: var(--altura-botao);
+  padding: 0 var(--esp-14);
+  border: var(--espessura-borda) dashed var(--aviso);
+  border-radius: var(--raio-botao);
+  background: transparent;
+  color: var(--aviso);
+  font-size: var(--tipo-12);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.lanc-sem-categoria-filtro[aria-pressed="true"] {
+  border-style: solid;
+  background: var(--fundo-ativo);
+  font-weight: var(--peso-forte);
+}
+
+.lanc-sem-categoria-filtro:focus-visible {
+  outline: var(--espessura-foco) solid var(--cor-foco);
+  outline-offset: var(--recuo-foco);
+}
+
+.lanc-ponto-aviso {
+  flex: none;
+  width: var(--tamanho-ponto-estado);
+  height: var(--tamanho-ponto-estado);
+  border-radius: var(--raio-contagem);
+  background: var(--aviso);
+}
+
+.lanc-contagem {
+  font-family: var(--fonte-mono);
+  font-size: var(--tipo-11);
+}
+
+/* ---------- A lista ---------- */
+.lanc-lista {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.lanc-colunas,
+.lanc-abrir {
+  display: grid;
+  grid-template-columns:
+    minmax(0, 1fr) var(--largura-col-categoria-lanc) var(--largura-col-conta-lanc)
+    var(--largura-col-valor-lanc);
+  gap: var(--esp-14);
+}
+
+.lanc-lista[data-com-detalhe] .lanc-abrir {
+  grid-template-columns: minmax(0, 1fr) var(--largura-col-categoria-lanc-detalhe) var(
+      --largura-col-valor-lanc-detalhe
+    );
+}
+
+.lanc-colunas {
+  padding: 0 var(--esp-10) var(--esp-6);
+  border-bottom: var(--espessura-borda) solid var(--borda);
+  font-size: var(--tipo-12);
+  color: var(--texto-3);
+}
+
+.lanc-colunas-valor {
+  text-align: end;
+}
+
+.lanc-grupo-cabeca {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--esp-8);
+  padding: var(--esp-14) var(--esp-10) var(--esp-4);
+}
+
+.lanc-grupo-nome {
+  margin: 0;
+  font-size: var(--tipo-12);
+  font-weight: var(--peso-forte);
+  color: var(--texto-3);
+}
+
+.lanc-grupo-total {
+  font-size: var(--tipo-12);
+  color: var(--texto-3);
+}
+
+.lanc-linhas {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* A linha inteira é o botão que abre o detalhe: sem cara de botão, a grade continua a do quadro. */
+.lanc-abrir {
+  align-items: center;
+  width: 100%;
+  min-height: var(--altura-linha-lanc);
+  padding: 0 var(--esp-10);
+  border: 0;
+  border-bottom: var(--espessura-borda) solid var(--borda);
+  border-radius: 0;
+  background: transparent;
+  color: var(--texto);
+  font: inherit;
+  font-size: var(--tipo-13);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--dur-entrada) ease-out;
+}
+
+.lanc-abrir:hover {
+  background: var(--fundo-ativo);
+}
+
+.lanc-abrir:focus-visible {
+  outline: var(--espessura-foco) solid var(--cor-foco);
+  outline-offset: var(--recuo-foco-interno);
+}
+
+/* O lançamento aberto no detalhe: fundo ativo e o traço do destaque, como a tarefa aberta. */
+.lanc[data-aberta] .lanc-abrir {
+  border-bottom-color: transparent;
+  border-radius: var(--raio-controle);
+  background: var(--fundo-ativo);
+  box-shadow: var(--sombra-linha-aberta-area) var(--destaque);
+}
+
+.lanc-texto {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-1);
+  min-width: 0;
+}
+
+.lanc-principal,
+.lanc-origem {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.lanc-principal {
+  gap: var(--esp-8);
+}
+
+.lanc-principal > .icone {
+  flex: none;
+  color: var(--texto-3);
+}
+
+.lanc-descricao {
+  min-width: 0;
+}
+
+.lanc-parcela {
+  flex: none;
+  padding: 0 var(--esp-6);
+  border-radius: var(--raio-atalho);
+  background: var(--fundo-chip);
+  font-family: var(--fonte-mono);
+  font-size: var(--tipo-11);
+  color: var(--texto-2);
+}
+
+.lanc-origem {
+  gap: var(--esp-6);
+  font-size: var(--tipo-12);
+  color: var(--texto-3);
+}
+
+.lanc-agente {
+  display: flex;
+  flex: none;
+}
+
+.lanc-origem-texto {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lanc-conciliado {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--esp-3);
+  color: var(--sucesso);
+  white-space: nowrap;
+}
+
+.lanc-categoria {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 0;
+}
+
+.lanc-categoria-nome {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--tipo-12);
+  color: var(--texto-2);
+}
+
+.lanc-sem-categoria {
+  padding: var(--esp-1) var(--esp-8);
+  border: var(--espessura-borda) dashed var(--aviso);
+  border-radius: var(--raio-selo);
+  font-size: var(--tipo-12);
+  color: var(--aviso);
+  white-space: nowrap;
+}
+
+.lanc-conta {
+  font-size: var(--tipo-12);
+  color: var(--texto-3);
+}
+
+.lanc-valor {
+  justify-self: end;
+  font-size: var(--tipo-13);
+  text-align: end;
+}
+
+.lanc-rodape {
+  display: flex;
+  justify-content: center;
+  padding: var(--esp-10) var(--esp-10) 0;
+}
+
+/* ---------- Detalhe ---------- */
+/* O símbolo da moeda ao lado do número, no mesmo corpo: o campo só tem o número. */
+.lanc-valor-campo {
+  display: flex;
+  align-items: baseline;
+  gap: var(--esp-8);
+}
+
+.lanc-valor-simbolo {
+  flex: none;
+  font-family: var(--fonte-mono);
+  font-size: var(--tipo-30);
+  letter-spacing: var(--tracado-titulo);
+  color: var(--texto-3);
+}
+
+.lanc-valor-grande {
+  font-family: var(--fonte-mono);
+  font-size: var(--tipo-30);
+  letter-spacing: var(--tracado-titulo);
+  color: var(--texto);
+}
+
+.lanc-valor-entrada {
+  flex: 1;
+  min-width: 0;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: var(--raio-caixa);
+  outline: 0;
+  background: transparent;
+}
+
+.lanc-valor-entrada:focus-visible {
+  outline: var(--espessura-foco) solid var(--cor-foco);
+  outline-offset: var(--recuo-foco);
+}
+
+.lanc-valor-entrada::placeholder {
+  color: var(--texto-3);
+}
+
+.lanc-detalhe-descricao {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-4);
+}
+
+.lanc-detalhe-origem {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--esp-8);
+  margin: 0;
+  font-size: var(--tipo-12);
+  color: var(--texto-3);
+  text-wrap: pretty;
+}
+
+.lanc-detalhe-origem > .icone {
+  flex: none;
+}
+
+.lanc-detalhe-conciliado {
+  color: var(--sucesso);
+}
+
+.lanc-detalhe-fixo {
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  height: var(--altura-campo);
+  padding: 0 var(--esp-10);
+  border: var(--espessura-borda) solid var(--borda);
+  border-radius: var(--raio-controle);
+  overflow: hidden;
+  font-size: var(--tipo-13);
+  color: var(--texto-2);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lanc-detalhe-grade > .lanc-campo-inteiro {
+  flex-basis: 100%;
+}
+
+.lanc-detalhe-nota {
+  text-wrap: pretty;
+}
+
+/* Parcelas da compra: o título, a barra de segmentos (antes, esta, depois) e o que falta. */
+.lanc-parcelas {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-8);
+  padding: var(--esp-12);
+  border: var(--espessura-borda) solid var(--borda);
+  border-radius: var(--raio-cartao);
+  background: var(--fundo-cartao);
+}
+
+.lanc-parcelas-linha {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--esp-8);
+}
+
+.lanc-parcelas-titulo {
+  font-weight: var(--peso-forte);
+}
+
+.lanc-parcelas-num {
+  font-size: var(--tipo-12);
+  color: var(--texto-2);
+  white-space: nowrap;
+}
+
+.lanc-parcelas-barra {
+  display: flex;
+  gap: var(--esp-3);
+}
+
+.lanc-parcelas-segmento {
+  flex: 1;
+  height: var(--altura-parcela-lanc);
+  border-radius: var(--raio-parcela-lanc);
+  background: var(--fundo-trilho);
+}
+
+.lanc-parcelas-segmento[data-estado="antes"] {
+  background: var(--texto-apagado);
+}
+
+.lanc-parcelas-segmento[data-estado="esta"] {
+  background: var(--destaque);
+}
+
+/* A regra proposta: o cartão elevado de CategoriasRegras, com o "Criar a regra" à direita. */
+.lanc-proposta {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-10);
+  padding: var(--esp-12) var(--esp-14);
+  border: var(--espessura-borda) solid var(--borda-forte);
+  border-radius: var(--raio-cartao);
+  background: var(--fundo-elevado);
+}
+
+.lanc-proposta-texto {
+  margin: 0;
+  font-size: var(--tipo-13);
+  text-wrap: pretty;
+}
+
+.lanc-proposta-acoes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--esp-8);
+}
+
+.lanc-proposta-acoes > .lanc-rot {
+  flex: 1;
+}
+
+/* Transferência: os dois lados em cartões, a seta entre eles. */
+.lanc-lados {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-8);
+}
+
+.lanc-lado {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-10);
+  padding: var(--esp-10) var(--esp-12);
+  border: var(--espessura-borda) solid var(--borda);
+  border-radius: var(--raio-cartao);
+  background: var(--fundo-cartao);
+  font-size: var(--tipo-12);
+}
+
+.lanc-lado-texto {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.lanc-lado-conta {
+  font-size: var(--tipo-13);
+  font-weight: var(--peso-forte);
+}
+
+.lanc-lados-seta {
+  display: flex;
+  justify-content: center;
+  color: var(--texto-3);
+}
+
+/* ---------- Novo lançamento ---------- */
+.lanc-novo {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--esp-12);
+}
+
+.lanc-orcamento {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-8);
+  margin: 0;
+  font-size: var(--tipo-12);
+  color: var(--texto-2);
+}
+
+.lanc-orcamento-trilho {
+  flex: none;
+  width: var(--largura-trilho-orcamento-lanc);
+}
+
+.lanc-parcelado {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-10);
+  padding: var(--esp-12);
+  border: var(--espessura-borda) solid var(--borda);
+  border-radius: var(--raio-cartao);
+  background: var(--fundo-cartao);
+}
+
+.lanc-parcelado-linha {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--esp-10);
+  min-height: var(--altura-vezes-lanc);
+}
+
+.lanc-vezes {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-8);
+}
+
+.lanc-vezes-entrada {
+  box-sizing: border-box;
+  width: var(--largura-vezes-lanc);
+  height: var(--altura-vezes-lanc);
+  border: var(--espessura-borda) solid var(--borda-forte);
+  border-radius: var(--raio-controle);
+  background: var(--fundo-campo);
+  color: var(--texto);
+  font-family: var(--fonte-mono);
+  font-size: var(--tipo-12);
+  text-align: center;
+}
+
+.lanc-vezes-entrada:focus-visible {
+  border-color: var(--cor-foco);
+  outline: var(--espessura-borda) solid var(--cor-foco);
+}
+
+.lanc-previa {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-6);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lanc-previa-linha {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--esp-8);
+  font-size: var(--tipo-12);
+  color: var(--texto-2);
+}
+
+.lanc-previa-valor {
+  font-size: var(--tipo-12);
+}
+
+.lanc-novo-rodape {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--esp-8);
+  padding-top: var(--esp-10);
+  border-top: var(--espessura-borda) solid var(--borda);
+}
+
+/* O fim do detalhe (DetalheLancamento.dc.html): apagar e o "salvo" na linha, a frase embaixo. */
+.lanc-rodape-detalhe {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-2);
+  padding-top: var(--esp-10);
+  border-top: var(--espessura-borda) solid var(--borda);
+}
+
+.lanc-rodape-detalhe-linha {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-8);
+}
+
+.lanc-apagar {
+  padding: 0 var(--esp-4);
+  color: var(--perigo);
+}
+
+.lanc-rodape-detalhe-nota {
+  padding-left: var(--esp-4);
+  text-wrap: pretty;
+}

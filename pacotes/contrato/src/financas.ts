@@ -379,6 +379,28 @@ export const PedidoLancamento = z.object({ id: Id });
 export type PedidoLancamento = z.infer<typeof PedidoLancamento>;
 
 /**
+ * A prévia da compra parcelada antes de lançar (quadro `DetalheLancamento`, "Novo lançamento"): as
+ * parcelas como o `financas.lancar` faria, sem gravar nada nem criar fatura.
+ */
+export const PedidoPreviaParcelas = NovoLancamento.pick({
+  contaId: true,
+  data: true,
+  valorCentavos: true,
+}).extend({
+  parcelas: z.number().int().min(2).max(PARCELAS_MAXIMAS),
+});
+export type PedidoPreviaParcelas = z.infer<typeof PedidoPreviaParcelas>;
+
+/** Uma parcela prevista: o valor com sinal, o dia e, no cartão, o mês da fatura em que cai. */
+export const ParcelaPrevista = z.object({
+  numero: z.number().int().positive(),
+  data: Dia,
+  valorCentavos: Centavos,
+  faturaMes: Mes.nullable(),
+});
+export type ParcelaPrevista = z.infer<typeof ParcelaPrevista>;
+
+/**
  * O detalhe ao lado: o lançamento, as outras parcelas da compra, o outro lado da transferência e a
  * importação que o trouxe ("importado do Nubank em 12/11").
  */
@@ -435,6 +457,9 @@ export const Totais = z.object({
   entradasCentavos: Quantia,
   saidasCentavos: Quantia,
   sobraCentavos: Centavos,
+  /** Quantos lançamentos de entrada e de saída somaram ("71 lançamentos, sem transferências"). */
+  lancamentosEntrada: z.number().int().nonnegative(),
+  lancamentosSaida: z.number().int().nonnegative(),
 });
 export type Totais = z.infer<typeof Totais>;
 
@@ -600,6 +625,33 @@ export const OrcamentoMes = z.object({
     .nullable(),
 });
 export type OrcamentoMes = z.infer<typeof OrcamentoMes>;
+
+/**
+ * Como a categoria fica no mês com um gasto a mais, antes de lançar ("Casa › Móveis: R$ 120 de
+ * R$ 500 em novembro; com a 1ª parcela, R$ 453,34"). O gasto vem sem sinal.
+ */
+export const PedidoPreviaOrcamento = z.object({
+  categoriaId: Id,
+  mes: Mes,
+  gastoCentavos: Centavos.positive(),
+});
+export type PedidoPreviaOrcamento = z.infer<typeof PedidoPreviaOrcamento>;
+
+/**
+ * O limite que o gasto atinge (o da categoria ou, sem ele, o da mãe: `categoriaId` diz qual) com o
+ * gasto de agora e com o novo; vazio quando nenhum dos dois tem orçamento no mês.
+ */
+export const PreviaOrcamento = z
+  .object({
+    categoriaId: Id,
+    limiteCentavos: Quantia,
+    gastoCentavos: Quantia,
+    gastoComCentavos: Quantia,
+    percentualCom: z.number().int().nonnegative(),
+    situacaoCom: SituacaoOrcamento,
+  })
+  .nullable();
+export type PreviaOrcamento = z.infer<typeof PreviaOrcamento>;
 
 /** Definir o limite de uma categoria neste mês ou, com `mes: null`, em todo mês. */
 export const DefinicaoOrcamento = z.object({

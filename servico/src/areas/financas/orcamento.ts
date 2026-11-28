@@ -12,7 +12,9 @@ import {
   type PedidoDesfazerRemanejar,
   type PedidoMes,
   type PedidoOrcamento,
+  type PedidoPreviaOrcamento,
   type PedidoRemanejar,
+  type PreviaOrcamento,
   type Remanejamento,
   type SituacaoOrcamento,
 } from "@moductus/contrato";
@@ -430,6 +432,32 @@ export class ServicoOrcamento {
     });
     this.avisar();
     return this.exigirOrcamento(id);
+  }
+
+  /**
+   * Como o limite fica com um gasto a mais na categoria, antes de lançar: o da própria categoria ou,
+   * sem ele, o da mãe (que soma as filhas). Categoria que não é de gasto, ou sem limite no mês nem na
+   * mãe, volta vazia: nenhum limite é inventado.
+   */
+  previaOrcamento(pedido: PedidoPreviaOrcamento): PreviaOrcamento {
+    const categoria = this.repo.categoria(pedido.categoriaId);
+    if (!categoria) throw new ErroDoOrcamento(MENSAGEM_CATEGORIA_NAO_ENCONTRADA);
+    if (categoria.tipo !== "gasto") return null;
+    const { linhas } = this.orcamento({ mes: pedido.mes });
+    const linha =
+      linhas.find((l) => l.categoriaId === pedido.categoriaId) ??
+      linhas.find((l) => categoria.categoriaPaiId !== null && l.categoriaId === categoria.categoriaPaiId);
+    if (!linha) return null;
+    const gastoCom = linha.gastoCentavos + pedido.gastoCentavos;
+    const percentualCom = percentualDo(gastoCom, linha.limiteCentavos);
+    return {
+      categoriaId: linha.categoriaId,
+      limiteCentavos: linha.limiteCentavos,
+      gastoCentavos: linha.gastoCentavos,
+      gastoComCentavos: gastoCom,
+      percentualCom,
+      situacaoCom: situacaoDo(gastoCom, linha.limiteCentavos, percentualCom, linha.alertaPercentual),
+    };
   }
 
   /** Tira o limite: a categoria volta a não ter orçamento (no mês, ou em todo mês). */

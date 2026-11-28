@@ -7,6 +7,7 @@ import { Caixa } from "../../componentes/Caixa.tsx";
 import { Icone } from "../../componentes/Icone.tsx";
 import { usePrivacidade } from "../../componentes/privacidade.ts";
 import { Selo } from "../../componentes/Selo.tsx";
+import { TextoSensivel } from "../../componentes/TextoSensivel.tsx";
 import { servico } from "../../servico/conexao.ts";
 import { chipsDaPrevia, NOME_DO_TIPO, notaDaTarefa, prioridadeDa, quandoDaTarefa } from "./tarefas.ts";
 import "./Dia.css";
@@ -32,6 +33,11 @@ export const PAUSA_PARA_O_MODELO_MS = 1500;
 /** O que pode ser desfeito agora: o texto da linha e o pedido que desfaz. */
 export interface AvisoDesfazer {
   texto: string;
+  /**
+   * O que vem antes do texto e some com o modo privacidade (a descrição de um lançamento, ADR-0047):
+   * "Padaria Central" e " foi para a Lixeira.".
+   */
+  sensivel?: string;
   desfazer: () => Promise<unknown>;
   /** Até quando, em ms desde a época; depois disso a linha some. */
   ate: number;
@@ -65,7 +71,14 @@ export function LinhaDesfazer({ aviso, aoAcabar }: { aviso: AvisoDesfazer; aoAca
   };
   return (
     <div className="dia-desfazer" role="status">
-      <span className="dia-desfazer-texto">{erro ?? aviso.texto}</span>
+      <span className="dia-desfazer-texto">
+        {erro ?? (
+          <>
+            {aviso.sensivel !== undefined && <TextoSensivel>{aviso.sensivel}</TextoSensivel>}
+            {aviso.texto}
+          </>
+        )}
+      </span>
       <button type="button" className="dia-link" onClick={desfazer} disabled={desfazendo}>
         Desfazer
       </button>
