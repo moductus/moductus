@@ -2,6 +2,8 @@ import { Botao } from "../../componentes/Botao.tsx";
 import type { Destino } from "../areas.ts";
 import { ListaNavegacao } from "../ListaNavegacao.tsx";
 import { EstadoVazio, Pagina } from "../Pagina.tsx";
+import { Comprovante } from "./Comprovante.tsx";
+import { Contas } from "./Contas.tsx";
 import { Lancamentos } from "./Lancamentos.tsx";
 import {
   eIdSecaoFinancas,
@@ -24,7 +26,8 @@ interface PropsFinancas {
  * Finanças no Sistema (AreaLancamentos.dc.html): a sub-navegação com as seções do mês e o que
  * traz dinheiro de fora, e a seção escolhida ao lado. As seções que ainda não chegaram mostram o
  * vazio que leva aos Lançamentos; a Visão do mês guarda o alvo de soltar o extrato ou comprovante:
- * o arquivo solto na janela, ou escolhido no diálogo, vira a autorização de uso único.
+ * o arquivo solto na janela, ou escolhido no diálogo, vira a autorização de uso único. O
+ * Comprovante lê a imagem e lança o que foi conferido.
  */
 export function Financas({ secao, ir }: PropsFinancas) {
   const ativa: IdSecaoFinancas = eIdSecaoFinancas(secao) ? secao : SECAO_INICIAL_FINANCAS;
@@ -43,6 +46,10 @@ export function Financas({ secao, ir }: PropsFinancas) {
         <Lancamentos ir={ir} />
       ) : ativa === "visao" ? (
         <VisaoDoMes ir={ir} />
+      ) : ativa === "contas" ? (
+        <Contas ir={ir} />
+      ) : ativa === "comprovante" ? (
+        <Comprovante />
       ) : (
         <div className="financas-conteudo">
           <Pagina titulo={nomeDaSecao(ativa)} rotulo="Finanças">

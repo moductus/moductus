@@ -343,6 +343,15 @@
   --largura-vezes-lanc: 48px;
   --altura-vezes-lanc: 30px;
   --largura-trilho-orcamento-lanc: 80px;
+  /* Finanças · contas e cartões (ContaCartao.dc.html, FaturaCartao.dc.html): a linha da conta de
+     52 com o ícone numa caixa de 30, a coluna das faturas de 290 e, na
+     lista da fatura, o dia de 52, a categoria de 150 e o valor de 100 */
+  --altura-linha-conta: 52px;
+  --tamanho-icone-conta: 30px;
+  --largura-coluna-faturas: 290px;
+  --largura-dia-fatura: 52px;
+  --largura-categoria-fatura: 150px;
+  --largura-valor-fatura: 100px;
   /* Notas (AreaNotas.dc.html, PainelNotas.dc.html): a lista à esquerda, a coluna do que está
      ligado à nota à direita, a margem do texto, a linha de leitura e o entrelinha de quem escreve */
   --largura-lista-notas: 290px;
@@ -388,6 +397,12 @@
   --altura-linha-esboco: 8px;
   --raio-linha-esboco: 4px;
   --altura-min-bloco-inicio: 150px;
+  /* Finanças · comprovante (Comprovante.dc.html): a bolinha de 18 que liga o campo ao trecho
+     lido, o texto lido numa folha de até 340, e a imagem ilegível de 150 desfocada a 2,5 */
+  --tamanho-numero-trecho: 18px;
+  --largura-texto-lido: 340px;
+  --altura-imagem-ilegivel: 150px;
+  --desfoque-imagem-ilegivel: blur(2.5px);
 }
 
 /* Menos animação no Windows: pela mídia do WebView ou pelo "Efeitos de animação" que a casca

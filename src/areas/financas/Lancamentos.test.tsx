@@ -380,7 +380,7 @@ async function escolher(el: HTMLSelectElement, valor: string) {
 
 describe("Finanças · sub-navegação", () => {
   it("mostra as seções do quadro e leva à escolhida; a que ainda não chegou leva aos Lançamentos", async () => {
-    await montar("contas");
+    await montar("orcamento");
     expect(todos(".financas-lateral .navegacao-item").map((b) => b.textContent)).toEqual([
       "Visão do mês",
       "Lançamentos",
@@ -393,12 +393,12 @@ describe("Finanças · sub-navegação", () => {
       "Importar extrato",
       "Comprovante",
     ]);
-    expect(por('.financas-lateral [aria-current="page"]')?.textContent).toBe("Contas e cartões");
-    expect(por(".estado-vazio-titulo")?.textContent).toBe("Contas e cartões chega em seguida");
+    expect(por('.financas-lateral [aria-current="page"]')?.textContent).toBe("Orçamento");
+    expect(por(".estado-vazio-titulo")?.textContent).toBe("Orçamento chega em seguida");
     await clicar(botao("Abrir Lançamentos")!);
     expect(ir).toHaveBeenCalledWith({ area: "financas", secao: "lancamentos" });
-    await clicar(todos(".financas-lateral .navegacao-item").find((b) => b.textContent === "Orçamento")!);
-    expect(ir).toHaveBeenLastCalledWith({ area: "financas", secao: "orcamento" });
+    await clicar(todos(".financas-lateral .navegacao-item").find((b) => b.textContent === "Recorrentes")!);
+    expect(ir).toHaveBeenLastCalledWith({ area: "financas", secao: "recorrentes" });
     expect(auditar(recipiente)).toEqual([]);
   });
 });

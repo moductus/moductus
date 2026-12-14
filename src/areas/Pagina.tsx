@@ -14,7 +14,8 @@ export function dataCurta(data: Date): string {
 }
 
 interface PropsPagina {
-  titulo: string;
+  /** Texto, ou o nome de uma conta pelo `TextoSensivel` (o modo privacidade mascara). */
+  titulo: ReactNode;
   /** Linha acima do título no lugar da data: quem cuida da área ("Nuno · GitHub"), com atalho se houver. */
   rotulo?: ReactNode;
   /** Ação ou situação contextual à direita do título ("atualizado há 2 min"). */
