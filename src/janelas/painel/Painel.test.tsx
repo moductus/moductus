@@ -128,6 +128,7 @@ const servidor: {
   conexoes: Conexao[];
   provedores: Provedor[];
   acordar: () => Promise<unknown>;
+  falhasAtalhos: Record<string, string>;
 } = {
   agentes: [],
   pendentes: [],
@@ -136,6 +137,7 @@ const servidor: {
   conexoes: [],
   provedores: [PROVEDOR],
   acordar: async () => [],
+  falhasAtalhos: {},
 };
 const ouvintes = new Map<string, Set<(dados: unknown) => void>>();
 const pedir = vi.fn(async (metodo: string, _dados?: unknown): Promise<unknown> => {
@@ -163,7 +165,11 @@ const pedir = vi.fn(async (metodo: string, _dados?: unknown): Promise<unknown> =
     case "agentes.liberarTeto":
       return servidor.acordar();
     case "config.obter":
-      return { config: { atalhos: { sistema: "Ctrl+Shift+M" } }, portable: false, falhasAtalhos: {} };
+      return {
+        config: { atalhos: { sistema: "Ctrl+Shift+M" } },
+        portable: false,
+        falhasAtalhos: servidor.falhasAtalhos,
+      };
     case "aprovacoes.decidir":
       return new Promise(() => {});
     case "arquivos.autorizar":
@@ -276,6 +282,7 @@ beforeEach(() => {
   servidor.conexoes = [conexao("hooks-claude-code"), conexao("github")];
   servidor.provedores = [PROVEDOR];
   servidor.acordar = async () => [];
+  servidor.falhasAtalhos = {};
   pedir.mockClear();
   chamadasCasca.length = 0;
   casca.areaAberta = null;
@@ -658,6 +665,14 @@ describe("painel Agentes: o time", () => {
     await montar();
     await abrir("agentes");
     expect(recipiente.querySelector(".painel-abrir")?.textContent).toBe("Abrir no sistemaCtrlShiftM");
+  });
+
+  it("o atalho do Sistema recusado pelo Windows não aparece ao lado de Abrir no sistema", async () => {
+    servidor.falhasAtalhos = { sistema: "O Windows não deixou registrar Ctrl+Shift+M" };
+    await montar();
+    await abrir("agentes");
+    expect(recipiente.querySelector(".painel-abrir")?.textContent).toBe("Abrir no sistema");
+    expect(recipiente.querySelector(".painel-abrir kbd.atalho")).toBeNull();
   });
 
   it("Abrir no sistema leva à área Agentes e fecha o painel", async () => {

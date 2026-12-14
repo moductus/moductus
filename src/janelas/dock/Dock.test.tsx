@@ -55,6 +55,13 @@ vi.mock("../../servico/privacidade.ts", () => ({
     return Promise.resolve();
   },
 }));
+// O atalho do Sistema chega já sem a combinação recusada (useAtalhoDoSistema, painel/dados.ts);
+// sem canal, como aqui, fica null.
+const atalhoSistema = vi.hoisted(() => ({ valor: null as string | null }));
+vi.mock("../painel/dados.ts", async (original) => ({
+  ...(await original<typeof import("../painel/dados.ts")>()),
+  useAtalhoDoSistema: () => atalhoSistema.valor,
+}));
 
 const { Dock, CONVITE_AGENTES } = await import("./Dock.tsx");
 const { AtalhoPrivacidadeContexto, PrivacidadeContexto } = await import("../../componentes/privacidade.ts");
@@ -97,6 +104,7 @@ beforeEach(() => {
   estado.midia = null;
   estado.mic = false;
   privacidade.definir.length = 0;
+  atalhoSistema.valor = null;
 });
 
 afterEach(() => {
@@ -146,6 +154,18 @@ describe("Dock", () => {
     expect(filhos.slice(-2)).toEqual(["dock-relogio", "dock-estado"]);
     // Todo botão tem nome acessível.
     expect(rotulos(nav).every((r) => r && r.length > 0)).toBe(true);
+  });
+
+  it("a dica da marca diz o atalho do Sistema que vale; sem ele (recusado pelo Windows), sem tecla", async () => {
+    atalhoSistema.valor = "Ctrl+Alt+Space";
+    let el = await montar(<Dock />);
+    expect(el.querySelector(".dock-marca")!.getAttribute("title")).toBe("Abrir o Sistema (Ctrl+Alt+Espaço)");
+    act(() => raiz?.unmount());
+    recipiente.remove();
+
+    atalhoSistema.valor = "";
+    el = await montar(<Dock />);
+    expect(el.querySelector(".dock-marca")!.getAttribute("title")).toBe("Abrir o Sistema");
   });
 
   /** O dock como o ComTema monta, com o modo ligado e o atalho da configuração. */
