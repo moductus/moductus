@@ -193,8 +193,8 @@ describe("Atalho", () => {
 });
 
 describe("Ícone", () => {
-  it("tem os 24 desenhos, o restaurar da janela, o escudo, o alerta, a seta de lista, o mais da captura e das tarefas, o silêncio do foco, o sino do lembrete, o calendário do detalhe, os cinco de editar o Início e os dois da linha de lançamento, com 40 nomes (hoje e início são a casa)", () => {
-    expect(NOMES_ICONES).toHaveLength(40);
+  it("tem os 24 desenhos, o restaurar da janela, o escudo, o alerta, a seta de lista, o mais da captura e das tarefas, o silêncio do foco, o sino do lembrete, o calendário do detalhe, os cinco de editar o Início, os dois da linha de lançamento e os quatro do comprovante, com 44 nomes (hoje e início são a casa)", () => {
+    expect(NOMES_ICONES).toHaveLength(44);
     montar(
       <>
         <Icone nome="hoje" />

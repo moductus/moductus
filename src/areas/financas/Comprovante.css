@@ -1,0 +1,496 @@
+/* Finanças · Comprovante (Comprovante.dc.html): a coluna da imagem com o texto lido e a coluna
+   dos campos, que é o detalhe das Finanças. */
+
+.comp-conteudo {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  padding: var(--espaco-pagina) var(--esp-32);
+  overflow-y: auto;
+}
+
+.comp-conteudo[data-com-detalhe] {
+  padding-right: var(--esp-24);
+}
+
+.comp-corpo {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--esp-14);
+  min-height: 0;
+}
+
+.comp-arquivo {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-8);
+  margin: 0;
+  font-size: var(--tipo-12);
+  color: var(--texto-3);
+}
+
+.comp-arquivo-nome {
+  color: var(--texto-2);
+}
+
+/* ---------- Soltar ou escolher ---------- */
+.comp-alvo {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--esp-10);
+  padding: var(--esp-24) var(--esp-20);
+  border: var(--espessura-borda) dashed var(--borda-forte);
+  border-radius: var(--raio-cartao);
+  text-align: center;
+  transition: border-color var(--dur-entrada);
+}
+
+/* Arquivo arrastado por cima: a borda na cor de destaque e o texto muda, não só a cor. */
+.comp-alvo[data-sobre],
+.comp-moldura[data-sobre] {
+  border-color: var(--destaque);
+  background: var(--fundo-ativo);
+}
+
+.comp-alvo-icone {
+  display: flex;
+  color: var(--texto-2);
+}
+
+.comp-alvo-titulo {
+  margin: 0;
+  font-size: var(--tipo-15);
+  font-weight: var(--peso-forte);
+}
+
+.comp-escolher {
+  margin-top: var(--esp-4);
+}
+
+.comp-alvo-erro {
+  max-width: var(--largura-texto-vazio);
+  overflow-wrap: anywhere;
+}
+
+/* ---------- Lendo ---------- */
+.comp-lendo {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-10);
+  padding: var(--esp-14);
+  border: var(--espessura-borda) solid var(--borda-forte);
+  border-radius: var(--raio-cartao);
+  background: var(--fundo-elevado);
+}
+
+.comp-lendo-linha {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-10);
+}
+
+.comp-lendo-icone {
+  display: flex;
+  flex: none;
+  color: var(--texto-2);
+}
+
+.comp-lendo-texto {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.comp-lendo-titulo {
+  font-weight: var(--peso-forte);
+}
+
+/* A barra corre no trilho até o texto chegar; para com menos animação. */
+.comp-trilho {
+  position: relative;
+  display: block;
+  height: var(--altura-progresso);
+  overflow: hidden;
+  border-radius: var(--raio-progresso);
+  background: var(--fundo-trilho);
+}
+
+.comp-trilho::after {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: var(--largura-barra-trabalho);
+  background: var(--destaque);
+  animation: comp-correr var(--dur-correr) linear infinite;
+}
+
+@keyframes comp-correr {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(250%);
+  }
+}
+
+/* ---------- O texto lido ---------- */
+.comp-moldura {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--esp-14);
+  min-height: 0;
+  padding: var(--esp-16);
+  border: var(--espessura-borda) dashed var(--borda-forte);
+  border-radius: var(--raio-cartao);
+  background: var(--fundo-chip);
+  transition: border-color var(--dur-entrada);
+}
+
+.comp-folha {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-2);
+  box-sizing: border-box;
+  width: 100%;
+  max-width: var(--largura-texto-lido);
+  padding: var(--esp-14) var(--esp-14) var(--esp-14) 0;
+  border-radius: var(--raio-cartao);
+  background: var(--fundo-cartao);
+  overflow-y: auto;
+}
+
+.comp-linha {
+  display: flex;
+  align-items: baseline;
+  gap: var(--esp-8);
+  min-height: var(--tamanho-numero-trecho);
+}
+
+/* A coluna dos números fica fora da folha à esquerda, como no quadro. */
+.comp-linha-numeros {
+  display: flex;
+  flex: none;
+  justify-content: flex-end;
+  gap: var(--esp-2);
+  min-width: calc(var(--tamanho-numero-trecho) + var(--esp-8));
+}
+
+.comp-linha-texto {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.comp-trecho {
+  padding: var(--esp-1) var(--esp-3);
+  border-radius: var(--raio-atalho);
+  background: var(--fundo-ativo);
+  color: inherit;
+}
+
+.comp-moldura-nota {
+  align-self: flex-start;
+}
+
+/* A bolinha que liga o campo ao trecho lido. */
+.comp-numero {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--tamanho-numero-trecho);
+  height: var(--tamanho-numero-trecho);
+  border-radius: 50%;
+  background: var(--destaque);
+  color: var(--sobre-destaque);
+  font-family: var(--fonte-mono);
+  font-size: var(--tipo-11);
+  font-weight: var(--peso-forte);
+}
+
+/* ---------- Os campos ---------- */
+.comp-form {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--esp-14);
+}
+
+.comp-campos {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--esp-14) var(--esp-12);
+}
+
+.comp-campo {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-4);
+  min-width: 0;
+}
+
+/* O que a Tula completou ocupa a linha inteira, para a marca caber ao lado do rótulo. */
+.comp-campo[data-tula] {
+  grid-column: 1 / -1;
+}
+
+.comp-campo-alto {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--esp-6);
+  min-height: var(--tamanho-numero-trecho);
+}
+
+.comp-entrada-valor {
+  font-family: var(--fonte-mono);
+  font-size: var(--tipo-12);
+}
+
+/* O que a Tula completou fica tracejado no tom de aviso até a pessoa mexer. */
+.comp-campo[data-tula] .tarefas-detalhe-entrada,
+.comp-campo[data-tula] .tarefas-detalhe-lista select,
+.comp-campo[data-tula] .lanc-detalhe-fixo {
+  border-style: dashed;
+  border-color: var(--aviso);
+}
+
+.comp-tula {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-4);
+  margin-left: auto;
+  font-size: var(--tipo-11);
+  color: var(--agente-tula);
+}
+
+.comp-tula-cabeca {
+  display: flex;
+  flex: none;
+}
+
+.comp-origem {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-6);
+  min-width: 0;
+}
+
+.comp-origem-de {
+  flex: none;
+}
+
+.comp-origem-trecho {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.comp-destino {
+  padding-top: var(--esp-12);
+  border-top: var(--espessura-borda) solid var(--borda);
+}
+
+.comp-orcamento,
+.comp-nota-tula {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--esp-8);
+  margin: 0;
+  padding: var(--esp-10) var(--esp-12);
+  border-radius: var(--raio-controle);
+  background: var(--fundo-chip);
+  font-size: var(--tipo-12);
+  color: var(--texto-2);
+  text-wrap: pretty;
+}
+
+.comp-orcamento > .icone {
+  flex: none;
+  color: var(--texto-3);
+}
+
+.comp-rodape {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-8);
+  padding-top: var(--esp-10);
+  border-top: var(--espessura-borda) solid var(--borda);
+}
+
+.comp-rodape-nota {
+  flex: 1;
+}
+
+/* ---------- Sem português, ilegível ---------- */
+.comp-cartao {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-10);
+  padding: var(--esp-14);
+  border: var(--espessura-borda) solid var(--borda);
+  border-radius: var(--raio-cartao);
+  background: var(--fundo-cartao);
+}
+
+.comp-cartao-titulo {
+  font-weight: var(--peso-forte);
+}
+
+.comp-passos,
+.comp-dicas-lista {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-6);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--tipo-12);
+  color: var(--texto-2);
+}
+
+.comp-passo {
+  display: flex;
+  gap: var(--esp-10);
+  text-wrap: pretty;
+}
+
+.comp-passo-numero {
+  flex: none;
+  font-family: var(--fonte-mono);
+  font-size: var(--tipo-11);
+  color: var(--texto-3);
+}
+
+.comp-dicas {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-6);
+}
+
+.comp-botoes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--esp-8);
+}
+
+.comp-botoes-fim {
+  justify-content: flex-end;
+}
+
+/* O esboço da imagem que não deu para ler: barras desfocadas, só desenho. */
+.comp-ilegivel {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--esp-10);
+  height: var(--altura-imagem-ilegivel);
+  padding: 0 var(--esp-32);
+  border-radius: var(--raio-controle);
+  background: var(--fundo-chip);
+  filter: var(--desfoque-imagem-ilegivel);
+}
+
+.comp-ilegivel > span {
+  height: var(--altura-linha-esboco);
+  border-radius: var(--raio-linha-esboco);
+  background: var(--fundo-trilho);
+}
+
+.comp-ilegivel > span:nth-child(odd) {
+  background: var(--texto-apagado);
+}
+
+.comp-ilegivel > span:nth-child(1) {
+  width: 50%;
+}
+
+.comp-ilegivel > span:nth-child(2) {
+  width: 80%;
+}
+
+.comp-ilegivel > span:nth-child(3) {
+  width: 35%;
+  height: var(--esp-16);
+}
+
+.comp-ilegivel > span:nth-child(4) {
+  width: 70%;
+}
+
+/* ---------- Já lançado, lançado ---------- */
+.comp-resumo {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-4);
+}
+
+.comp-resumo-valor {
+  font-family: var(--fonte-mono);
+  font-size: var(--tipo-30);
+  letter-spacing: var(--tracado-titulo);
+}
+
+.comp-ja-lancado {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-10);
+  padding: var(--esp-14);
+  border: var(--espessura-borda) solid var(--borda-forte);
+  border-radius: var(--raio-cartao);
+  background: var(--fundo-elevado);
+}
+
+.comp-ja-linha {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-10);
+  padding: var(--esp-8) var(--esp-12);
+  border: var(--espessura-borda) solid var(--borda);
+  border-radius: var(--raio-controle);
+}
+
+.comp-ja-dia {
+  flex: none;
+  font-family: var(--fonte-mono);
+  font-size: var(--tipo-11);
+  color: var(--texto-3);
+}
+
+.comp-ja-texto {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.comp-ja-valor {
+  flex: none;
+  font-family: var(--fonte-mono);
+  font-size: var(--tipo-12);
+  color: var(--texto-2);
+}
+
+.comp-lancado {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-10);
+  padding: var(--esp-8) var(--esp-12);
+  border: var(--espessura-borda) solid var(--borda-forte);
+  border-radius: var(--raio-controle);
+  background: var(--fundo-elevado);
+}
+
+.comp-lancado-texto {
+  flex: 1;
+  font-size: var(--tipo-12);
+  color: var(--texto-2);
+}

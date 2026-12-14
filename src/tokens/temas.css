@@ -388,6 +388,12 @@
   --altura-linha-esboco: 8px;
   --raio-linha-esboco: 4px;
   --altura-min-bloco-inicio: 150px;
+  /* Finanças · comprovante (Comprovante.dc.html): a bolinha de 18 que liga o campo ao trecho
+     lido, o texto lido numa folha de até 340, e a imagem ilegível de 150 desfocada a 2,5 */
+  --tamanho-numero-trecho: 18px;
+  --largura-texto-lido: 340px;
+  --altura-imagem-ilegivel: 150px;
+  --desfoque-imagem-ilegivel: blur(2.5px);
 }
 
 /* Menos animação no Windows: pela mídia do WebView ou pelo "Efeitos de animação" que a casca

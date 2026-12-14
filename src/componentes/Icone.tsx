@@ -96,6 +96,12 @@ const DESENHOS = {
   // Linha de lançamento (AreaLancamentos.dc.html): setas da transferência e o visto do conciliado.
   transferencia: <path d="M7 7h13M16 3l4 4-4 4M17 17H4M8 13l-4 4 4 4" />,
   visto: <path d="M5 12.5l4.5 4.5L19 7.5" />,
+  // Comprovante (Comprovante.dc.html): a imagem lida, a seta de soltar, o tentar de novo e o
+  // gráfico do orçamento com o gasto.
+  imagem: <path d="M4 5h16v14H4zM4 15l4-4 4 4 3-3 5 5M15 9.5a1 1 0 1 0 0-.01" />,
+  soltar: <path d="M12 4v11M7 10l5 5 5-5M4 19h16" />,
+  tentarDeNovo: <path d="M20 11a8 8 0 1 0-2.3 5.7M20 5v6h-6" />,
+  grafico: <path d="M4 19V5M4 19h16M8 15l4-4 3 3 5-6" />,
 } satisfies Record<string, ReactElement>;
 
 export type NomeIcone = keyof typeof DESENHOS;
