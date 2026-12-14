@@ -1,10 +1,10 @@
 import {
-  CATEGORIA_TRANSFERENCIA,
   MOEDA_PADRAO,
   nomeDaMoeda,
   simboloDaMoeda,
   type Categoria,
   type Conta,
+  type DetalheLancamento,
   type Fatura,
   type Lancamento,
   type PerfilImportacao,
@@ -139,7 +139,7 @@ export const semanaDoDia = (dia: string): string => SEMANA[diaDaSemana(dia)] ?? 
 
 /**
  * As faturas de um cartão como a tela as separa: a aberta da vez (a que fecha primeiro), as
- * fechadas a pagar, a lista da coluna "Faturas" (a aberta e as que já fecharam, da mais nova para a
+ * fechadas com valor a pagar (a fechada sem compra, ou só com estorno, não cobra nada), a lista da coluna "Faturas" (a aberta e as que já fecharam, da mais nova para a
  * mais antiga) e as próximas, que já têm parcela marcada.
  */
 export interface FaturasDoCartao {
@@ -156,9 +156,7 @@ export function separarFaturas(faturas: readonly Fatura[]): FaturasDoCartao {
     .filter((f) => f.estado === "aberta")
     .sort((a, b) => a.fechaEm.localeCompare(b.fechaEm));
   const aberta = abertas[0] ?? null;
-  const aPagar = faturas
-    .filter((f) => f.estado === "fechada")
-    .sort((a, b) => a.fechaEm.localeCompare(b.fechaEm));
+  const aPagar = faturas.filter(cobra).sort((a, b) => a.fechaEm.localeCompare(b.fechaEm));
   const fechadas = faturas
     .filter((f) => f.estado !== "aberta")
     .sort((a, b) => b.fechaEm.localeCompare(a.fechaEm));
@@ -173,6 +171,16 @@ export function separarFaturas(faturas: readonly Fatura[]): FaturasDoCartao {
 
 /** O quanto a fatura cobra: o total dela é saída (negativo), e a tela mostra a quantia. */
 export const quantiaDaFatura = (f: Pick<Fatura, "totalCentavos">): number => -f.totalCentavos;
+
+/** A fechada que tem o que pagar: só ela tem "Pagar fatura" (o serviço recusa pagar o que não cobra). */
+export const cobra = (f: Pick<Fatura, "estado" | "totalCentavos">): boolean =>
+  f.estado === "fechada" && quantiaDaFatura(f) > 0;
+
+/** O estado como a tela diz: a fechada sem valor fica "fechada", não "a pagar". */
+export type EstadoNaTela = "aberta" | "aPagar" | "fechada" | "paga";
+
+export const estadoNaTela = (f: Pick<Fatura, "estado" | "totalCentavos">): EstadoNaTela =>
+  f.estado === "fechada" ? (cobra(f) ? "aPagar" : "fechada") : f.estado;
 
 const somaDas = (faturas: readonly Fatura[]) => faturas.reduce((soma, f) => soma + quantiaDaFatura(f), 0);
 
@@ -197,20 +205,16 @@ export function limiteDoCartao(cartao: Pick<Conta, "limiteCentavos">, faturas: F
 }
 
 /** O pagamento de uma fatura paga: o lado que saiu da conta e o que entrou no cartão. */
-export function pagamentoDaFatura(
-  fatura: Pick<Fatura, "pagamentoLancamentoId">,
-  transferencias: readonly Lancamento[],
-): { saida: Lancamento | null; entrada: Lancamento } | null {
-  if (fatura.pagamentoLancamentoId === null) return null;
-  const entrada = transferencias.find((l) => l.id === fatura.pagamentoLancamentoId);
-  if (!entrada) return null;
-  const saida =
-    transferencias.find(
-      (l) =>
-        l.id !== entrada.id && l.transferenciaId !== null && l.transferenciaId === entrada.transferenciaId,
-    ) ?? null;
-  return { saida, entrada };
+export interface PagamentoDaFatura {
+  saida: Lancamento | null;
+  entrada: Lancamento;
 }
+
+/** O pagamento pelo detalhe do lado do cartão: o lançamento e o outro lado da transferência. */
+export const pagamentoDoDetalhe = (d: DetalheLancamento): PagamentoDaFatura => ({
+  saida: d.outroLado,
+  entrada: d.lancamento,
+});
 
 // ---------- Leitura ----------
 
@@ -288,8 +292,6 @@ export interface DadosFatura {
   faturaId: string;
   lancamentos: Lancamento[];
   categorias: Categoria[];
-  /** As transferências (os dois lados), para dizer de que conta saiu o pagamento de cada fatura. */
-  transferencias: Lancamento[];
 }
 
 /** Quantos dias antes do fechamento a lista da fatura procura: o ciclo mais longo com folga. */
@@ -297,14 +299,19 @@ const DIAS_DO_CICLO = 92;
 
 /**
  * Os lançamentos da fatura escolhida (os do cartão no ciclo dela, pela `faturaId` que o serviço
- * deu), as categorias e as transferências; recarrega com `financas.mudou`. `null` até chegar.
+ * deu) e as categorias; recarrega com `financas.mudou`.
  */
 export function useFatura(
   canal: EstadoConexao,
   fatura: Pick<Fatura, "id" | "contaId" | "fechaEm"> | null,
-): DadosFatura | null {
+): Leitura<DadosFatura> {
   const [dados, setDados] = useState<DadosFatura | null>(null);
+  const [falhou, setFalhou] = useState<string | null>(null);
   const [versao, setVersao] = useState(0);
+  const tentarDeNovo = useCallback(() => {
+    setFalhou(null);
+    setVersao((v) => v + 1);
+  }, []);
   useEffect(() => ouvirFinancas(["lancamentos", "faturas", "categorias"], () => setVersao((v) => v + 1)), []);
 
   const id = fatura?.id ?? null;
@@ -321,24 +328,62 @@ export function useFatura(
         limite: LIMITE_LISTA,
       }),
       servico.pedir("financas.categorias"),
-      servico.pedir("financas.lancamentos", { categoriaId: CATEGORIA_TRANSFERENCIA, limite: LIMITE_LISTA }),
     ])
-      .then(([pagina, categorias, transferencias]) => {
+      .then(([pagina, categorias]) => {
         if (!vivo) return;
-        setDados({
-          faturaId: id,
-          lancamentos: pagina.itens.filter((l) => l.faturaId === id),
-          categorias,
-          transferencias: transferencias.itens,
-        });
+        setFalhou(null);
+        setDados({ faturaId: id, lancamentos: pagina.itens.filter((l) => l.faturaId === id), categorias });
       })
-      .catch(() => undefined);
+      .catch(() => {
+        if (vivo) setFalhou(id);
+      });
     return () => {
       vivo = false;
     };
   }, [canal, versao, id, contaId, fechaEm]);
 
-  return dados !== null && dados.faturaId === id ? dados : null;
+  if (dados !== null && dados.faturaId === id) return { estado: "pronta", dados };
+  if (falhou !== null && falhou === id) return { estado: "falhou", tentarDeNovo };
+  return { estado: "esperando" };
+}
+
+/**
+ * O pagamento de cada fatura paga da lista: o detalhe do lado do cartão (`pagamentoLancamentoId`)
+ * com o outro lado da transferência, por fatura e não numa lista das transferências recentes, que
+ * deixaria de fora o pagamento antigo. A que não chegou fica sem o "com a Cooperativa".
+ */
+export function usePagamentos(
+  canal: EstadoConexao,
+  faturas: readonly Fatura[],
+): ReadonlyMap<string, PagamentoDaFatura> {
+  const [pagamentos, setPagamentos] = useState<ReadonlyMap<string, PagamentoDaFatura>>(() => new Map());
+  const [versao, setVersao] = useState(0);
+  useEffect(() => ouvirFinancas(["lancamentos", "faturas"], () => setVersao((v) => v + 1)), []);
+
+  const pedidos = faturas
+    .filter((f) => f.estado === "paga" && f.pagamentoLancamentoId !== null)
+    .map((f) => `${f.id}:${f.pagamentoLancamentoId}`)
+    .join(",");
+  useEffect(() => {
+    if (canal !== "conectado" || pedidos === "") return;
+    let vivo = true;
+    const pares = pedidos.split(",").map((par) => par.split(":") as [string, string]);
+    void Promise.all(
+      pares.map(([faturaId, lancamentoId]) =>
+        servico
+          .pedir("financas.obterLancamento", { id: lancamentoId })
+          .then((d): [string, PagamentoDaFatura] => [faturaId, pagamentoDoDetalhe(d)])
+          .catch(() => null),
+      ),
+    ).then((lidos) => {
+      if (vivo) setPagamentos(new Map(lidos.filter((l) => l !== null)));
+    });
+    return () => {
+      vivo = false;
+    };
+  }, [canal, versao, pedidos]);
+
+  return pagamentos;
 }
 
 /** Os avisos do mesmo instante (os dois lados do pagamento) viram uma recarga só. */

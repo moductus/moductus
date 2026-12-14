@@ -28,18 +28,24 @@ import type { Destino } from "../areas.ts";
 import { diasEntre } from "../dia.ts";
 import { Pagina } from "../Pagina.tsx";
 import { ListaSuspensa, useGravacao } from "../tarefas/PecasDetalhe.tsx";
+import type { Leitura } from "../leitura.ts";
 import {
+  cobra,
   diaComBarra,
   diaDaFatura,
+  estadoNaTela,
   limiteDoCartao,
   NOME_DO_TIPO,
-  pagamentoDaFatura,
   podePagar,
   quantiaDaFatura,
   semanaDoDia,
   separarFaturas,
   useFatura,
+  usePagamentos,
+  type DadosFatura,
+  type EstadoNaTela,
   type FaturasDoCartao,
+  type PagamentoDaFatura,
 } from "./contas.ts";
 import {
   DESFAZER_APAGAR_MS,
@@ -80,7 +86,8 @@ export function FaturaCartao({ canal, cartao, faturas, contas, hoje, ir, aoVolta
   const separadas = separarFaturas(faturas);
   const [escolhida, setEscolhida] = useState<string | null>(() => faturaInicial(separadas)?.id ?? null);
   const fatura = separadas.lista.find((f) => f.id === escolhida) ?? faturaInicial(separadas);
-  const dados = useFatura(canal, fatura);
+  const leitura = useFatura(canal, fatura);
+  const pagamentos = usePagamentos(canal, faturas);
   const [aviso, setAviso] = useAvisoDesfazer();
   // A fatura do último "Desfazer" do pagamento: a linha fica no pagamento dela.
   const [paga, setPaga] = useState<string | null>(null);
@@ -162,13 +169,13 @@ export function FaturaCartao({ canal, cartao, faturas, contas, hoje, ir, aoVolta
             <div className="fatura-principal">
               {fatura ? (
                 <FaturaEscolhida
+                  key={fatura.id}
                   fatura={fatura}
                   cartao={cartao}
                   contas={contas}
                   hoje={hoje}
-                  lancamentos={dados?.lancamentos ?? null}
-                  categorias={dados?.categorias ?? []}
-                  transferencias={dados?.transferencias ?? []}
+                  leitura={leitura}
+                  pagamento={pagamentos.get(fatura.id) ?? null}
                   desfazer={
                     aviso && paga === fatura.id ? (
                       <LinhaDesfazer
@@ -198,7 +205,7 @@ export function FaturaCartao({ canal, cartao, faturas, contas, hoje, ir, aoVolta
               escolhida={fatura?.id ?? null}
               cartao={cartao}
               contas={contas}
-              transferencias={dados?.transferencias ?? []}
+              pagamentos={pagamentos}
               aoEscolher={setEscolhida}
             />
           </div>
@@ -213,10 +220,9 @@ interface PropsEscolhida {
   cartao: Conta;
   contas: readonly Conta[];
   hoje: string;
-  /** `null` enquanto a leitura não chegou. */
-  lancamentos: Lancamento[] | null;
-  categorias: readonly Categoria[];
-  transferencias: readonly Lancamento[];
+  leitura: Leitura<DadosFatura>;
+  /** O pagamento da paga, quando chegou. */
+  pagamento: PagamentoDaFatura | null;
   desfazer: ReactNode;
   aoPagar: (fatura: Fatura) => void;
   aoLancamentos: () => void;
@@ -228,15 +234,13 @@ function FaturaEscolhida({
   cartao,
   contas,
   hoje,
-  lancamentos,
-  categorias,
-  transferencias,
+  leitura,
+  pagamento,
   desfazer,
   aoPagar,
   aoLancamentos,
 }: PropsEscolhida) {
   const idTitulo = useId();
-  const pagamento = pagamentoDaFatura(fatura, transferencias);
   const contaDoPagamento = pagamento?.saida
     ? contas.find((c) => c.id === pagamento.saida?.contaId)
     : undefined;
@@ -256,6 +260,8 @@ function FaturaEscolhida({
         · fechou {diaDaFatura(fatura.fechaEm)}
       </>
     );
+  } else if (fatura.estado === "fechada" && !cobra(fatura)) {
+    datas = `fechou ${diaDaFatura(fatura.fechaEm)} · nada a pagar`;
   } else {
     datas = `fechou ${diaDaFatura(fatura.fechaEm)} · vence ${diaDaFatura(fatura.venceEm)}`;
   }
@@ -265,11 +271,18 @@ function FaturaEscolhida({
         <h2 id={idTitulo} className="fatura-titulo">
           Fatura de {mes}
         </h2>
-        <EstadoDaFatura estado={fatura.estado} />
+        <EstadoDaFatura fatura={fatura} />
         <span className="lanc-rot fatura-datas">{datas}</span>
       </div>
-      {fatura.estado === "fechada" && (
-        <PagarFatura fatura={fatura} cartao={cartao} contas={contas} hoje={hoje} aoPagar={aoPagar} />
+      {cobra(fatura) && (
+        <PagarFatura
+          key={fatura.id}
+          fatura={fatura}
+          cartao={cartao}
+          contas={contas}
+          hoje={hoje}
+          aoPagar={aoPagar}
+        />
       )}
       {fatura.estado === "paga" && pagamento && (
         <Pagamento
@@ -280,24 +293,20 @@ function FaturaEscolhida({
           aoLancamentos={aoLancamentos}
         />
       )}
-      <ListaDaFatura
-        fatura={fatura}
-        moeda={cartao.moeda}
-        hoje={hoje}
-        lancamentos={lancamentos}
-        categorias={categorias}
-      />
+      <ListaDaFatura fatura={fatura} moeda={cartao.moeda} hoje={hoje} leitura={leitura} />
     </section>
   );
 }
 
-const ROTULO_DO_ESTADO: Record<Fatura["estado"], string> = {
+const ROTULO_DO_ESTADO: Record<EstadoNaTela, string> = {
   aberta: "aberta",
-  fechada: "a pagar",
+  aPagar: "a pagar",
+  fechada: "fechada",
   paga: "paga",
 };
 
-function EstadoDaFatura({ estado }: { estado: Fatura["estado"] }) {
+function EstadoDaFatura({ fatura }: { fatura: Fatura }) {
+  const estado = estadoNaTela(fatura);
   return (
     <span className="fatura-estado" data-estado={estado}>
       <span className="fatura-ponto" aria-hidden="true" />
@@ -484,7 +493,7 @@ function Pagamento({
   desfazer,
   aoLancamentos,
 }: {
-  pagamento: NonNullable<ReturnType<typeof pagamentoDaFatura>>;
+  pagamento: PagamentoDaFatura;
   cartao: Conta;
   conta: Conta | null;
   desfazer: ReactNode;
@@ -534,22 +543,31 @@ function ListaDaFatura({
   fatura,
   moeda,
   hoje,
-  lancamentos,
-  categorias,
+  leitura,
 }: {
   fatura: Fatura;
   moeda: string;
   hoje: string;
-  lancamentos: Lancamento[] | null;
-  categorias: readonly Categoria[];
+  leitura: Leitura<DadosFatura>;
 }) {
-  if (lancamentos === null) {
+  if (leitura.estado === "esperando") {
     return (
       <p className="lanc-rot" role="status">
         Abrindo a fatura…
       </p>
     );
   }
+  if (leitura.estado === "falhou") {
+    return (
+      <div className="fatura-falhou" role="alert">
+        <span className="lanc-rot">Não consegui abrir os lançamentos da fatura. Nada foi perdido.</span>
+        <Botao tamanho="pequeno" onClick={leitura.tentarDeNovo}>
+          Tentar de novo
+        </Botao>
+      </div>
+    );
+  }
+  const { lancamentos, categorias } = leitura.dados;
   const faltam = diasEntre(hoje, fatura.fechaEm);
   const contagem =
     fatura.estado === "aberta"
@@ -623,20 +641,12 @@ interface PropsColuna {
   escolhida: string | null;
   cartao: Conta;
   contas: readonly Conta[];
-  transferencias: readonly Lancamento[];
+  pagamentos: ReadonlyMap<string, PagamentoDaFatura>;
   aoEscolher: (id: string) => void;
 }
 
 /** A coluna "Faturas": a aberta, as a pagar e as pagas; ↑ e ↓ andam, Enter mostra a escolhida. */
-function ColunaFaturas({
-  ref,
-  separadas,
-  escolhida,
-  cartao,
-  contas,
-  transferencias,
-  aoEscolher,
-}: PropsColuna) {
+function ColunaFaturas({ ref, separadas, escolhida, cartao, contas, pagamentos, aoEscolher }: PropsColuna) {
   const idTitulo = useId();
   const aoTeclar = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
@@ -662,7 +672,7 @@ function ColunaFaturas({
             escolhida={f.id === escolhida}
             cartao={cartao}
             contas={contas}
-            transferencias={transferencias}
+            pagamento={pagamentos.get(f.id) ?? null}
             aoEscolher={() => aoEscolher(f.id)}
           />
         ))}
@@ -688,21 +698,21 @@ function ItemFatura({
   escolhida,
   cartao,
   contas,
-  transferencias,
+  pagamento,
   aoEscolher,
 }: {
   fatura: Fatura;
   escolhida: boolean;
   cartao: Conta;
   contas: readonly Conta[];
-  transferencias: readonly Lancamento[];
+  pagamento: PagamentoDaFatura | null;
   aoEscolher: () => void;
 }) {
   let nota: ReactNode;
   if (fatura.estado === "aberta") nota = `fecha ${diaDaFatura(fatura.fechaEm)}`;
-  else if (fatura.estado === "fechada") nota = `vence ${diaDaFatura(fatura.venceEm)}`;
-  else {
-    const pagamento = pagamentoDaFatura(fatura, transferencias);
+  else if (fatura.estado === "fechada") {
+    nota = cobra(fatura) ? `vence ${diaDaFatura(fatura.venceEm)}` : `fechou ${diaDaFatura(fatura.fechaEm)}`;
+  } else {
     const conta = pagamento?.saida ? contas.find((c) => c.id === pagamento.saida?.contaId) : undefined;
     nota = pagamento ? (
       <>
@@ -722,7 +732,7 @@ function ItemFatura({
         <Valor className="fatura-item-valor" centavos={quantiaDaFatura(fatura)} moeda={cartao.moeda} />
       </span>
       <span className="fatura-item-linha">
-        <EstadoDaFatura estado={fatura.estado} />
+        <EstadoDaFatura fatura={fatura} />
         {nota && <span className="fatura-item-nota">{nota}</span>}
       </span>
     </button>

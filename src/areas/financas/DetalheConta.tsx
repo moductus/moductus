@@ -2,6 +2,7 @@ import {
   formatarCentavos,
   lerValor,
   MOEDA_PADRAO,
+  simboloDaMoeda,
   type Conta,
   type MudancaConta,
   type NovaConta as PedidoNovaConta,
@@ -132,6 +133,71 @@ function EntradaLida<T>({
   );
 }
 
+/**
+ * O valor que grava ao sair: só o número no campo, com o símbolo da moeda ao lado (como o valor do
+ * lançamento), para que o que se digita numa conta em CHF ou JPY também se leia.
+ */
+function EntradaDeValor<T>({
+  rotulo,
+  centavos,
+  moeda,
+  ler,
+  mensagem,
+  aoGravar,
+  aoRecusar,
+}: {
+  rotulo: string;
+  /** `null` é o campo vazio (cartão sem limite). */
+  centavos: number | null;
+  moeda: string;
+  ler: (texto: string) => T | undefined;
+  mensagem: string;
+  aoGravar: (lido: T) => void;
+  aoRecusar: (mensagem: string) => void;
+}) {
+  const id = useId();
+  const [voltas, setVoltas] = useState(0);
+  const escrito = centavos === null ? "" : formatarCentavos(centavos, { moeda, semSimbolo: true });
+  return (
+    <div className="tarefas-detalhe-campo">
+      <label htmlFor={id} className="tarefas-detalhe-rot">
+        {rotulo}
+      </label>
+      <span className="contas-valor-campo">
+        <span className="contas-valor-simbolo" aria-hidden="true">
+          {simboloDaMoeda(moeda)}
+        </span>
+        <input
+          key={`${voltas}:${escrito}`}
+          id={id}
+          className="tarefas-detalhe-entrada"
+          defaultValue={escrito}
+          inputMode="decimal"
+          autoComplete="off"
+          maxLength={30}
+          onBlur={(e) => {
+            const texto = e.currentTarget.value;
+            if (texto === escrito) return;
+            const lido = ler(texto);
+            if (lido === undefined) {
+              aoRecusar(mensagem);
+              setVoltas((v) => v + 1);
+              return;
+            }
+            aoGravar(lido);
+          }}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") {
+              e.preventDefault();
+              e.currentTarget.blur();
+            }
+          }}
+        />
+      </span>
+    </div>
+  );
+}
+
 const lerDia = (texto: string): number | undefined => {
   const limpo = texto.trim();
   if (!/^\d{1,2}$/.test(limpo)) return undefined;
@@ -228,7 +294,11 @@ function Cartao({ conta, dados, agora, aoArquivar, aoVerFaturas, aoFechar }: Pro
           </span>
           <div className="contas-limite-linha">
             <span className="lanc-rot">Disponível</span>
-            <Valor className="contas-disponivel" centavos={limite.disponivelCentavos} moeda={conta.moeda} />
+            <Valor
+              className={limite.disponivelCentavos < 0 ? "contas-excedido" : "contas-disponivel"}
+              centavos={limite.disponivelCentavos}
+              moeda={conta.moeda}
+            />
           </div>
         </section>
       )}
@@ -258,13 +328,10 @@ function Cartao({ conta, dados, agora, aoArquivar, aoVerFaturas, aoFechar }: Pro
             )}
           </Fixo>
         ) : (
-          <EntradaLida
+          <EntradaDeValor
             rotulo="Limite"
-            valor={
-              conta.limiteCentavos === null
-                ? ""
-                : formatarCentavos(conta.limiteCentavos, { moeda: conta.moeda })
-            }
+            centavos={conta.limiteCentavos}
+            moeda={conta.moeda}
             ler={lerLimite}
             mensagem="Escreva o limite como 5.000,00, ou deixe vazio."
             aoRecusar={recusar}
@@ -410,9 +477,10 @@ function ContaComum({ conta, dados, agora, aoArquivar, aoFechar }: PropsDetalhe)
             <Valor centavos={conta.saldoInicialCentavos} moeda={conta.moeda} />
           </Fixo>
         ) : (
-          <EntradaLida
+          <EntradaDeValor
             rotulo="Saldo inicial"
-            valor={formatarCentavos(conta.saldoInicialCentavos, { moeda: conta.moeda })}
+            centavos={conta.saldoInicialCentavos}
+            moeda={conta.moeda}
             ler={lerSaldo}
             mensagem="Escreva o saldo como 1.250,00."
             aoRecusar={recusar}
@@ -626,6 +694,7 @@ interface PropsNova {
  * Enter cria, Esc fecha.
  */
 export function NovaConta({ dados, hoje, aoCriar, aoFechar }: PropsNova) {
+  const mascarado = usePrivacidade();
   const gravacao = useGravacao();
   const [tipo, setTipo] = useState<TipoConta>("corrente");
   const [nome, setNome] = useState("");
@@ -639,7 +708,8 @@ export function NovaConta({ dados, hoje, aoCriar, aoFechar }: PropsNova) {
   const cartao = tipo === "cartao";
   const pagadoras = dados.contas.filter((c) => podePagar(c, { id: "", moeda }));
   const [pagaCom, setPagaCom] = useState("");
-  const pagaComValida = pagadoras.some((c) => c.id === pagaCom) ? pagaCom : "";
+  // Com o modo privacidade, os nomes das contas não aparecem: a conta que paga fica para o pagamento.
+  const pagaComValida = !mascarado && pagadoras.some((c) => c.id === pagaCom) ? pagaCom : "";
   const [aviso, setAviso] = useState<string | null>(null);
   const perfil = bancosDosPerfis(dados.perfis).find((b) => b.banco === banco);
 
@@ -711,20 +781,30 @@ export function NovaConta({ dados, hoje, aoCriar, aoFechar }: PropsNova) {
             <>
               <CampoDaNova rotulo="Fecha no dia" valor={fecha} maxLength={2} numerico aoMudar={setFecha} />
               <CampoDaNova rotulo="Vence no dia" valor={vence} maxLength={2} numerico aoMudar={setVence} />
-              <CampoDaNova rotulo="Limite" valor={limite} maxLength={30} decimal aoMudar={setLimite} />
-              <ListaSuspensa
-                rotulo="Paga a fatura com"
-                valor={pagaComValida}
-                opcoes={[
-                  { valor: "", rotulo: "Escolher ao pagar" },
-                  ...pagadoras.map((c) => ({ valor: c.id, rotulo: c.nome })),
-                ]}
-                aoMudar={setPagaCom}
-              />
+              <CampoDaNova rotulo="Limite" valor={limite} maxLength={30} moeda={moeda} aoMudar={setLimite} />
+              {mascarado ? (
+                <Fixo rotulo="Paga a fatura com">Escolher ao pagar</Fixo>
+              ) : (
+                <ListaSuspensa
+                  rotulo="Paga a fatura com"
+                  valor={pagaComValida}
+                  opcoes={[
+                    { valor: "", rotulo: "Escolher ao pagar" },
+                    ...pagadoras.map((c) => ({ valor: c.id, rotulo: c.nome })),
+                  ]}
+                  aoMudar={setPagaCom}
+                />
+              )}
             </>
           ) : (
             <>
-              <CampoDaNova rotulo="Saldo inicial" valor={saldo} maxLength={30} decimal aoMudar={setSaldo} />
+              <CampoDaNova
+                rotulo="Saldo inicial"
+                valor={saldo}
+                maxLength={30}
+                moeda={moeda}
+                aoMudar={setSaldo}
+              />
               <CampoDaNova rotulo="em" tipo="date" valor={saldoEm} aoMudar={setSaldoEm} />
             </>
           )}
@@ -770,7 +850,7 @@ function CampoDaNova({
   maxLength,
   autoFocus,
   numerico,
-  decimal,
+  moeda,
 }: {
   rotulo: string;
   tipo?: "text" | "date";
@@ -780,26 +860,40 @@ function CampoDaNova({
   maxLength?: number;
   autoFocus?: boolean;
   numerico?: boolean;
-  decimal?: boolean;
+  /** Campo de valor: só o número, com o símbolo da moeda ao lado. */
+  moeda?: string;
 }) {
   const id = useId();
+  const campo = (
+    <input
+      id={id}
+      type={tipo}
+      className="tarefas-detalhe-entrada"
+      data-tipo={tipo}
+      value={valor}
+      maxLength={maxLength}
+      autoFocus={autoFocus}
+      autoComplete="off"
+      inputMode={numerico ? "numeric" : moeda ? "decimal" : undefined}
+      placeholder={moeda ? formatarCentavos(0, { moeda, semSimbolo: true }) : undefined}
+      onChange={(e) => aoMudar(e.target.value)}
+    />
+  );
   return (
     <div className={["tarefas-detalhe-campo", className].filter(Boolean).join(" ")}>
       <label htmlFor={id} className="tarefas-detalhe-rot">
         {rotulo}
       </label>
-      <input
-        id={id}
-        type={tipo}
-        className="tarefas-detalhe-entrada"
-        data-tipo={tipo}
-        value={valor}
-        maxLength={maxLength}
-        autoFocus={autoFocus}
-        autoComplete="off"
-        inputMode={numerico ? "numeric" : decimal ? "decimal" : undefined}
-        onChange={(e) => aoMudar(e.target.value)}
-      />
+      {moeda ? (
+        <span className="contas-valor-campo">
+          <span className="contas-valor-simbolo" aria-hidden="true">
+            {simboloDaMoeda(moeda)}
+          </span>
+          {campo}
+        </span>
+      ) : (
+        campo
+      )}
     </div>
   );
 }

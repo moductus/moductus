@@ -134,7 +134,7 @@
   gap: var(--esp-1);
 }
 
-.contas-valor[data-apagado] .valor {
+.contas-valor[data-apagado] .valor:not([data-mascarado]) {
   color: var(--texto-3);
 }
 
@@ -158,7 +158,7 @@
 /* ---------- Detalhe ---------- */
 .contas-detalhe-nome {
   margin: 0;
-  font-size: var(--tipo-17);
+  font-size: var(--tipo-22);
   font-weight: var(--peso-forte);
   letter-spacing: var(--tracado-titulo-detalhe-area);
 }
@@ -196,6 +196,11 @@
   color: var(--sucesso);
 }
 
+/* Passou do limite: o disponível negativo não é bom sinal. */
+.contas-excedido {
+  color: var(--perigo);
+}
+
 .contas-saldo {
   font-size: var(--tipo-17);
 }
@@ -211,6 +216,24 @@
   flex-direction: column;
   gap: var(--esp-2);
   min-width: 0;
+}
+
+.contas-valor-campo {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-6);
+}
+
+.contas-valor-campo > input {
+  flex: 1;
+  min-width: 0;
+}
+
+.contas-valor-simbolo {
+  flex: none;
+  font-family: var(--fonte-mono);
+  font-size: var(--tipo-12);
+  color: var(--texto-3);
 }
 
 .contas-dica {
@@ -327,12 +350,21 @@
   background: var(--destaque);
 }
 
-.fatura-estado[data-estado="fechada"] {
+.fatura-estado[data-estado="aPagar"] {
   color: var(--aviso);
 }
 
-.fatura-estado[data-estado="fechada"] .fatura-ponto {
+.fatura-estado[data-estado="aPagar"] .fatura-ponto {
   background: var(--aviso);
+}
+
+/* Fechada sem nada a pagar (sem compra, ou só estorno). */
+.fatura-estado[data-estado="fechada"] {
+  color: var(--texto-3);
+}
+
+.fatura-estado[data-estado="fechada"] .fatura-ponto {
+  background: var(--texto-3);
 }
 
 .fatura-estado[data-estado="paga"] {
@@ -383,6 +415,13 @@
   justify-content: space-between;
   gap: var(--esp-8);
   font-size: var(--tipo-12);
+}
+
+.fatura-falhou {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--esp-8);
 }
 
 .fatura-linhas {

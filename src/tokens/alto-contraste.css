@@ -37,6 +37,8 @@
   .contagem,
   .lanc-sem-categoria-filtro[aria-pressed="true"],
   .lanc[data-aberta] .lanc-abrir,
+  .contas-linha[data-aberta] .contas-abrir,
+  .fatura-item[aria-pressed="true"],
   .comp-numero,
   .botao--primario:not(:disabled),
   .botao-janela--fechar:hover {
@@ -52,12 +54,16 @@
 
   /* O lançamento aberto e o "Sem categoria" ligado: o que está dentro segue o HighlightText. */
   .lanc[data-aberta] .lanc-abrir *,
+  .contas-linha[data-aberta] .contas-abrir *,
+  .fatura-item[aria-pressed="true"] *,
   .lanc-sem-categoria-filtro[aria-pressed="true"] * {
     border-color: currentColor;
     color: inherit;
   }
 
-  .lanc-sem-categoria-filtro[aria-pressed="true"] .lanc-ponto-aviso {
+  .lanc-sem-categoria-filtro[aria-pressed="true"] .lanc-ponto-aviso,
+  .contas-linha[data-aberta] .contas-ponto-aviso,
+  .fatura-item[aria-pressed="true"] .fatura-ponto {
     background: HighlightText;
   }
 
@@ -129,6 +135,9 @@
   .dock-agente-ponto,
   .selo-ponto,
   .lanc-ponto-aviso,
+  .contas-ponto-aviso,
+  .contas-ponto-apagado,
+  .fatura-ponto,
   .lanc-parcelas-segmento[data-estado="antes"],
   .comp-ilegivel > span {
     forced-color-adjust: none;

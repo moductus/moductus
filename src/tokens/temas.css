@@ -344,11 +344,11 @@
   --altura-vezes-lanc: 30px;
   --largura-trilho-orcamento-lanc: 80px;
   /* Finanças · contas e cartões (ContaCartao.dc.html, FaturaCartao.dc.html): a linha da conta de
-     52 com o ícone numa caixa de 30, a coluna das faturas de 236 e, na
+     52 com o ícone numa caixa de 30, a coluna das faturas de 290 e, na
      lista da fatura, o dia de 52, a categoria de 150 e o valor de 100 */
   --altura-linha-conta: 52px;
   --tamanho-icone-conta: 30px;
-  --largura-coluna-faturas: 236px;
+  --largura-coluna-faturas: 290px;
   --largura-dia-fatura: 52px;
   --largura-categoria-fatura: 150px;
   --largura-valor-fatura: 100px;

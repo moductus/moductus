@@ -176,6 +176,17 @@ function inicial() {
       compraId: "c1",
       faturaId: "nu-dez",
     }),
+    // Parcela já marcada na fatura de janeiro: está no período da de dezembro, mas não é dela.
+    lanc("notebook-4", {
+      data: "2026-11-12",
+      descricao: "Notebook",
+      valorCentavos: -28_990,
+      categoriaId: "compras",
+      parcelaNumero: 4,
+      parcelaTotal: 10,
+      compraId: "c1",
+      faturaId: "nu-jan",
+    }),
     lanc("mercado", {
       contaId: "cartao-coop",
       data: "2026-11-14",
@@ -227,14 +238,35 @@ function responder() {
         atualizadoEm: INSTANTE,
       },
     ],
-    "financas.lancamentos": (p: { contaId?: string; categoriaId?: string }) => ({
-      itens: lancamentos.filter(
-        (l) =>
-          (p.contaId === undefined || l.contaId === p.contaId) &&
-          (p.categoriaId === undefined || l.categoriaId === p.categoriaId),
-      ),
+    // Como o serviço: conta, categoria, a janela de datas (inclusive) e o limite.
+    "financas.lancamentos": (p: {
+      contaId?: string;
+      categoriaId?: string;
+      inicio?: string;
+      fim?: string;
+      limite?: number;
+    }) => ({
+      itens: lancamentos
+        .filter(
+          (l) =>
+            (p.contaId === undefined || l.contaId === p.contaId) &&
+            (p.categoriaId === undefined || l.categoriaId === p.categoriaId) &&
+            (p.inicio === undefined || l.data >= p.inicio) &&
+            (p.fim === undefined || l.data <= p.fim),
+        )
+        .sort((a, b) => b.data.localeCompare(a.data))
+        .slice(0, p.limite ?? 100),
       proximo: null,
     }),
+    "financas.obterLancamento": ({ id }: { id: string }) => {
+      const l = lancamentos.find((x) => x.id === id);
+      if (!l) throw new Error("lançamento não encontrado");
+      const outroLado =
+        lancamentos.find(
+          (x) => x.id !== id && x.transferenciaId !== null && x.transferenciaId === l.transferenciaId,
+        ) ?? null;
+      return { lancamento: l, parcelas: [], outroLado, importacao: null };
+    },
     "importacao.perfis": [
       {
         id: "p1",
@@ -456,6 +488,34 @@ describe("Contas e cartões · lista", () => {
       "Limite usado de fatura aberta e 1 fatura seguinte Disponível",
     );
   });
+
+  it("com o modo privacidade, a nova conta não lista os nomes das contas que pagam", async () => {
+    await montar(true);
+    await clicar(botao("Nova conta")!);
+    const nova = detalhe()!;
+    await clicar(todos('[role="radio"]', nova).find((r) => r.textContent === "Cartão")!);
+    expect(todos("label", nova).some((l) => l.textContent === "Paga a fatura com")).toBe(false);
+    expect(texto(nova)).toContain("Paga a fatura com Escolher ao pagar");
+    expect(todos("option", nova).map((o) => o.textContent)).not.toContain("Cooperativa");
+    await escrever(campo("Nome", nova), "Cartão Inter");
+    await escrever(campo("Fecha no dia", nova), "3");
+    await escrever(campo("Vence no dia", nova), "10");
+    await clicar(botao("Criar conta", nova)!);
+    expect(pedidosDe("financas.criarConta")).toEqual([
+      { nome: "Cartão Inter", tipo: "cartao", moeda: "BRL", diaFechamento: 3, diaVencimento: 10 },
+    ]);
+  });
+
+  it("sem os perfis de importação no serviço, a lista abre e o banco do extrato fica só com o atual", async () => {
+    delete falso.servidor["importacao.perfis"];
+    await montar();
+    expect(todos(".contas-abrir")).toHaveLength(7);
+    await clicar(linha("Poupança"));
+    expect(todos("option", campo("Banco do extrato", detalhe()!)).map((o) => o.textContent)).toEqual([
+      "Nenhum",
+      "Nubank",
+    ]);
+  });
 });
 
 describe("Contas e cartões · cadastro e edição", () => {
@@ -522,7 +582,7 @@ describe("Contas e cartões · cadastro e edição", () => {
     expect(texto(por(".contas-fatura", aberto))).toBe(
       "Fatura de dezembro, aberta fecha qui 3 dez, vence qui 10 dez R$ 671,95 Ver faturas",
     );
-    expect(campo<HTMLInputElement>("Limite", aberto).value).toBe("R$ 5.000,00");
+    expect(campo<HTMLInputElement>("Limite", aberto).value).toBe("5.000,00");
 
     await gravar(campo("Fecha no dia", aberto), "40");
     expect(pedidosDe("financas.definirConta")).toEqual([]);
@@ -530,7 +590,7 @@ describe("Contas e cartões · cadastro e edição", () => {
     expect(campo<HTMLInputElement>("Fecha no dia", aberto).value).toBe("3");
 
     await gravar(campo("Fecha no dia", aberto), "5");
-    await gravar(campo("Limite", aberto), "R$ 6.000,00");
+    await gravar(campo("Limite", aberto), "6.000,00");
     await escolher(campo("Paga a fatura com", aberto), "coop");
     expect(pedidosDe("financas.definirConta")).toEqual([
       { id: "cartao-nu", diaFechamento: 5 },
@@ -542,6 +602,29 @@ describe("Contas e cartões · cadastro e edição", () => {
     await tecla(campo("Vence no dia", aberto), "Escape");
     expect(detalhe()).toBeNull();
     expect(document.activeElement).toBe(linha("Cartão Nubank"));
+  });
+
+  it("a conta comum grava o saldo inicial, o dia e o banco ao sair; o saldo ilegível volta", async () => {
+    contas = contas.map((c) => (c.id === "carteira" ? { ...c, moeda: "CHF" } : c));
+    await montar();
+    await clicar(linha("Carteira"));
+    const aberta = detalhe()!;
+    expect(aberta.getAttribute("aria-label")).toBe("Detalhe da conta");
+    // Só o número no campo, com o símbolo ao lado: na conta em franco suíço também se lê.
+    const saldo = campo<HTMLInputElement>("Saldo inicial", aberta);
+    expect(saldo.value).toBe("0,00");
+    expect(saldo.previousElementSibling?.textContent).toBe("CHF");
+    await gravar(saldo, "uns trocados");
+    expect(por('[role="alert"]', aberta)?.textContent).toBe("Escreva o saldo como 1.250,00.");
+    expect(campo<HTMLInputElement>("Saldo inicial", aberta).value).toBe("0,00");
+    await gravar(campo("Saldo inicial", aberta), "1.250,50");
+    await gravar(campo("em", aberta), "2026-11-02");
+    await escolher(campo("Banco do extrato", aberta), "Nubank");
+    expect(pedidosDe("financas.definirConta")).toEqual([
+      { id: "carteira", saldoInicialCentavos: 125_050 },
+      { id: "carteira", saldoInicialEm: "2026-11-02" },
+      { id: "carteira", banco: "Nubank" },
+    ]);
   });
 
   it("arquivar tira dos totais e da lista, mostra a arquivada com Desfazer; desarquivar volta", async () => {
@@ -609,6 +692,15 @@ describe("Contas e cartões · fatura", () => {
       "12/11 Notebook 3/10 Compras R$ 289,90",
     ]);
     expect(texto(por(".fatura-rodape"))).toBe("2 lançamentos até agora · fecha em 12 dias Total R$ 671,95");
+    // O ciclo da fatura: do fechamento menos 92 dias até o fechamento, só os da faturaId dela.
+    expect(pedidosDe("financas.lancamentos")).toContainEqual({
+      contaId: "cartao-nu",
+      inicio: "2026-09-02",
+      fim: "2026-12-03",
+      limite: 500,
+    });
+    // O pagamento da paga vem pelo lado do cartão, com o outro lado: vale para a fatura antiga.
+    expect(pedidosDe("financas.obterLancamento")).toEqual([{ id: "pg-nov-entra" }]);
     expect(recipiente.textContent).toContain("Compra a partir de qui 3 dez já cai na fatura de janeiro.");
 
     await tecla(todos(".fatura-item")[0]!, "ArrowDown");
@@ -693,6 +785,63 @@ describe("Contas e cartões · fatura", () => {
     // O Esc do pagamento fica nele: a fatura continua na tela.
     expect(texto(por(".pagina-titulo"))).toBe("Cartão Cooperativa");
     expect(pedidosDe("financas.pagarFatura")).toEqual([]);
+  });
+
+  it("a fechada sem valor fica “fechada”, não é a da vez e não tem “Pagar fatura”", async () => {
+    faturas = [
+      fatura("coop-dez", "cartao-coop", {
+        fechaEm: "2026-12-15",
+        venceEm: "2026-12-25",
+        totalCentavos: -10_000,
+      }),
+      fatura("coop-nov", "cartao-coop", {
+        mesReferencia: "2026-11",
+        fechaEm: "2026-11-15",
+        venceEm: "2026-11-25",
+        totalCentavos: 0,
+        estado: "fechada",
+      }),
+    ];
+    await montar();
+    expect(texto(linha("Cartão Cooperativa"))).toBe(
+      "Cartão Cooperativa fecha dia 15, vence dia 25 R$ 100,00 fatura aberta",
+    );
+    await abrirFaturas("Cartão Cooperativa");
+    expect(todos(".fatura-item").map((f) => texto(f))).toEqual([
+      "Dezembro R$ 100,00 aberta fecha ter 15 dez",
+      "Novembro R$ 0,00 fechada fechou dom 15 nov",
+    ]);
+    expect(todos(".fatura-item")[0]?.getAttribute("aria-pressed")).toBe("true");
+    await clicar(todos(".fatura-item")[1]!);
+    expect(texto(por(".fatura-cabeca"))).toBe("Fatura de novembro fechada fechou dom 15 nov · nada a pagar");
+    expect(botao("Pagar fatura")).toBeUndefined();
+  });
+
+  it("se os lançamentos da fatura não chegam, diz e tenta de novo", async () => {
+    const lancar = falso.servidor["financas.lancamentos"];
+    falso.servidor["financas.lancamentos"] = () => {
+      throw new Error("serviço ocupado");
+    };
+    await montar();
+    await abrirFaturas("Cartão Nubank");
+    expect(texto(por(".fatura-falhou"))).toBe(
+      "Não consegui abrir os lançamentos da fatura. Nada foi perdido. Tentar de novo",
+    );
+    falso.servidor["financas.lancamentos"] = lancar;
+    await clicar(botao("Tentar de novo")!);
+    expect(por(".fatura-falhou")).toBeNull();
+    expect(todos(".fatura-linha")).toHaveLength(2);
+  });
+
+  it("com o modo privacidade, a fatura e o pagamento não mostram nomes nem valores", async () => {
+    await montar(true);
+    await abrirFaturas("Cartão Cooperativa");
+    await clicar(botao("Pagar fatura")!);
+    const visto = semMascarado(recipiente) ?? "";
+    expect(visto).not.toMatch(/R\$|Cooperativa|Mercado/);
+    expect(
+      todos("option", campo("Sai de", por('form[aria-label="Pagar fatura"]')!)).map((o) => o.textContent),
+    ).toEqual(["Conta corrente", "Conta corrente", "Poupança", "Carteira"]);
   });
 
   it("“Editar cartão” volta à lista com o cartão aberto", async () => {
