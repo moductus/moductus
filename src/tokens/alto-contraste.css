@@ -38,6 +38,9 @@
   .lanc-sem-categoria-filtro[aria-pressed="true"],
   .lanc[data-aberta] .lanc-abrir,
   .contas-linha[data-aberta] .contas-abrir,
+  .orc-linha[data-aberta] .orc-abrir,
+  li[data-aberta] > .cat-linha,
+  .cat-regra[data-aberta],
   .fatura-item[aria-pressed="true"],
   .comp-numero,
   .botao--primario:not(:disabled),
@@ -55,6 +58,8 @@
   /* O lançamento aberto e o "Sem categoria" ligado: o que está dentro segue o HighlightText. */
   .lanc[data-aberta] .lanc-abrir *,
   .contas-linha[data-aberta] .contas-abrir *,
+  li[data-aberta] > .cat-linha *,
+  .cat-regra[data-aberta] *,
   .fatura-item[aria-pressed="true"] *,
   .lanc-sem-categoria-filtro[aria-pressed="true"] * {
     border-color: currentColor;
@@ -65,6 +70,12 @@
   .contas-linha[data-aberta] .contas-ponto-aviso,
   .fatura-item[aria-pressed="true"] .fatura-ponto {
     background: HighlightText;
+  }
+
+  /* A linha aberta do orçamento: além do nome, o contorno da linha inteira. */
+  .orc-linha[data-aberta] {
+    outline: var(--espessura-foco) solid Highlight;
+    outline-offset: var(--recuo-foco-interno);
   }
 
   /* O time aberto no painel: o grupo inteiro ganha contorno (as cabeças mantêm as cores). */
@@ -158,6 +169,19 @@
     forced-color-adjust: none;
     border-color: Highlight;
     background: Highlight;
+  }
+
+  /* ---------- cores de categoria: ficam como são, com contorno; a marcada ganha o anel ---------- */
+  .cat-cor,
+  .orc-cor,
+  .cat-amostra {
+    forced-color-adjust: none;
+    border: var(--espessura-borda) solid CanvasText;
+  }
+
+  .cat-amostra[aria-checked="true"],
+  .cat-amostra:focus-visible {
+    outline-color: Highlight;
   }
 
   /* ---------- desenhos: ficam com as próprias cores, como imagem ---------- */
