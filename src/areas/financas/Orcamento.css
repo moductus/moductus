@@ -1,0 +1,386 @@
+/* Finanças · Orçamento (OrcamentoEditar.dc.html). A página, os totais, o mês e o detalhe ao lado
+   são os dos Lançamentos (Lancamentos.css); aqui a tabela, a fala da Tula e os dois formulários. */
+
+/* "Já foi" no tom de quanto do limite passou contra quanto do mês passou. */
+.orc-total-valor[data-situacao="alerta"] .valor {
+  color: var(--aviso);
+}
+
+.orc-total-valor[data-situacao="estourado"] .valor {
+  color: var(--perigo);
+}
+
+/* ---------- A fala da Tula ---------- */
+.orc-sugestao {
+  padding: var(--esp-12) var(--esp-14);
+  border: var(--espessura-borda) solid var(--borda);
+  border-radius: var(--raio-cartao);
+  background: var(--fundo-cartao);
+}
+
+/* ---------- Tabela ---------- */
+.orc-tabela {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.orc-colunas,
+.orc-linha {
+  display: grid;
+  grid-template-columns:
+    minmax(0, 1fr) var(--largura-col-foi-orc) var(--largura-col-limite-orc)
+    var(--largura-col-vale-orc) var(--largura-col-alerta-orc);
+  gap: var(--esp-16);
+  align-items: center;
+  padding: 0 var(--esp-10);
+}
+
+.orc-tabela[data-com-detalhe] .orc-colunas,
+.orc-tabela[data-com-detalhe] .orc-linha {
+  grid-template-columns: minmax(0, 1fr) minmax(0, var(--largura-col-foi-orc)) var(--largura-col-limite-orc);
+}
+
+.orc-colunas {
+  padding-bottom: var(--esp-6);
+  border-bottom: var(--espessura-borda) solid var(--borda);
+  font-size: var(--tipo-12);
+  color: var(--texto-3);
+}
+
+.orc-colunas-limite,
+.orc-colunas-alerta,
+.orc-limite,
+.orc-alerta {
+  justify-self: end;
+  text-align: end;
+}
+
+.orc-linhas {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.orc-linha {
+  min-height: var(--altura-linha-orc);
+  border-bottom: var(--espessura-borda) solid var(--borda);
+  font-size: var(--tipo-13);
+}
+
+/* A categoria aberta no detalhe: fundo ativo e o traço do destaque, como o lançamento aberto. */
+.orc-linha[data-aberta] {
+  border-bottom-color: transparent;
+  border-radius: var(--raio-controle);
+  background: var(--fundo-ativo);
+  box-shadow: var(--sombra-linha-aberta-area) var(--destaque);
+}
+
+.orc-nome {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-10);
+  min-width: 0;
+}
+
+.orc-nome[data-filha] {
+  padding-left: var(--recuo-subcategoria);
+}
+
+.orc-cor {
+  flex: none;
+  width: var(--tamanho-cor-categoria);
+  height: var(--tamanho-cor-categoria);
+  border-radius: var(--raio-cor-categoria);
+}
+
+.orc-cor[data-sem-cor] {
+  background: var(--texto-apagado);
+}
+
+/* A filha fica sem o quadradinho: a cor é a da mãe, logo acima. */
+.orc-cor[data-oculta] {
+  display: none;
+}
+
+.orc-abrir,
+.orc-nome-mae {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.orc-abrir {
+  padding: 0;
+  border: 0;
+  border-radius: var(--raio-caixa);
+  background: transparent;
+  color: var(--texto);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.orc-abrir:hover {
+  text-decoration: underline;
+}
+
+.orc-abrir:focus-visible {
+  outline: var(--espessura-foco) solid var(--cor-foco);
+  outline-offset: var(--recuo-foco);
+}
+
+.orc-nome-mae {
+  font-weight: var(--peso-forte);
+}
+
+.orc-foi {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-4);
+  min-width: 0;
+}
+
+.orc-foi-linha {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--esp-8);
+  font-size: var(--tipo-11);
+}
+
+.orc-foi-numeros {
+  overflow: hidden;
+  font-family: var(--fonte-mono);
+  color: var(--texto-2);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.orc-estado {
+  flex: none;
+  color: var(--texto-3);
+  white-space: nowrap;
+}
+
+.orc-estado[data-tipo="passou"] {
+  color: var(--perigo);
+}
+
+.orc-estado[data-tipo="alerta"] {
+  color: var(--aviso);
+}
+
+.orc-limite-entrada {
+  box-sizing: border-box;
+  width: var(--largura-col-limite-orc);
+  height: var(--altura-limite-orc);
+  padding: 0 var(--esp-10);
+  border: var(--espessura-borda) solid var(--borda-forte);
+  border-radius: var(--raio-controle);
+  background: var(--fundo-campo);
+  color: var(--texto);
+  font-family: var(--fonte-mono);
+  font-size: var(--tipo-12);
+  text-align: end;
+}
+
+.orc-limite-entrada:hover {
+  border-color: var(--texto-3);
+}
+
+.orc-limite-entrada:focus-visible {
+  border-color: var(--cor-foco);
+  outline: var(--espessura-borda) solid var(--cor-foco);
+}
+
+.orc-limite-entrada[aria-invalid] {
+  border-color: var(--perigo);
+}
+
+.orc-limite-fixo,
+.orc-soma {
+  font-family: var(--fonte-mono);
+  font-size: var(--tipo-12);
+  color: var(--texto-2);
+  white-space: nowrap;
+}
+
+.orc-vale {
+  font-size: var(--tipo-12);
+  color: var(--texto-3);
+  white-space: nowrap;
+}
+
+.orc-vale[data-do-mes] {
+  color: var(--texto);
+}
+
+.orc-alerta {
+  font-family: var(--fonte-mono);
+  font-size: var(--tipo-11);
+  color: var(--texto-3);
+}
+
+.orc-rodape {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--esp-8);
+  padding: 0 var(--esp-10);
+}
+
+/* ---------- Mudar um limite e remanejar ---------- */
+.orc-form {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--esp-14);
+  min-height: 0;
+}
+
+.orc-cabeca {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-6);
+}
+
+.orc-titulo {
+  margin: 0;
+  font-size: var(--tipo-22);
+  font-weight: var(--peso-forte);
+  letter-spacing: var(--tracado-titulo);
+}
+
+.orc-frase {
+  text-wrap: pretty;
+}
+
+/* O "%" dentro do campo do alerta, à direita do número. */
+.orc-campo {
+  position: relative;
+  display: flex;
+}
+
+.orc-campo > .tarefas-detalhe-entrada {
+  flex: 1;
+}
+
+.orc-campo-sufixo {
+  position: absolute;
+  top: 50%;
+  right: var(--esp-10);
+  transform: translateY(-50%);
+  font-size: var(--tipo-13);
+  color: var(--texto-3);
+  pointer-events: none;
+}
+
+.orc-vale-grupo {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-8);
+}
+
+.orc-vale-opcao {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-10);
+  padding: var(--esp-10) var(--esp-12);
+  border: var(--espessura-borda) solid var(--borda-forte);
+  border-radius: var(--raio-controle);
+  background: transparent;
+  color: var(--texto);
+  font: inherit;
+  font-size: var(--tipo-13);
+  text-align: left;
+  cursor: pointer;
+}
+
+.orc-vale-opcao[aria-checked="true"] {
+  border-color: var(--destaque);
+}
+
+.orc-vale-opcao:focus-visible {
+  outline: var(--espessura-foco) solid var(--cor-foco);
+  outline-offset: var(--recuo-foco);
+}
+
+.orc-vale-bola {
+  flex: none;
+  box-sizing: border-box;
+  width: var(--esp-16);
+  height: var(--esp-16);
+  border: var(--espessura-caixa) solid var(--texto-apagado);
+  border-radius: 50%;
+}
+
+.orc-vale-opcao[aria-checked="true"] .orc-vale-bola {
+  border: var(--esp-5) solid var(--destaque);
+}
+
+.orc-vale-textos {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-2);
+}
+
+.orc-historico,
+.orc-como-fica {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-8);
+  padding: var(--esp-12) var(--esp-14);
+  border: var(--espessura-borda) solid var(--borda);
+  border-radius: var(--raio-cartao);
+  background: var(--fundo-cartao);
+}
+
+.orc-historico-lista {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-6);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.orc-historico-linha {
+  display: grid;
+  grid-template-columns: var(--largura-col-alerta-orc) minmax(0, 1fr) auto;
+  gap: var(--esp-12);
+  align-items: center;
+  font-size: var(--tipo-12);
+  color: var(--texto-2);
+}
+
+.orc-historico-barra .progresso {
+  height: var(--altura-barra-historico-orc);
+}
+
+.orc-historico-valor {
+  font-family: var(--fonte-mono);
+  font-size: var(--tipo-12);
+}
+
+.orc-pontas {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-6);
+}
+
+.orc-ponta-estado {
+  padding-left: var(--esp-4);
+}
+
+.orc-ponta-estado[data-tipo="passou"] {
+  color: var(--perigo);
+}
+
+.orc-seta {
+  align-self: center;
+  color: var(--texto-3);
+}
