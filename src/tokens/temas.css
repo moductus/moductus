@@ -397,6 +397,36 @@
   --altura-linha-esboco: 8px;
   --raio-linha-esboco: 4px;
   --altura-min-bloco-inicio: 150px;
+  /* Finanças · orçamento e categorias (OrcamentoEditar.dc.html, CategoriasRegras.dc.html): as oito
+     cores de categoria, as mesmas nos três temas (a categoria guarda a chave); o quadradinho de 10
+     com canto de 3, a amostra de cor de 26 com o anel de 2 por fora, o recuo de 18 da subcategoria;
+     as colunas do orçamento (já foi de 320, limite de 118, vale de 96, alerta de 56), a linha de 44,
+     o campo do limite de 30, o mês do histórico de 70 e a barra dele de 6; a coluna das regras de 96 e
+     a dos botões de 64, e a linha da regra de 52 */
+  --categoria-areia: #c9974d;
+  --categoria-azul: #7590c6;
+  --categoria-terra: #c67757;
+  --categoria-verde: #6ca283;
+  --categoria-vermelho: #b4443c;
+  --categoria-musgo: #3f7f5c;
+  --categoria-anil: #46639f;
+  --categoria-cinza: #8a8983;
+  --tamanho-cor-categoria: 10px;
+  --raio-cor-categoria: 3px;
+  --tamanho-amostra-cor: 26px;
+  --anel-amostra-cor: 2px;
+  --recuo-subcategoria: 18px;
+  --largura-col-foi-orc: 320px;
+  --largura-col-limite-orc: 118px;
+  --largura-col-vale-orc: 96px;
+  --largura-col-alerta-orc: 56px;
+  --altura-linha-orc: 44px;
+  --altura-limite-orc: 30px;
+  --largura-col-mes-historico-orc: 70px;
+  --altura-barra-historico-orc: 6px;
+  --largura-col-vezes-regra: 96px;
+  --largura-col-botoes-regra: 64px;
+  --altura-linha-regra: 52px;
   /* Finanças · comprovante (Comprovante.dc.html): a bolinha de 18 que liga o campo ao trecho
      lido, o texto lido numa folha de até 340, e a imagem ilegível de 150 desfocada a 2,5 */
   --tamanho-numero-trecho: 18px;

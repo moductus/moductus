@@ -2,9 +2,11 @@ import { Botao } from "../../componentes/Botao.tsx";
 import type { Destino } from "../areas.ts";
 import { ListaNavegacao } from "../ListaNavegacao.tsx";
 import { EstadoVazio, Pagina } from "../Pagina.tsx";
+import { Categorias } from "./Categorias.tsx";
 import { Comprovante } from "./Comprovante.tsx";
 import { Contas } from "./Contas.tsx";
 import { Lancamentos } from "./Lancamentos.tsx";
+import { Orcamento } from "./Orcamento.tsx";
 import {
   eIdSecaoFinancas,
   nomeDaSecao,
@@ -46,6 +48,10 @@ export function Financas({ secao, ir }: PropsFinancas) {
         <Lancamentos ir={ir} />
       ) : ativa === "visao" ? (
         <VisaoDoMes ir={ir} />
+      ) : ativa === "orcamento" ? (
+        <Orcamento />
+      ) : ativa === "categorias" ? (
+        <Categorias ir={ir} />
       ) : ativa === "contas" ? (
         <Contas ir={ir} />
       ) : ativa === "comprovante" ? (
