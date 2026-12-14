@@ -299,7 +299,9 @@ describe("Orçamento · o mês", () => {
     expect(texto(por(".orc-estado", linhaDe("Contas")))).toBe("91%, alerta em 90%");
     expect(texto(por(".orc-estado", linhaDe("Lazer")))).toBe("sobram R$ 140,00");
     expect(por<HTMLInputElement>("input", linhaDe("Transporte"))?.value).toBe("R$ 400,00");
-    expect(por("input", linhaDe("Mercado"))?.getAttribute("aria-label")).toBe("Limite de Casa › Mercado");
+    expect(por("input", linhaDe("Mercado"))?.getAttribute("aria-label")).toBe(
+      "Limite de Casa › Mercado, todo mês",
+    );
     expect(todos(".orc-vale").map((v) => v.textContent)).toEqual([
       "",
       "todo mês",
@@ -363,7 +365,7 @@ describe("Orçamento · o mês", () => {
 });
 
 describe("Orçamento · mudar um limite", () => {
-  it("abre a categoria com o mês, o histórico e a frase do alerta; daqui em diante grava o de todo mês", async () => {
+  it("abre a categoria com o mês, o histórico e a frase do alerta; todo mês grava a linha de todo mês", async () => {
     await montar();
     await clicar(por('[aria-label="Mudar o limite de Transporte"]')!);
     const painel = detalhe()!;
@@ -379,7 +381,7 @@ describe("Orçamento · mudar um limite", () => {
     );
     const opcoes = todos('[role="radio"]', painel);
     expect(opcoes.map((o) => [texto(o), o.getAttribute("aria-checked")])).toEqual([
-      ["Novembro e os próximos meses o novo limite passa a valer todo mês", "true"],
+      ["Todo mês vale em qualquer mês sem limite próprio", "true"],
       ["Só novembro em dezembro volta para R$ 400,00", "false"],
     ]);
 
@@ -391,7 +393,7 @@ describe("Orçamento · mudar um limite", () => {
     expect(texto(por(".orc-frase", painel))).toBe(
       "Com R$ 450, o alerta vem em R$ 315,00, e Transporte continua no aviso.",
     );
-    await enviar("Salvar R$ 450 a partir de novembro");
+    await enviar("Salvar R$ 450 para todo mês");
     expect(pedidosDe("financas.definirOrcamento")).toEqual([
       { categoriaId: "transporte", limiteCentavos: 45_000, alertaPercentual: 70, mes: null },
     ]);
@@ -399,7 +401,7 @@ describe("Orçamento · mudar um limite", () => {
     expect(detalhe()).toBeNull();
   });
 
-  it("só este mês grava a linha do mês; daqui em diante numa linha do mês tira a do mês", async () => {
+  it("só este mês grava a linha do mês; todo mês numa linha do mês tira a do mês", async () => {
     await montar();
     await clicar(por('[aria-label="Mudar o limite de Transporte"]')!);
     const [daquiEmDiante] = todos('[role="radio"]', detalhe()!);
@@ -414,13 +416,13 @@ describe("Orçamento · mudar um limite", () => {
       mes: "2026-11",
     });
 
-    // Compras vale só em novembro: a escolha começa aí, e daqui em diante tira a linha do mês.
+    // Compras vale só em novembro: a escolha começa aí, e todo mês tira a linha do mês.
     await clicar(por('[aria-label="Mudar o limite de Compras"]')!);
     const opcoes = todos('[role="radio"]', detalhe()!);
     expect(opcoes.map((o) => o.getAttribute("aria-checked"))).toEqual(["false", "true"]);
     expect(texto(opcoes[1])).toBe("Só novembro em dezembro volta para R$ 300,00");
     await clicar(opcoes[0]!);
-    await enviar("Salvar R$ 350 a partir de novembro");
+    await enviar("Salvar R$ 350 para todo mês");
     expect(pedidosDe("financas.definirOrcamento").at(-1)).toEqual({
       categoriaId: "compras",
       limiteCentavos: 35_000,
@@ -428,6 +430,29 @@ describe("Orçamento · mudar um limite", () => {
       mes: null,
     });
     expect(pedidosDe("financas.removerOrcamento")).toEqual([{ id: "o-compras-nov" }]);
+  });
+
+  it("todo mês numa linha do mês: tira a do mês só se o de todo mês gravar, e avisa se só a segunda falhar", async () => {
+    falso.servidor["financas.definirOrcamento"] = () => {
+      throw new RecusaDoServico("o serviço recusou");
+    };
+    await montar();
+    await clicar(por('[aria-label="Mudar o limite de Compras"]')!);
+    await clicar(todos('[role="radio"]', detalhe()!)[0]!);
+    await enviar("Salvar R$ 350 para todo mês");
+    expect(pedidosDe("financas.removerOrcamento")).toEqual([]);
+    expect(texto(por('[role="alert"]', detalhe()!))).toBe("O serviço recusou");
+
+    responder();
+    falso.servidor["financas.removerOrcamento"] = () => {
+      throw new Error("caiu");
+    };
+    await enviar("Salvar R$ 350 para todo mês");
+    expect(pedidosDe("financas.removerOrcamento")).toEqual([{ id: "o-compras-nov" }]);
+    expect(texto(por('[role="alert"]', detalhe()!))).toBe(
+      "O limite de todo mês foi salvo, mas o só de novembro continua valendo neste mês. Salve de novo para tirá-lo.",
+    );
+    expect(detalhe()).not.toBeNull();
   });
 
   it("pôr limite numa categoria: escolhe entre as que não têm, e diz o que falta", async () => {
@@ -441,10 +466,10 @@ describe("Orçamento · mudar um limite", () => {
     await escolher(lista, "educacao");
     await escrever(campo("Limite", painel), "200");
     await escrever(campo("Alerta em", painel), "120");
-    await enviar("Salvar R$ 200 a partir de novembro");
+    await enviar("Salvar R$ 200 para todo mês");
     expect(texto(por('[role="alert"]', painel))).toBe("O alerta vai de 1% a 100% do limite.");
     await escrever(campo("Alerta em", painel), "90");
-    await enviar("Salvar R$ 200 a partir de novembro");
+    await enviar("Salvar R$ 200 para todo mês");
     expect(pedidosDe("financas.definirOrcamento")).toEqual([
       { categoriaId: "educacao", limiteCentavos: 20_000, alertaPercentual: 90, mes: null },
     ]);
@@ -477,7 +502,7 @@ describe("Orçamento · remanejar", () => {
       "passou R$ 80,00",
     ]);
     expect(texto(por(".orc-como-fica", painel))).toBe(
-      "Como fica em novembro Lazer R$ 300 → R$ 220 Casa › Mercado R$ 600 → R$ 680 Só novembro muda. Em dezembro, os dois voltam ao limite de todo mês.",
+      "Como fica em novembro Lazer R$ 300 → R$ 220 Casa › Mercado R$ 600 → R$ 680 Só novembro muda. Em dezembro, os dois voltam ao que valia antes.",
     );
     await enviar("Remanejar R$ 80");
     const pelaArea = pedidosDe("financas.remanejar");
@@ -513,7 +538,7 @@ describe("Orçamento · remanejar", () => {
 
   it("remanejar à mão: diz o que falta, e a recusa do serviço aparece no painel", async () => {
     falso.servidor["financas.remanejar"] = () => {
-      throw new RecusaDoServico("o valor passa do limite da categoria de onde ele sai neste mês (R$ 300,00)");
+      throw new RecusaDoServico("o orçamento de novembro mudou: confira os limites");
     };
     await montar();
     await clicar(botao("Remanejar")!);
@@ -524,15 +549,40 @@ describe("Orçamento · remanejar", () => {
     await escolher(campo("Tira de", painel), "lazer");
     await escolher(campo("Põe em", painel), "educacao");
     expect(texto(por(".orc-ponta-estado[data-tipo]", painel))).toBe("sobram R$ 140,00");
-    expect(texto(por(".orc-como-fica", painel))).toContain("Educação sem limite → R$ 400");
-    await enviar("Remanejar R$ 400");
-    expect(pedidosDe("financas.remanejar")).toEqual([
-      { deCategoriaId: "lazer", paraCategoriaId: "educacao", mes: "2026-11", valorCentavos: 40_000 },
-    ]);
-    expect(texto(por('[role="alert"]', painel))).toBe(
-      "O valor passa do limite da categoria de onde ele sai neste mês (R$ 300,00)",
+    // Mais do que o limite de onde sai: nada de limite negativo, só o quanto dá.
+    expect(por(".orc-como-fica", painel)).toBeNull();
+    expect(texto(por(".orc-tira-ate", painel))).toBe(
+      "Lazer tem R$ 300 de limite em novembro: dá para tirar até isso.",
     );
+    await escrever(campo("Valor", painel), "200");
+    expect(texto(por(".orc-como-fica", painel))).toBe(
+      "Como fica em novembro Lazer R$ 300 → R$ 100 Educação sem limite → R$ 200 Só novembro muda. Em dezembro, Lazer volta ao que valia e Educação fica sem limite de novo.",
+    );
+    await enviar("Remanejar R$ 200");
+    expect(pedidosDe("financas.remanejar")).toEqual([
+      { deCategoriaId: "lazer", paraCategoriaId: "educacao", mes: "2026-11", valorCentavos: 20_000 },
+    ]);
+    expect(texto(por('[role="alert"]', painel))).toBe("O orçamento de novembro mudou: confira os limites");
     expect(detalhe()).not.toBeNull();
     expect(auditar(recipiente)).toEqual([]);
+  });
+
+  it("com o modo privacidade, o valor da fala vem mascarado e trancado; o Remanejar vazio se escreve", async () => {
+    await montar(true);
+    await clicar(botao("Remanejar", por(".orc-sugestao")!)!);
+    let painel = detalhe()!;
+    expect(por("input", painel)).toBeNull();
+    expect(por(".lanc-valor-grande", painel)?.hasAttribute("data-mascarado")).toBe(true);
+    expect(todos(".valor", painel).every((v) => v.hasAttribute("data-mascarado"))).toBe(true);
+    await enviar("Remanejar");
+    expect(pedidosDe("financas.remanejar")).toEqual([
+      { deCategoriaId: "lazer", paraCategoriaId: "mercado", mes: "2026-11", valorCentavos: 8_000 },
+    ]);
+    expect(auditar(recipiente)).toEqual([]);
+
+    await clicar(botao("Remanejar")!);
+    painel = detalhe()!;
+    await escrever(campo("Valor", painel), "50");
+    expect(campo<HTMLInputElement>("Valor", painel).value).toBe("50");
   });
 });

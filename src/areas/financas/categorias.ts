@@ -166,12 +166,9 @@ export function regrasDaCategoria(
 }
 
 /** Sem acento e em caixa alta, como o serviço compara a descrição com o padrão. */
+/** Como o serviço compara (normalizarTexto): sem acento, em maiúsculas e com os espaços colapsados. */
 const normalizar = (texto: string) =>
-  texto
-    .normalize("NFD")
-    .replace(/\p{Diacritic}/gu, "")
-    .toUpperCase()
-    .trim();
+  texto.normalize("NFD").replace(/\p{M}/gu, "").toLocaleUpperCase("pt-BR").replace(/\s+/g, " ").trim();
 
 /**
  * Os lançamentos em que o padrão bate, da busca por texto (que acha "contém"): o "começa com" ainda

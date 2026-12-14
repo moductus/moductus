@@ -1,11 +1,5 @@
-import {
-  formatarCentavos,
-  lerValor,
-  type Categoria,
-  type PedidoRemanejar,
-  type SituacaoOrcamento,
-} from "@moductus/contrato";
-import type { EstadoConexao } from "@moductus/contrato/cliente";
+import { formatarCentavos, lerValor, type Categoria, type PedidoRemanejar } from "@moductus/contrato";
+import { RecusaDoServico, type EstadoConexao } from "@moductus/contrato/cliente";
 import {
   useEffect,
   useId,
@@ -18,7 +12,7 @@ import {
 import { Botao } from "../../componentes/Botao.tsx";
 import { FalaAgente } from "../../componentes/FalaAgente.tsx";
 import { usePrivacidade } from "../../componentes/privacidade.ts";
-import { Progresso, type TomProgresso } from "../../componentes/Progresso.tsx";
+import { Progresso } from "../../componentes/Progresso.tsx";
 import { Valor } from "../../componentes/Valor.tsx";
 import { useServico } from "../../nativo/eventos.ts";
 import { servico, useCanal } from "../../servico/conexao.ts";
@@ -49,9 +43,11 @@ import {
   pedirDesfazerRemanejar,
   pedirRemanejar,
   percentualDoMes,
+  previaDoRemanejar,
   semLimite,
   situacaoCom,
   sugestaoDeRemanejar,
+  tomDoOrcamento,
   useContextoDaCategoria,
   useOrcamento,
   valorDoAlerta,
@@ -68,8 +64,6 @@ import "../../janelas/painel/Dia.css";
 /** O alerta que a linha nova ganha quando ninguém escolhe outro (o padrão do serviço). */
 const ALERTA_INICIAL = 80;
 
-const TOM: Record<SituacaoOrcamento, TomProgresso> = { ok: "sucesso", alerta: "aviso", estourado: "perigo" };
-
 type Aberto =
   | { tipo: "limite"; categoriaId: string }
   | { tipo: "novo" }
@@ -83,7 +77,7 @@ function Quantia({ centavos }: { centavos: number }) {
 /** "faltam 9 dias", "falta 1 dia". */
 const textoDosDias = (n: number) => (n === 1 ? "falta 1 dia" : `faltam ${n} dias`);
 
-/** "Mês" com a primeira em maiúscula, para começar a frase ("Novembro e os próximos meses"). */
+/** "Mês" com a primeira em maiúscula, para começar a frase ("Novembro"). */
 const capitalizado = (texto: string) => `${texto.charAt(0).toUpperCase()}${texto.slice(1)}`;
 
 /**
@@ -329,7 +323,7 @@ export function SugestaoRemanejar({ sugestao, categorias, aoRemanejar, aoDeixar,
       <FalaAgente
         agente="tula"
         estado="esperando"
-        tamanho={26}
+        tamanho="faixa"
         acao={
           <>
             <Botao
@@ -467,7 +461,7 @@ function LinhaDoOrcamento({
   aberta: boolean;
   aoAbrir: () => void;
 }) {
-  const tom: TomProgresso = l.estado.tipo === "no-limite" ? "neutro" : TOM[l.situacao];
+  const tom = tomDoOrcamento(l.situacao, l.gastoCentavos, l.limiteCentavos);
   const cor = corDaCategoria(l.cor);
   const marca = (
     <span
@@ -534,7 +528,7 @@ function LinhaDoOrcamento({
 }
 
 /**
- * O limite muda no lugar, para o que a linha já vale (todo mês, ou só este mês): grava ao sair ou no
+ * O limite muda no lugar, para o que a linha já vale (todo mês ou só este mês): grava ao sair ou no
  * Enter; o Esc volta ao gravado. O que não dá para ler, ou o que o serviço recusou, volta também.
  * Com o modo privacidade, o limite aparece mascarado e não se edita aqui.
  */
@@ -576,7 +570,7 @@ function LimiteNoLugar({ linha: l, mes }: { linha: LinhaDaTela; mes: string }) {
       <input
         ref={campo}
         className="orc-limite-entrada"
-        aria-label={`Limite de ${l.nomeCompleto}`}
+        aria-label={`Limite de ${l.nomeCompleto}, ${linha.doMes ? `só ${nomeDoMes(mes)}` : "todo mês"}`}
         aria-invalid={erro !== null || undefined}
         title={erro ?? undefined}
         defaultValue={escrito}
@@ -633,10 +627,10 @@ interface PropsMudarLimite {
 }
 
 /**
- * Mudar um limite (OrcamentoEditar.dc.html): o limite e o alerta, e se vale só para este mês ou daqui
- * em diante, com o gasto dos três meses antes. "Daqui em diante" grava o limite de todo mês e, se o
- * mês tinha o dele, tira o do mês, para o novo valer já. Sem categoria, é o "Pôr limite numa
- * categoria", com a escolha no alto.
+ * Mudar um limite (OrcamentoEditar.dc.html): o limite e o alerta, e se vale todo mês ou só este, com
+ * o gasto dos três meses antes. "Todo mês" grava o limite de todo mês, que vale em qualquer mês sem
+ * limite próprio (o serviço não tem "a partir de"); se este mês tinha o dele, tira esse depois, para
+ * o novo valer já. Sem categoria, é o "Pôr limite numa categoria", com a escolha no alto.
  */
 function MudarLimite({ canal, dados, categoriaInicial, hoje, aoFechar }: PropsMudarLimite) {
   const { orcamento, categorias, resumo } = dados;
@@ -680,8 +674,17 @@ function MudarLimite({ canal, dados, categoriaInicial, hoje, aoFechar }: PropsMu
     gravacao.gravar(async () => {
       if (vale === "so") return servico.pedir("financas.definirOrcamento", { ...definicao, mes });
       await servico.pedir("financas.definirOrcamento", { ...definicao, mes: null });
-      // A linha do mês venceria a de todo mês: sai, para o limite novo valer já neste mês.
-      if (atual?.doMes) await servico.pedir("financas.removerOrcamento", { id: atual.orcamentoId });
+      // A linha do mês venceria a de todo mês: sai, para o limite novo valer já neste mês. Só depois
+      // de o de todo mês gravar; se só esta falhar, o aviso diz o que ficou.
+      if (atual?.doMes) {
+        try {
+          await servico.pedir("financas.removerOrcamento", { id: atual.orcamentoId });
+        } catch {
+          throw new RecusaDoServico(
+            `o limite de todo mês foi salvo, mas o só de ${nomeDoMes(mes)} continua valendo neste mês. Salve de novo para tirá-lo.`,
+          );
+        }
+      }
     }, aoFechar);
   };
 
@@ -691,8 +694,8 @@ function MudarLimite({ canal, dados, categoriaInicial, hoje, aoFechar }: PropsMu
   const opcoesVale: { valor: Vale; nome: string; nota: ReactNode }[] = [
     {
       valor: "todos",
-      nome: `${capitalizado(nomeDoMes(mes))} e os próximos meses`,
-      nota: "o novo limite passa a valer todo mês",
+      nome: "Todo mês",
+      nota: "vale em qualquer mês sem limite próprio",
     },
     {
       valor: "so",
@@ -738,7 +741,7 @@ function MudarLimite({ canal, dados, categoriaInicial, hoje, aoFechar }: PropsMu
                 rotulo={`Orçamento de ${nome}`}
                 valor={Math.min(atual.percentual, 100)}
                 textoValor={`${atual.percentual}%`}
-                tom={TOM[atual.situacao]}
+                tom={tomDoOrcamento(atual.situacao, atual.gastoCentavos, atual.limiteCentavos)}
               />
             </>
           )}
@@ -788,7 +791,7 @@ function MudarLimite({ canal, dados, categoriaInicial, hoje, aoFechar }: PropsMu
               </>
             ) : (
               <>
-                Salvar <Quantia centavos={limiteLido} /> a partir de {nomeDoMes(mes)}
+                Salvar <Quantia centavos={limiteLido} /> para todo mês
               </>
             )}
           </Botao>
@@ -952,6 +955,9 @@ function Remanejar({
   const { orcamento, categorias } = dados;
   const mes = orcamento.mes;
   const gravacao = useGravacao();
+  const mascarado = usePrivacidade();
+  // Com o modo privacidade, o valor que já veio (da fala da Tula) fica trancado; o vazio se escreve.
+  const valorTrancado = mascarado && inicial !== null;
   const [valor, setValor] = useState(
     inicial ? formatarCentavos(inicial.valorCentavos, { semSimbolo: true }) : "",
   );
@@ -967,6 +973,12 @@ function Remanejar({
   const opcoesPara = opcoesDeCategoria(categorias, "gasto").filter((o) => o.valor !== de);
   const origem = linhaDe(de);
   const destino = linhaDe(para);
+  const nomePara = nomeDaCategoria(categorias, para) ?? "";
+  const previa =
+    quantia !== null && origem && para && para !== de
+      ? previaDoRemanejar(origem.limiteCentavos, destino?.limiteCentavos ?? null, quantia)
+      : null;
+  const proximo = nomeDoMes(mesVizinho(mes, 1));
 
   const remanejar = (e: FormEvent) => {
     e.preventDefault();
@@ -989,7 +1001,14 @@ function Remanejar({
   return (
     <PainelDetalhe rotulo="Remanejar entre categorias" alto="Orçamento · remanejar" aoFechar={aoFechar}>
       <form className="orc-form" onSubmit={remanejar} noValidate>
-        <CampoValorNovo valor={valor} aoMudar={setValor} />
+        {valorTrancado && inicial ? (
+          <div className="lanc-valor-campo">
+            <span className="so-leitor">Valor</span>
+            <Valor className="lanc-valor-grande" centavos={inicial.valorCentavos} />
+          </div>
+        ) : (
+          <CampoValorNovo valor={valor} aoMudar={setValor} />
+        )}
         <div className="orc-pontas">
           <ListaSuspensa
             rotulo="Tira de"
@@ -1017,28 +1036,34 @@ function Remanejar({
             </span>
           )}
         </div>
-        {quantia !== null && origem && para && para !== de && (
+        {quantia !== null && origem && previa === null && para && para !== de && (
+          <p className="lanc-rot orc-tira-ate">
+            {origem.nomeCompleto} tem <Quantia centavos={origem.limiteCentavos} /> de limite em{" "}
+            {nomeDoMes(mes)}: dá para tirar até isso.
+          </p>
+        )}
+        {previa && origem && (
           <section className="orc-como-fica" aria-label="Como fica">
             <span className="lanc-rot">Como fica em {nomeDoMes(mes)}</span>
             <ul className="lanc-previa">
               <li className="lanc-previa-linha">
                 <span>{origem.nomeCompleto}</span>
                 <span>
-                  <Quantia centavos={origem.limiteCentavos} /> →{" "}
-                  <Quantia centavos={origem.limiteCentavos - quantia} />
+                  <Quantia centavos={previa.deAntes} /> → <Quantia centavos={previa.deDepois} />
                 </span>
               </li>
               <li className="lanc-previa-linha">
-                <span>{nomeDaCategoria(categorias, para)}</span>
+                <span>{nomePara}</span>
                 <span>
-                  {destino ? <Quantia centavos={destino.limiteCentavos} /> : "sem limite"} →{" "}
-                  <Quantia centavos={(destino?.limiteCentavos ?? 0) + quantia} />
+                  {previa.paraAntes === null ? "sem limite" : <Quantia centavos={previa.paraAntes} />} →{" "}
+                  <Quantia centavos={previa.paraDepois} />
                 </span>
               </li>
             </ul>
             <span className="lanc-rot">
-              Só {nomeDoMes(mes)} muda. Em {nomeDoMes(mesVizinho(mes, 1))}, os dois voltam ao limite de todo
-              mês.
+              {previa.paraAntes === null
+                ? `Só ${nomeDoMes(mes)} muda. Em ${proximo}, ${origem.nomeCompleto} volta ao que valia e ${nomePara} fica sem limite de novo.`
+                : `Só ${nomeDoMes(mes)} muda. Em ${proximo}, os dois voltam ao que valia antes.`}
             </span>
           </section>
         )}

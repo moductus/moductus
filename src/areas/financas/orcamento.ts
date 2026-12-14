@@ -9,6 +9,7 @@ import type {
 } from "@moductus/contrato";
 import type { EstadoConexao } from "@moductus/contrato/cliente";
 import { useCallback, useEffect, useState } from "react";
+import type { TomProgresso } from "../../componentes/Progresso.tsx";
 import { servico } from "../../servico/conexao.ts";
 import { partesDoDia } from "../dia.ts";
 import type { Leitura } from "../leitura.ts";
@@ -233,6 +234,31 @@ export const pedirDesfazerRemanejar = (id: string): Promise<OrcamentoMes> =>
   servico.pedir("financas.desfazerRemanejar", { id });
 
 /** O que acabou de ser remanejado, para a linha do "Desfazer". */
+/**
+ * "Como fica" antes de remanejar: os limites das duas antes e depois. `null` quando o valor passa do
+ * limite de onde sai (o serviço recusa) ou falta alguma ponta; o destino sem limite começa em `null`.
+ */
+export interface PreviaRemanejar {
+  deAntes: number;
+  deDepois: number;
+  paraAntes: number | null;
+  paraDepois: number;
+}
+
+export function previaDoRemanejar(
+  deLimite: number,
+  paraLimite: number | null,
+  valorCentavos: number,
+): PreviaRemanejar | null {
+  if (valorCentavos <= 0 || valorCentavos > deLimite) return null;
+  return {
+    deAntes: deLimite,
+    deDepois: deLimite - valorCentavos,
+    paraAntes: paraLimite,
+    paraDepois: (paraLimite ?? 0) + valorCentavos,
+  };
+}
+
 export interface Remanejado {
   id: string;
   pedido: PedidoRemanejar;
@@ -251,6 +277,15 @@ export function situacaoCom(gasto: number, limite: number, alerta: number): Situ
   if (gasto > limite) return "estourado";
   const percentual = limite === 0 ? (gasto > 0 ? 100 : 0) : Math.round((gasto * 100) / limite);
   return gasto > 0 && percentual >= alerta ? "alerta" : "ok";
+}
+
+/**
+ * A cor da barra, a mesma na tabela e no "Mudar um limite": o gasto igual ao limite é neutro, como
+ * o "no limite" da linha; o resto segue a situação.
+ */
+export function tomDoOrcamento(situacao: SituacaoOrcamento, gasto: number, limite: number): TomProgresso {
+  if (gasto === limite && gasto > 0) return "neutro";
+  return situacao === "estourado" ? "perigo" : situacao === "alerta" ? "aviso" : "sucesso";
 }
 
 /** O fim da frase: o que muda na situação da categoria, ou nada. */

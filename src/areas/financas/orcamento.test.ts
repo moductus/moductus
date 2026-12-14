@@ -5,9 +5,11 @@ import {
   linhasDaTela,
   listaDeNomes,
   mudancaDaSituacao,
+  previaDoRemanejar,
   semLimite,
   situacaoCom,
   sugestaoDeRemanejar,
+  tomDoOrcamento,
   valorDoAlerta,
 } from "./orcamento.ts";
 
@@ -170,6 +172,30 @@ describe("mudar um limite", () => {
     expect(mudancaDaSituacao("ok", "alerta")).toBe("entra no aviso");
     expect(mudancaDaSituacao("ok", "estourado")).toBe("passa do limite");
     expect(mudancaDaSituacao("ok", "ok")).toBeNull();
+  });
+
+  it("a cor da barra: o gasto igual ao limite é neutro, na tabela e no painel", () => {
+    expect(tomDoOrcamento("alerta", 150_000, 150_000)).toBe("neutro");
+    expect(tomDoOrcamento("alerta", 64_000, 70_000)).toBe("aviso");
+    expect(tomDoOrcamento("estourado", 68_000, 60_000)).toBe("perigo");
+    expect(tomDoOrcamento("ok", 0, 0)).toBe("sucesso");
+  });
+
+  it("a prévia do remanejar nunca deixa limite negativo, e o destino sem limite começa sem", () => {
+    expect(previaDoRemanejar(30_000, 60_000, 8_000)).toEqual({
+      deAntes: 30_000,
+      deDepois: 22_000,
+      paraAntes: 60_000,
+      paraDepois: 68_000,
+    });
+    expect(previaDoRemanejar(30_000, null, 30_000)).toEqual({
+      deAntes: 30_000,
+      deDepois: 0,
+      paraAntes: null,
+      paraDepois: 30_000,
+    });
+    expect(previaDoRemanejar(30_000, null, 30_001)).toBeNull();
+    expect(previaDoRemanejar(30_000, null, 0)).toBeNull();
   });
 
   it("os dias que faltam no mês, em mês de 30, 31 e fevereiro", () => {

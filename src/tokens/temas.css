@@ -401,7 +401,7 @@
      cores de categoria, as mesmas nos três temas (a categoria guarda a chave); o quadradinho de 10
      com canto de 3, a amostra de cor de 26 com o anel de 2 por fora, o recuo de 18 da subcategoria;
      as colunas do orçamento (já foi de 320, limite de 118, vale de 96, alerta de 56), a linha de 44,
-     o campo do limite de 30, o alerta de 64 e a barra do histórico de 6; a coluna das regras de 96 e
+     o campo do limite de 30, o mês do histórico de 70 e a barra dele de 6; a coluna das regras de 96 e
      a dos botões de 64, e a linha da regra de 52 */
   --categoria-areia: #c9974d;
   --categoria-azul: #7590c6;
@@ -422,7 +422,7 @@
   --largura-col-alerta-orc: 56px;
   --altura-linha-orc: 44px;
   --altura-limite-orc: 30px;
-  --largura-alerta-orc: 64px;
+  --largura-col-mes-historico-orc: 70px;
   --altura-barra-historico-orc: 6px;
   --largura-col-vezes-regra: 96px;
   --largura-col-botoes-regra: 64px;

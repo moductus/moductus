@@ -258,9 +258,13 @@ li[data-aberta] > .cat-linha {
 }
 
 /* A marcada ganha o anel: o fundo da janela por dentro e o destaque por fora. */
-.cat-amostra[aria-checked="true"],
-.cat-amostra:focus-visible {
+.cat-amostra[aria-checked="true"] {
   outline: var(--anel-amostra-cor) solid var(--destaque);
+  outline-offset: var(--anel-amostra-cor);
+}
+
+.cat-amostra:focus-visible {
+  outline: var(--anel-amostra-cor) solid var(--cor-foco);
   outline-offset: var(--anel-amostra-cor);
 }
 

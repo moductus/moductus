@@ -265,6 +265,13 @@ function campo<T extends HTMLElement>(rotulo: string, dentro: ParentNode): T {
 }
 
 const clicar = (el: HTMLElement) => act(async () => el.click());
+/** O serviço avisa que mudou: a área relê depois de um tique. */
+const avisarMudanca = async (partes: string[]) => {
+  await act(async () => {
+    falso.ouvintes.get("financas.mudou")?.forEach((fn) => fn({ partes }));
+  });
+  await esperar(0);
+};
 const esperar = (ms: number) =>
   act(async () => {
     vi.advanceTimersByTime(ms);
@@ -358,6 +365,16 @@ describe("Categorias e regras · categoria", () => {
     expect(pedidosDe("financas.criarCategoria")).toEqual([
       { nome: "Padaria", tipo: "gasto", categoriaPaiId: "casa", cor: "azul" },
     ]);
+    // Antes de a criada chegar na lista, o "Nova" espera; quando chega, abre a criada.
+    expect(detalhe()?.getAttribute("aria-label")).toBe("Nova categoria");
+    expect((botao("Criar categoria", detalhe()!) as HTMLButtonElement).disabled).toBe(true);
+    falso.servidor["financas.categorias"] = [
+      ...CATEGORIAS,
+      categoria("nova", "Padaria", { categoriaPaiId: "casa", cor: "azul" }),
+    ];
+    await avisarMudanca(["categorias"]);
+    expect(detalhe()?.getAttribute("aria-label")).toBe("Editar a categoria");
+    expect(campo<HTMLInputElement>("Nome da categoria", detalhe()!).value).toBe("Padaria");
   });
 
   it("edita o nome ao sair, a cor e a mãe; quem tem filhas não entra em outra; o tipo não muda", async () => {
@@ -497,6 +514,43 @@ describe("Categorias e regras · regras", () => {
     expect(por(".dia-desfazer")).toBeNull();
   });
 
+  it("apagar pela lista a regra aberta fecha o detalhe; a recusa do serviço aparece e a regra volta", async () => {
+    falso.servidor["financas.apagarRegra"] = () => {
+      throw new RecusaDoServico("a regra mudou enquanto isso");
+    };
+    await montar();
+    await clicar(por('[aria-label="Editar a regra IFOOD"]')!);
+    expect(detalhe()).not.toBeNull();
+    await clicar(por('[aria-label="Apagar a regra IFOOD"]')!);
+    expect(detalhe()).toBeNull();
+    expect(por(".lanc-conteudo")?.hasAttribute("data-com-detalhe")).toBe(false);
+    expect(botao("Nova regra")).toBeDefined();
+    await esperar(DESFAZER_APAGAR_MS);
+    expect(pedidosDe("financas.apagarRegra")).toEqual([{ id: "ifood" }]);
+    expect(texto(por('.cat-coluna [role="alert"]'))).toBe(
+      "A regra IFOOD não saiu: A regra mudou enquanto isso",
+    );
+    expect(linhasDasRegras()).toHaveLength(4);
+  });
+
+  it("a categoria não lista nem leva à regra que está para sair", async () => {
+    await montar();
+    await clicar(por('[aria-label="Apagar a regra MERCADO BOM PRECO"]')!);
+    await clicar(linhaDaCategoria("Mercado"));
+    expect(texto(por(".cat-regras-daqui", detalhe()!))).toBe("1 regra manda para cá PADARIA Ver regras");
+    await clicar(botao("Ver regras", detalhe()!)!);
+    await esperar(0);
+    expect(document.activeElement).toBe(por('[aria-label="Editar a regra PADARIA"]'));
+  });
+
+  it("a nota de arquivar fala de um lançamento no singular", async () => {
+    await montar();
+    await clicar(linhaDaCategoria("Contas"));
+    expect(texto(por(".lanc-rodape-detalhe-nota", detalhe()!))).toBe(
+      "Sai das listas de escolha, do orçamento e das sugestões da Tula. O lançamento fica com ela no histórico.",
+    );
+  });
+
   it("sair da área com uma regra esperando manda apagar na hora", async () => {
     await montar();
     await clicar(por('[aria-label="Apagar a regra IFOOD"]')!);
@@ -538,6 +592,13 @@ describe("Categorias e regras · regras", () => {
     expect(pedidosDe("financas.criarRegra")).toEqual([
       { padrao: "UBER", tipoPadrao: "comeca_com", categoriaId: "transporte" },
     ]);
+    falso.servidor["financas.regras"] = [
+      ...REGRAS,
+      regra("nova", { padrao: "UBER", tipoPadrao: "comeca_com", categoriaId: "transporte" }),
+    ];
+    await avisarMudanca(["regras"]);
+    expect(detalhe()?.getAttribute("aria-label")).toBe("Editar a regra");
+    expect(campo<HTMLInputElement>("Padrão", detalhe()!).value).toBe("UBER");
   });
 
   it("com o modo privacidade, a descrição e o valor dos exemplos ficam mascarados", async () => {

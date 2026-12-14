@@ -28,6 +28,7 @@ import { hojeNoFuso } from "../dia.ts";
 import { LeituraPendente } from "../FaixaNuno.tsx";
 import { EstadoVazio, Pagina } from "../Pagina.tsx";
 import { Entrada, ListaSuspensa, PainelDetalhe, useGravacao } from "../tarefas/PecasDetalhe.tsx";
+import { mensagemDaRecusa } from "../tarefas/tarefas.ts";
 import { haQuanto, useAgora } from "../tempo.ts";
 import {
   CORES_CATEGORIA,
@@ -98,6 +99,8 @@ export function Categorias({ ir }: { ir: (destino: Destino) => void }) {
   const [comArquivadas, setComArquivadas] = useState(false);
   const apagar = useApagarRegra();
   const quemAbriu = useRef<HTMLElement | null>(null);
+  // A criada só abre quando chega na lista; até lá o "Nova" continua aberto, esperando.
+  const [esperando, setEsperando] = useState<{ tipo: "categoria" | "regra"; id: string } | null>(null);
 
   const abrir = (a: Aberto) => {
     if (aberto === null && document.activeElement instanceof HTMLElement) {
@@ -116,7 +119,28 @@ export function Categorias({ ir }: { ir: (destino: Destino) => void }) {
     }, 0);
   };
 
-  const comDetalhe = aberto !== null;
+  const dados = leitura.estado === "pronta" ? leitura.dados : null;
+  const regras = dados ? dados.regras.filter((r) => r.id !== apagar.pendente?.regra.id) : [];
+  const categoriaAberta =
+    dados && aberto?.tipo === "categoria" ? dados.categorias.find((c) => c.id === aberto.id) : undefined;
+  const regraAberta = dados && aberto?.tipo === "regra" ? regras.find((r) => r.id === aberto.id) : undefined;
+  // A aberta sumiu (apagada pela lista, por outra janela): o detalhe fecha em vez de ficar sem nada.
+  const sumiu =
+    dados !== null &&
+    ((aberto?.tipo === "categoria" && !categoriaAberta) || (aberto?.tipo === "regra" && !regraAberta));
+  if (sumiu) setAberto(null);
+  const chegou =
+    dados !== null &&
+    esperando !== null &&
+    (esperando.tipo === "categoria"
+      ? dados.categorias.some((c) => c.id === esperando.id)
+      : dados.regras.some((r) => r.id === esperando.id));
+  if (chegou) {
+    setEsperando(null);
+    setAberto(esperando);
+  }
+
+  const comDetalhe = aberto !== null && !sumiu;
   const acoes = !comDetalhe && (
     <div className="lanc-acoes">
       <Botao onClick={() => abrir({ tipo: "novaRegra" })}>Nova regra</Botao>
@@ -126,8 +150,6 @@ export function Categorias({ ir }: { ir: (destino: Destino) => void }) {
     </div>
   );
 
-  const dados = leitura.estado === "pronta" ? leitura.dados : null;
-  const regras = dados ? dados.regras.filter((r) => r.id !== apagar.pendente?.regra.id) : [];
   const abertaId = aberto?.tipo === "categoria" || aberto?.tipo === "regra" ? aberto.id : null;
   const corpo = dados ? (
     <div className="cat-colunas" data-com-detalhe={comDetalhe || undefined}>
@@ -146,16 +168,23 @@ export function Categorias({ ir }: { ir: (destino: Destino) => void }) {
         agora={agora}
         aberta={aberto?.tipo === "regra" ? abertaId : null}
         aviso={
-          apagar.pendente && (
-            <div className="dia-desfazer" role="status">
-              <span className="dia-desfazer-texto">
-                A regra {apagar.pendente.regra.padrao} saiu. Os lançamentos continuam onde estão.
-              </span>
-              <button type="button" className="dia-link" onClick={apagar.desfazer}>
-                Desfazer
-              </button>
-            </div>
-          )
+          <>
+            {apagar.pendente && (
+              <div className="dia-desfazer" role="status">
+                <span className="dia-desfazer-texto">
+                  A regra {apagar.pendente.regra.padrao} saiu. Os lançamentos continuam onde estão.
+                </span>
+                <button type="button" className="dia-link" onClick={apagar.desfazer}>
+                  Desfazer
+                </button>
+              </div>
+            )}
+            {apagar.falha && (
+              <p className="tarefas-erro" role="alert">
+                A regra {apagar.falha.padrao} não saiu: {apagar.falha.mensagem}
+              </p>
+            )}
+          </>
         }
         aoAbrir={(id) => abrir({ tipo: "regra", id })}
         aoApagar={(r) => {
@@ -173,9 +202,6 @@ export function Categorias({ ir }: { ir: (destino: Destino) => void }) {
     />
   );
 
-  const categoriaAberta =
-    dados && aberto?.tipo === "categoria" ? dados.categorias.find((c) => c.id === aberto.id) : undefined;
-  const regraAberta = dados && aberto?.tipo === "regra" ? regras.find((r) => r.id === aberto.id) : undefined;
   return (
     <>
       <div className="lanc-conteudo" data-com-detalhe={comDetalhe || undefined}>
@@ -192,6 +218,7 @@ export function Categorias({ ir }: { ir: (destino: Destino) => void }) {
           key={categoriaAberta.id}
           categoria={categoriaAberta}
           dados={dados}
+          regras={regras}
           mes={mes}
           agora={agora}
           aoOrcamento={() => ir({ area: "financas", secao: "orcamento" })}
@@ -202,7 +229,8 @@ export function Categorias({ ir }: { ir: (destino: Destino) => void }) {
       {dados && aberto?.tipo === "novaCategoria" && (
         <NovaCategoria
           categorias={dados.categorias}
-          aoCriar={(c) => setAberto({ tipo: "categoria", id: c.id })}
+          esperando={esperando !== null}
+          aoCriar={(c) => setEsperando({ tipo: "categoria", id: c.id })}
           aoFechar={() => fechar()}
         />
       )}
@@ -224,7 +252,8 @@ export function Categorias({ ir }: { ir: (destino: Destino) => void }) {
       {dados && aberto?.tipo === "novaRegra" && (
         <NovaRegra
           categorias={dados.categorias}
-          aoCriar={(r) => setAberto({ tipo: "regra", id: r.id })}
+          esperando={esperando !== null}
+          aoCriar={(r) => setEsperando({ tipo: "regra", id: r.id })}
           aoFechar={() => fechar()}
         />
       )}
@@ -236,12 +265,17 @@ export function Categorias({ ir }: { ir: (destino: Destino) => void }) {
  * Apagar a regra com "Desfazer": o canal não restaura regra, então ela sai da tela na hora e só vai
  * à Lixeira quando o prazo do desfazer acaba (ou quando a área fecha, ou outra regra é apagada).
  * Desfazer antes disso é não mandar nada: a regra fica como estava, com quem criou e as vezes.
+ * Fechar o app no meio do prazo deixa a regra onde estava. Se o serviço recusar, a regra volta à
+ * lista (no serviço ela nunca saiu) e a recusa aparece.
  */
 function useApagarRegra() {
   const [pendente, setPendente] = useState<{ regra: RegraCategoria; ate: number } | null>(null);
+  const [falha, setFalha] = useState<{ padrao: string; mensagem: string } | null>(null);
   const atual = useRef<RegraCategoria | null>(null);
   const enviar = (regra: RegraCategoria) => {
-    servico.pedir("financas.apagarRegra", { id: regra.id }).catch(() => undefined);
+    servico
+      .pedir("financas.apagarRegra", { id: regra.id })
+      .catch((e: unknown) => setFalha({ padrao: regra.padrao, mensagem: mensagemDaRecusa(e) }));
   };
   useEffect(() => {
     if (!pendente) return;
@@ -264,7 +298,9 @@ function useApagarRegra() {
   );
   return {
     pendente,
+    falha,
     apagar: (regra: RegraCategoria) => {
+      setFalha(null);
       if (atual.current && atual.current.id !== regra.id) enviar(atual.current);
       atual.current = regra;
       setPendente({ regra, ate: Date.now() + DESFAZER_APAGAR_MS });
@@ -462,6 +498,7 @@ function ResumoDaCategoria({
 function EditarCategoria({
   categoria: c,
   dados,
+  regras: regrasVivas,
   mes,
   agora,
   aoOrcamento,
@@ -470,6 +507,8 @@ function EditarCategoria({
 }: {
   categoria: Categoria;
   dados: DadosCategorias;
+  /** As regras sem a que está para sair (a do "Desfazer"). */
+  regras: readonly RegraCategoria[];
   mes: string;
   agora: Date;
   aoOrcamento: () => void;
@@ -481,7 +520,7 @@ function EditarCategoria({
     gravacao.gravar(() => servico.pedir("financas.definirCategoria", { id: c.id, ...mudanca }));
   const temFilhas = dados.categorias.some((f) => f.categoriaPaiId === c.id);
   const semeada = ehTransferenciaSemeada(c);
-  const regras = regrasDaCategoria(dados.regras, dados.categorias, c.id);
+  const regras = regrasDaCategoria(regrasVivas, dados.categorias, c.id);
   const linha = dados.orcamento.linhas.find((l) => l.categoriaId === c.id);
   const maes: Opcao[] = maesPossiveis(dados.categorias, c.tipo, c.id).map((m) => ({
     valor: m.id,
@@ -593,9 +632,11 @@ function EditarCategoria({
             {c.arquivada
               ? "Volta às listas de escolha, ao orçamento e às sugestões da Tula."
               : `Sai das listas de escolha, do orçamento e das sugestões da Tula. ${
-                  n
-                    ? `Os ${plural(n, "lançamento fica", "lançamentos ficam")} com ela no histórico.`
-                    : "O histórico fica com ela."
+                  n === 1
+                    ? "O lançamento fica com ela no histórico."
+                    : n
+                      ? `Os ${n} lançamentos ficam com ela no histórico.`
+                      : "O histórico fica com ela."
                 }`}
           </p>
         )}
@@ -647,10 +688,13 @@ function useFocoNoPrimeiro() {
 
 function NovaCategoria({
   categorias,
+  esperando,
   aoCriar,
   aoFechar,
 }: {
   categorias: readonly Categoria[];
+  /** A criada ainda não chegou na lista: o "Criar" espera. */
+  esperando: boolean;
   aoCriar: (c: Categoria) => void;
   aoFechar: () => void;
 }) {
@@ -712,7 +756,7 @@ function NovaCategoria({
         <div className="tarefas-detalhe-espaco" />
         <div className="lanc-novo-rodape">
           <Botao onClick={aoFechar}>Cancelar</Botao>
-          <Botao type="submit" variante="primario" disabled={gravacao.gravando}>
+          <Botao type="submit" variante="primario" disabled={gravacao.gravando || esperando}>
             Criar categoria
           </Botao>
         </div>
@@ -934,10 +978,13 @@ function EditarRegra({
 
 function NovaRegra({
   categorias,
+  esperando,
   aoCriar,
   aoFechar,
 }: {
   categorias: readonly Categoria[];
+  /** A criada ainda não chegou na lista: o "Criar" espera. */
+  esperando: boolean;
   aoCriar: (r: RegraCategoria) => void;
   aoFechar: () => void;
 }) {
@@ -988,7 +1035,7 @@ function NovaRegra({
         <div className="tarefas-detalhe-espaco" />
         <div className="lanc-novo-rodape">
           <Botao onClick={aoFechar}>Cancelar</Botao>
-          <Botao type="submit" variante="primario" disabled={gravacao.gravando}>
+          <Botao type="submit" variante="primario" disabled={gravacao.gravando || esperando}>
             Criar regra
           </Botao>
         </div>

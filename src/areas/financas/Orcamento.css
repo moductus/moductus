@@ -350,7 +350,7 @@
 
 .orc-historico-linha {
   display: grid;
-  grid-template-columns: var(--largura-col-alerta-orc) minmax(0, 1fr) auto;
+  grid-template-columns: var(--largura-col-mes-historico-orc) minmax(0, 1fr) auto;
   gap: var(--esp-12);
   align-items: center;
   font-size: var(--tipo-12);
