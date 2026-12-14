@@ -121,6 +121,12 @@ describe("Sistema", () => {
     for (const area of AREAS) {
       act(() => itemArea(area.id).click());
       expect(areaAtual()).toBe(area.id);
+      // Finanças abre na visão do mês: o título é o mês, com "Finanças" acima, e ela lê o serviço.
+      if (area.id === "financas") {
+        expect(por("main .pagina-data").textContent).toBe("Finanças");
+        expect(por('main [role="status"]').textContent).toBe("Esperando o serviço responder.");
+        continue;
+      }
       expect(por("main h1").textContent).toBe(area.nome);
       // Configurações já funciona: abre na Geral, com opções em vez de estado vazio.
       if (area.id === "configuracoes") {
