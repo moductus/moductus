@@ -18,6 +18,7 @@ import { colunasDeOrigem, DO_USUARIO, type Carimbo } from "../../banco/tabela.ts
 import { novoId } from "../../banco/ulid.ts";
 import { diaNoFuso, diasNoMes } from "../dia/tempo.ts";
 import { paraLancamento, SELECT_LANCAMENTO, type LinhaLancamento } from "./contas.ts";
+import { dividirParaCima } from "./dinheiro.ts";
 
 /**
  * Planos de economia da Tula (DATA.md §3, ADR-0046): cadastrar, editar, pausar, mandar à lixeira,
@@ -30,6 +31,7 @@ export class ErroDosPlanos extends Error {}
 
 export const MENSAGEM_PLANO_NAO_ENCONTRADO = "plano não encontrado";
 export const MENSAGEM_CONTA_NAO_ENCONTRADA = "conta não encontrada";
+export const MENSAGEM_CONTA_EM_REAL = "o plano é em real: o dinheiro dele fica numa conta em real";
 export const MENSAGEM_RETIRADA_MAIOR = "a retirada passa do que está guardado no plano";
 export const MENSAGEM_LANCAMENTO_NAO_ENCONTRADO = "lançamento não encontrado";
 export const MENSAGEM_LANCAMENTO_JA_LIGADO = "o lançamento já está registrado num plano";
@@ -77,7 +79,18 @@ export function aporteSugerido(faltaCentavos: number, prazo: string | null, hoje
   if (prazo < hoje) return { aporteCentavos: null, prazoPassou: true };
   const meses = Math.max(1, mesesInteiros(hoje, prazo));
   const falta = Math.max(0, faltaCentavos);
-  return { aporteCentavos: Math.ceil(falta / meses), prazoPassou: false };
+  return { aporteCentavos: dividirParaCima(falta, meses), prazoPassou: false };
+}
+
+/** O plano concluído não cobra: sem aporte e sem prazo passado, mesmo depois de retirar. */
+export function aporteDoPlano(
+  estado: EstadoPlano,
+  faltaCentavos: number,
+  prazo: string | null,
+  hoje: string,
+): Aporte {
+  if (estado === "concluido") return { aporteCentavos: null, prazoPassou: false };
+  return aporteSugerido(faltaCentavos, prazo, hoje);
 }
 
 // ---------- Repositório ----------
@@ -270,8 +283,11 @@ export class RepositorioPlanos {
     return linha ? paraLancamento(linha) : null;
   }
 
-  contaViva(id: string): boolean {
-    return this.db.prepare("SELECT 1 FROM contas WHERE id = ? AND apagado_em IS NULL").get(id) !== undefined;
+  /** A moeda da conta viva, ou nada quando ela não existe. */
+  moedaDaConta(id: string): string | null {
+    const linha = this.db.prepare("SELECT moeda FROM contas WHERE id = ? AND apagado_em IS NULL").get(id) as
+      { moeda: string } | undefined;
+    return linha?.moeda ?? null;
   }
 
   /** Por `SAVEPOINT`, não `BEGIN`: a área pode ser chamada de dentro de outra transação. */
@@ -341,7 +357,7 @@ export class ServicoPlanos {
         prazo,
         contaId: this.exigirConta(novo.contaId ?? null),
         estado: "ativo",
-        aporteCentavos: aporteSugerido(novo.valorAlvoCentavos, prazo, this.hoje()).aporteCentavos,
+        aporteCentavos: aporteDoPlano("ativo", novo.valorAlvoCentavos, prazo, this.hoje()).aporteCentavos,
       },
       this.instante(),
       carimbo,
@@ -350,17 +366,19 @@ export class ServicoPlanos {
   }
 
   /**
-   * Mudança parcial. `estado` pausa, retoma ou conclui à mão. Sem ele, o alvo baixado até o que já
-   * está guardado conclui o plano, como o movimento que o atinge; subir o alvo não reabre o
-   * concluído (retomar é dizer `ativo`).
+   * Mudança parcial. `estado` pausa, retoma ou conclui à mão. Sem ele, o alvo baixado que cruza o
+   * guardado (antes faltava, agora não falta) conclui o plano, como o movimento que o atinge;
+   * reenviar o alvo já atingido não conclui, e subir o alvo não reabre o concluído (retomar é dizer
+   * `ativo`). A conta é em real; o cartão e a arquivada valem, como nas dívidas.
    */
   definir(mudanca: MudancaPlano, carimbo: Carimbo = DO_USUARIO): Plano {
     const atual = this.exigir(mudanca.id);
     const alvo = mudanca.valorAlvoCentavos ?? atual.valor_alvo_centavos;
     const prazo = mudanca.prazo === undefined ? atual.prazo : mudanca.prazo;
     let estado = mudanca.estado ?? atual.estado;
-    const baixouAteOGuardado = mudanca.valorAlvoCentavos !== undefined && atual.guardado_centavos >= alvo;
-    if (mudanca.estado === undefined && estado !== "concluido" && baixouAteOGuardado) {
+    const faltava = atual.guardado_centavos < atual.valor_alvo_centavos;
+    const cruzouOAlvo = faltava && atual.guardado_centavos >= alvo;
+    if (mudanca.estado === undefined && estado !== "concluido" && cruzouOAlvo) {
       estado = "concluido";
     }
     this.repo.gravar(
@@ -371,7 +389,8 @@ export class ServicoPlanos {
         prazo,
         contaId: mudanca.contaId === undefined ? atual.conta_id : this.exigirConta(mudanca.contaId),
         estado,
-        aporteCentavos: aporteSugerido(alvo - atual.guardado_centavos, prazo, this.hoje()).aporteCentavos,
+        aporteCentavos: aporteDoPlano(estado, alvo - atual.guardado_centavos, prazo, this.hoje())
+          .aporteCentavos,
       },
       this.instante(),
       carimbo,
@@ -421,8 +440,12 @@ export class ServicoPlanos {
           prazo: atual.prazo,
           contaId: atual.conta_id,
           estado: concluiuAgora ? "concluido" : atual.estado,
-          aporteCentavos: aporteSugerido(atual.valor_alvo_centavos - guardado, atual.prazo, this.hoje())
-            .aporteCentavos,
+          aporteCentavos: aporteDoPlano(
+            concluiuAgora ? "concluido" : atual.estado,
+            atual.valor_alvo_centavos - guardado,
+            atual.prazo,
+            this.hoje(),
+          ).aporteCentavos,
         },
         agora,
         carimbo,
@@ -444,7 +467,10 @@ export class ServicoPlanos {
   }
 
   private exigirConta(id: string | null): string | null {
-    if (id !== null && !this.repo.contaViva(id)) throw new ErroDosPlanos(MENSAGEM_CONTA_NAO_ENCONTRADA);
+    if (id === null) return null;
+    const moeda = this.repo.moedaDaConta(id);
+    if (moeda === null) throw new ErroDosPlanos(MENSAGEM_CONTA_NAO_ENCONTRADA);
+    if (moeda !== MOEDA_PADRAO) throw new ErroDosPlanos(MENSAGEM_CONTA_EM_REAL);
     return id;
   }
 
@@ -476,7 +502,7 @@ export class ServicoPlanos {
 /** O que falta e o aporte saem do guardado e de hoje, na hora; o guardado a mais não falta nada. */
 function paraPlano(l: LinhaPlano, hoje: string): Plano {
   const falta = Math.max(0, l.valor_alvo_centavos - l.guardado_centavos);
-  const aporte = aporteSugerido(falta, l.prazo, hoje);
+  const aporte = aporteDoPlano(l.estado, falta, l.prazo, hoje);
   return {
     id: l.id,
     nome: l.nome,

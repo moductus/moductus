@@ -13,6 +13,7 @@ import { RepositorioLancamentos, ServicoLancamentos } from "./lancamentos.ts";
 import {
   aporteSugerido,
   ErroDosPlanos,
+  MENSAGEM_CONTA_EM_REAL,
   MENSAGEM_CONTA_NAO_ENCONTRADA,
   MENSAGEM_LANCAMENTO_EM_REAL,
   MENSAGEM_LANCAMENTO_JA_LIGADO,
@@ -82,6 +83,10 @@ function montar(agora = "2026-12-14T15:00:00.000Z") {
   bancos.push(db);
   let ms = new Date(agora).getTime();
   const relogio = () => new Date(ms++);
+  /** Leva o relógio a outro instante: o aporte e o prazo passado são de quem lê, na hora. */
+  const irPara = (instante: string) => {
+    ms = new Date(instante).getTime();
+  };
   const eventos: MudancaFinancas[] = [];
   const avisos = { mudou: (m: MudancaFinancas) => eventos.push(m) };
   const fuso = () => "America/Sao_Paulo";
@@ -97,7 +102,7 @@ function montar(agora = "2026-12-14T15:00:00.000Z") {
   const corrente = contas.criarConta({ nome: "Nubank", tipo: "corrente" });
   const poupanca = contas.criarConta({ nome: "Poupança", tipo: "poupanca" });
   eventos.length = 0;
-  return { db, servico, contas, lancamentos, eventos, corrente, poupanca };
+  return { db, servico, contas, lancamentos, eventos, corrente, poupanca, irPara };
 }
 
 /** A resposta passa pelo schema de saída do contrato, como no canal. */
@@ -157,6 +162,17 @@ describe("cadastro", () => {
     expect(() => servico.criar({ nome: "X", valorAlvoCentavos: 100, contaId: "nao-existe" })).toThrow(
       MENSAGEM_CONTA_NAO_ENCONTRADA,
     );
+  });
+
+  test("a conta do plano é em real, ao criar e ao definir", () => {
+    const { servico, contas } = montar();
+    const dolar = contas.criarConta({ nome: "Wise", tipo: "corrente", moeda: "USD" });
+    expect(() => servico.criar({ nome: "X", valorAlvoCentavos: 100, contaId: dolar.id })).toThrow(
+      MENSAGEM_CONTA_EM_REAL,
+    );
+    const plano = servico.criar({ nome: "X", valorAlvoCentavos: 100 });
+    expect(() => servico.definir({ id: plano.id, contaId: dolar.id })).toThrow(MENSAGEM_CONTA_EM_REAL);
+    expect(servico.obter({ id: plano.id }).contaId).toBeNull();
   });
 
   test("listar: ativos, pausados e concluídos, o prazo mais perto primeiro", () => {
@@ -266,7 +282,8 @@ describe("guardar e retirar", () => {
     expect(atingiu.plano).toMatchObject({
       estado: "concluido",
       faltaCentavos: 0,
-      aporteMensalSugeridoCentavos: 0,
+      aporteMensalSugeridoCentavos: null,
+      prazoPassou: false,
     });
     const deNovo = servico.movimentar({ id: plano.id, valorCentavos: 5_000 });
     expect(deNovo.concluiuAgora).toBe(false);
@@ -288,6 +305,18 @@ describe("guardar e retirar", () => {
     expect(servico.definir({ id: plano.id, nome: "Viagem longa" }).estado).toBe("ativo");
     servico.definir({ id: plano.id, valorAlvoCentavos: 200_000 });
     expect(servico.movimentar({ id: plano.id, valorCentavos: 100_000 }).concluiuAgora).toBe(true);
+  });
+
+  test("retomado com o alvo atingido, reenviar o mesmo alvo ou subir abaixo do guardado não conclui", () => {
+    const { servico } = montar();
+    const plano = servico.criar({ nome: "Viagem", valorAlvoCentavos: 100_000 });
+    servico.movimentar({ id: plano.id, valorCentavos: 150_000 });
+    servico.definir({ id: plano.id, estado: "ativo" });
+    expect(servico.definir({ id: plano.id, valorAlvoCentavos: 100_000 }).estado).toBe("ativo");
+    expect(servico.definir({ id: plano.id, valorAlvoCentavos: 120_000 }).estado).toBe("ativo");
+    // Cruzar de novo (subir acima do guardado e baixar até ele) conclui.
+    expect(servico.definir({ id: plano.id, valorAlvoCentavos: 200_000 }).estado).toBe("ativo");
+    expect(servico.definir({ id: plano.id, valorAlvoCentavos: 150_000 }).estado).toBe("concluido");
   });
 });
 
@@ -357,6 +386,59 @@ describe("movimento ligado a lançamento", () => {
         MENSAGEM_LANCAMENTO_JA_LIGADO,
       );
     }
+  });
+
+  test("o lançamento ligado a um plano que foi à lixeira não move outro", () => {
+    const { servico, lancamentos, corrente } = montar();
+    const primeiro = servico.criar({ nome: "Primeiro", valorAlvoCentavos: 600_000 });
+    const outro = servico.criar({ nome: "Outro", valorAlvoCentavos: 600_000 });
+    const [pix] = lancamentos.lancar({
+      contaId: corrente.id,
+      data: "2026-12-05",
+      descricao: "PIX",
+      valorCentavos: -50_000,
+    });
+    servico.movimentar({ id: primeiro.id, valorCentavos: 50_000, lancamentoId: pix?.id });
+    servico.apagar({ id: primeiro.id });
+    expect(() => servico.movimentar({ id: outro.id, valorCentavos: 50_000, lancamentoId: pix?.id })).toThrow(
+      MENSAGEM_LANCAMENTO_JA_LIGADO,
+    );
+  });
+});
+
+describe("aporte na leitura", () => {
+  test("o relógio anda: o aporte segue os meses que faltam e, depois do prazo, diz que passou", () => {
+    const { servico, irPara } = montar();
+    const plano = servico.criar({ nome: "Viagem", valorAlvoCentavos: 600_000, prazo: "2027-07-14" });
+    expect(servico.obter({ id: plano.id }).aporteMensalSugeridoCentavos).toBe(85_715);
+    // Em 14/02/2027 faltam 5 meses: 600.000 ÷ 5 = 120.000.
+    irPara("2027-02-14T15:00:00.000Z");
+    expect(servico.obter({ id: plano.id })).toMatchObject({
+      aporteMensalSugeridoCentavos: 120_000,
+      prazoPassou: false,
+    });
+    irPara("2027-07-15T15:00:00.000Z");
+    expect(servico.obter({ id: plano.id })).toMatchObject({
+      aporteMensalSugeridoCentavos: null,
+      prazoPassou: true,
+    });
+    expect(servico.listar()[0]).toMatchObject({ aporteMensalSugeridoCentavos: null, prazoPassou: true });
+  });
+
+  test("concluído não cobra: sem aporte e sem prazo passado, mesmo depois de retirar e do prazo", () => {
+    const { servico, irPara } = montar();
+    const plano = servico.criar({ nome: "Viagem", valorAlvoCentavos: 100_000, prazo: "2027-01-14" });
+    servico.movimentar({ id: plano.id, valorCentavos: 100_000 });
+    servico.movimentar({ id: plano.id, valorCentavos: -40_000 });
+    irPara("2027-03-01T15:00:00.000Z");
+    const lido = servico.obter({ id: plano.id });
+    confere("planos.obter", lido);
+    expect(lido).toMatchObject({
+      estado: "concluido",
+      faltaCentavos: 40_000,
+      aporteMensalSugeridoCentavos: null,
+      prazoPassou: false,
+    });
   });
 });
 

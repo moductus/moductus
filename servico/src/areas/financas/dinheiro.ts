@@ -39,6 +39,18 @@ export function proporcional(valor: number, parte: number, todo: number): number
 }
 
 /**
+ * `valor ÷ partes` arredondado para cima no centavo, uma vez (ADR-0046): o aporte mensal do plano.
+ * R$ 6.000,00 em 7 meses dá R$ 857,15. Só valor sem sinal e partes a partir de 1.
+ */
+export function dividirParaCima(valorCentavos: number, partes: number): number {
+  if (!Number.isSafeInteger(valorCentavos) || valorCentavos < 0)
+    throw new ErroDeValor(`Valor em centavos inválido: ${valorCentavos}`);
+  if (!Number.isSafeInteger(partes) || partes < 1) throw new ErroDeValor(`Partes inválidas: ${partes}`);
+  const sobra = valorCentavos % partes;
+  return (valorCentavos - sobra) / partes + (sobra === 0 ? 0 : 1);
+}
+
+/**
  * Os juros de um mês sobre um saldo sem sinal, com a taxa em pontos-base (2,1% ao mês é 210),
  * arredondados meio-para-cima no centavo (ADR-0046). Em `BigInt`: saldo grande vezes a taxa passa
  * do inteiro seguro antes da divisão. R$ 6.400,00 a 2,1% dá R$ 134,40.
