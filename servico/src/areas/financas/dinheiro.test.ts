@@ -1,5 +1,22 @@
 import { describe, expect, test } from "vitest";
-import { dividirEmParcelas, ErroDeValor, jurosDoMes, proporcional } from "./dinheiro.ts";
+import { dividirEmParcelas, dividirParaCima, ErroDeValor, jurosDoMes, proporcional } from "./dinheiro.ts";
+
+describe("dividir para cima", () => {
+  test("R$ 6.000,00 em 7 dá R$ 857,15; divisão exata fica como está", () => {
+    expect(dividirParaCima(600_000, 7)).toBe(85_715);
+    expect(dividirParaCima(700_000, 7)).toBe(100_000);
+    expect(dividirParaCima(1, 3)).toBe(1);
+    expect(dividirParaCima(0, 7)).toBe(0);
+    expect(dividirParaCima(Number.MAX_SAFE_INTEGER, 1)).toBe(Number.MAX_SAFE_INTEGER);
+  });
+
+  test("recusa negativo, fração e partes abaixo de 1", () => {
+    expect(() => dividirParaCima(-1, 7)).toThrow(ErroDeValor);
+    expect(() => dividirParaCima(1.5, 7)).toThrow(ErroDeValor);
+    expect(() => dividirParaCima(100, 0)).toThrow(ErroDeValor);
+    expect(() => dividirParaCima(100, 1.5)).toThrow(ErroDeValor);
+  });
+});
 
 describe("proporcional", () => {
   test("arredonda meio-para-cima uma vez, no inteiro", () => {
