@@ -28,6 +28,8 @@ export class ErroDosRelatorios extends Error {}
 
 export const MENSAGEM_CATEGORIA_NAO_ENCONTRADA = "categoria não encontrada";
 export const MENSAGEM_CONTA_NAO_ENCONTRADA = "conta não encontrada";
+export const MENSAGEM_CONTA_EM_OUTRA_MOEDA = (moeda: string) =>
+  `o quanto gastei é em real; essa conta é em ${moeda}`;
 
 /** Quantos meses antes o relatório compara. */
 export const MESES_ANTERIORES = 3;
@@ -120,11 +122,13 @@ export class ServicoRelatorios {
     ) {
       throw new ErroDosRelatorios(MENSAGEM_CATEGORIA_NAO_ENCONTRADA);
     }
-    if (
-      pedido.contaId !== undefined &&
-      !this.deps.contas.contas({ todas: true }).some((c) => c.id === pedido.contaId)
-    ) {
-      throw new ErroDosRelatorios(MENSAGEM_CONTA_NAO_ENCONTRADA);
+    if (pedido.contaId !== undefined) {
+      // Arquivada também vale: o gasto dela no período continua sendo gasto.
+      const conta = this.deps.contas.contas({ todas: true }).find((c) => c.id === pedido.contaId);
+      if (!conta) throw new ErroDosRelatorios(MENSAGEM_CONTA_NAO_ENCONTRADA);
+      // O gasto é só em real: a conta em outra moeda daria zero, que parece resposta e não é.
+      if (conta.moeda !== MOEDA_PADRAO)
+        throw new ErroDosRelatorios(MENSAGEM_CONTA_EM_OUTRA_MOEDA(conta.moeda));
     }
     const filtro: Parameters<DepsRelatorios["lancamentos"]["gastoPorMes"]>[0] = {
       inicio: pedido.inicio,
@@ -182,9 +186,12 @@ export class ServicoRelatorios {
     return { itens, totalCentavos };
   }
 
-  /** A contagem `financasVencendo`: quantos vencimentos há nos próximos 3 dias. */
+  /**
+   * A contagem `financasVencendo`: quantas faturas, dívidas e recorrentes vencem nos próximos 3
+   * dias. Conta o item, não a data: a recorrente diária é uma conta vencendo, não quatro.
+   */
   contarVencendo(): number {
-    return this.vencimentos().itens.length;
+    return new Set(this.vencimentos().itens.map((v) => `${v.tipo}:${v.itemId}`)).size;
   }
 
   // ----- Apoio -----
@@ -213,18 +220,20 @@ export class ServicoRelatorios {
 
   /**
    * Cada parcela das dívidas em aberto no período, a partir da próxima depois do saldo: o pagamento
-   * ainda não registrado de um mês passado não esconde a parcela deste. O valor é a parcela (a
-   * última, o que sobrou do saldo); sem parcela, o saldo todo. A dívida não tem conta: em real.
+   * ainda não registrado de um mês passado não esconde a parcela deste. Cada parcela abate o que
+   * resta do saldo: o valor é a parcela (a última, o que sobrou) e, sem parcela, o saldo todo de uma
+   * vez; acabou o saldo, acabam as parcelas. A dívida não tem conta: em real.
    */
   private parcelasVencendo(hoje: string, ate: string): Vencimento[] {
     const vencimentos: Vencimento[] = [];
     for (const divida of this.deps.dividas.listar()) {
       if (divida.proximaParcelaEm === null || divida.diaVencimento === null) continue;
-      const valor = Math.min(divida.parcelaCentavos ?? divida.saldoCentavos, divida.saldoCentavos);
-      if (valor <= 0) continue;
+      let restante = divida.saldoCentavos;
       let venceEm = divida.proximaParcelaEm;
       while (venceEm < hoje) venceEm = proximaParcela(venceEm, divida.diaVencimento);
-      for (; venceEm <= ate; venceEm = proximaParcela(venceEm, divida.diaVencimento)) {
+      for (; venceEm <= ate && restante > 0; venceEm = proximaParcela(venceEm, divida.diaVencimento)) {
+        const valor = Math.min(divida.parcelaCentavos ?? restante, restante);
+        restante -= valor;
         vencimentos.push({
           tipo: "divida",
           itemId: divida.id,

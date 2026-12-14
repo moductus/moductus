@@ -14,6 +14,7 @@ import { RepositorioRecorrencias, ServicoRecorrencias } from "./recorrencias.ts"
 import {
   ErroDosRelatorios,
   MENSAGEM_CATEGORIA_NAO_ENCONTRADA,
+  MENSAGEM_CONTA_EM_OUTRA_MOEDA,
   MENSAGEM_CONTA_NAO_ENCONTRADA,
   ServicoRelatorios,
 } from "./relatorios.ts";
@@ -198,6 +199,24 @@ describe("quanto gastei com X", () => {
     expect(() => relatorios.gastoCom({ contaId: "01KA00000000000000000000ZZ", ...periodo })).toThrow(
       new ErroDosRelatorios(MENSAGEM_CONTA_NAO_ENCONTRADA),
     );
+  });
+
+  test("conta em outra moeda é erro legível, não um zero que parece resposta", () => {
+    const { relatorios, wise } = comUmAno();
+    expect(() => relatorios.gastoCom({ contaId: wise.id, inicio: "2026-10-01", fim: "2026-10-31" })).toThrow(
+      new ErroDosRelatorios(MENSAGEM_CONTA_EM_OUTRA_MOEDA("USD")),
+    );
+  });
+
+  test("categoria e conta arquivadas ainda respondem pelo que gastaram", () => {
+    const { relatorios, categorias, contas, nubank, hortifruti } = comUmAno();
+    const outubro = { inicio: "2026-10-01", fim: "2026-10-31" };
+    categorias.definirCategoria({ id: hortifruti.id, arquivada: true });
+    contas.definirConta({ id: nubank.id, ativa: false });
+    expect(relatorios.gastoCom({ categoriaId: hortifruti.id, ...outubro }).gastoCentavos).toBe(9_100);
+    expect(relatorios.gastoCom({ contaId: nubank.id, ...outubro }).gastoCentavos).toBe(20_000);
+    // A mãe continua somando a filha arquivada.
+    expect(relatorios.gastoCom({ categoriaId: "mercado", ...outubro }).gastoCentavos).toBe(mercadoNoMes(11));
   });
 });
 
@@ -442,5 +461,69 @@ describe("o que vence em até 3 dias", () => {
     // Em 22/11, já passou.
     irPara("2026-11-22T15:00:00.000Z");
     expect(relatorios.vencimentos().itens.map((v) => v.venceEm)[0]).toBe("2026-11-22");
+  });
+  test("cada parcela abate o saldo: com dois vencimentos na janela, a dívida acaba quando o saldo acaba", () => {
+    const { relatorios, dividas } = montar();
+    const divida = (nome: string, saldoCentavos: number, parcelaCentavos: number | null) =>
+      dividas.criar({
+        nome,
+        tipo: "emprestimo",
+        saldoCentavos,
+        saldoEm: "2026-11-01",
+        parcelaCentavos,
+        diaVencimento: 25,
+      });
+    const pequena = divida("Saldo menor que a parcela", 10_000, 45_210);
+    const duas = divida("Duas parcelas", 15_000, 10_000);
+    const semParcela = divida("Sem parcela", 30_000, null);
+    const longa = divida("Longa", 640_000, 45_210);
+    // De 20/11 a 30/12: os vencimentos de 25/11 e 25/12.
+    const itens = relatorios.vencimentos({ dias: 40 }).itens;
+    const de = (id: string) => itens.filter((v) => v.itemId === id).map((v) => [v.venceEm, v.valorCentavos]);
+    expect(de(pequena.id)).toEqual([["2026-11-25", 10_000]]);
+    expect(de(duas.id)).toEqual([
+      ["2026-11-25", 10_000],
+      ["2026-12-25", 5_000],
+    ]);
+    expect(de(semParcela.id)).toEqual([["2026-11-25", 30_000]]);
+    expect(de(longa.id)).toEqual([
+      ["2026-11-25", 45_210],
+      ["2026-12-25", 45_210],
+    ]);
+  });
+
+  test("a contagem conta o item, não a data: a recorrente diária é uma só", () => {
+    const { relatorios, recorrencias } = montar();
+    recorrencias.criar({ descricao: "Estacionamento", valorCentavos: -2_000, regra: "FREQ=DAILY" });
+    expect(relatorios.vencimentos().itens.map((v) => v.venceEm)).toEqual([
+      "2026-11-20",
+      "2026-11-21",
+      "2026-11-22",
+      "2026-11-23",
+    ]);
+    expect(relatorios.contarVencendo()).toBe(1);
+  });
+
+  test("cartão arquivado ainda deve a fatura dele", () => {
+    const { relatorios, contas, lancamentos } = montar();
+    const antigo = contas.criarConta({
+      nome: "Antigo",
+      tipo: "cartao",
+      diaFechamento: 15,
+      diaVencimento: 22,
+    });
+    lancamentos.lancar({ contaId: antigo.id, data: "2026-11-05", descricao: "Loja", valorCentavos: -8_000 });
+    contas.definirConta({ id: antigo.id, ativa: false });
+    expect(contas.contas().some((c) => c.id === antigo.id)).toBe(false);
+    expect(relatorios.vencimentos().itens).toEqual([
+      expect.objectContaining({
+        tipo: "fatura",
+        descricao: "Fatura do Antigo",
+        venceEm: "2026-11-22",
+        valorCentavos: 8_000,
+        contaId: antigo.id,
+      }),
+    ]);
+    expect(relatorios.contarVencendo()).toBe(1);
   });
 });
