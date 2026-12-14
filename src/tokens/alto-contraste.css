@@ -37,6 +37,7 @@
   .contagem,
   .lanc-sem-categoria-filtro[aria-pressed="true"],
   .lanc[data-aberta] .lanc-abrir,
+  .comp-numero,
   .botao--primario:not(:disabled),
   .botao-janela--fechar:hover {
     forced-color-adjust: none;
@@ -111,11 +112,13 @@
     color: HighlightText;
   }
 
-  .progresso {
+  .progresso,
+  .comp-trilho {
     border: var(--espessura-borda) solid CanvasText;
   }
 
-  .progresso-barra {
+  .progresso-barra,
+  .comp-trilho::after {
     forced-color-adjust: none;
     background: Highlight;
   }
@@ -126,7 +129,8 @@
   .dock-agente-ponto,
   .selo-ponto,
   .lanc-ponto-aviso,
-  .lanc-parcelas-segmento[data-estado="antes"] {
+  .lanc-parcelas-segmento[data-estado="antes"],
+  .comp-ilegivel > span {
     forced-color-adjust: none;
     background: CanvasText;
   }
@@ -135,6 +139,7 @@
   .linha-lancamento-parcela,
   .lanc-parcela,
   .lanc-codigo,
+  .comp-trecho,
   .lanc-parcelas-segmento {
     border: var(--espessura-borda) solid CanvasText;
   }
