@@ -10,6 +10,7 @@ import { Icone } from "../../componentes/Icone.tsx";
 import { usePrivacidade } from "../../componentes/privacidade.ts";
 import { Valor } from "../../componentes/Valor.tsx";
 import { useServico } from "../../nativo/eventos.ts";
+import { atalhoQueVale } from "../../servico/atalhos.ts";
 import { servico, useCanal } from "../../servico/conexao.ts";
 import {
   alternativasPara,
@@ -109,7 +110,9 @@ export function Captura() {
     [hoje, listas, contas, categorias],
   );
   const c = useCaptura(canal, contexto);
-  const atalho = textoDoAtalho(config?.config.atalhos.captura ?? "Ctrl+Alt+Space");
+  // A combinação recusada pelo Windows não aparece; até a configuração chegar, vale a padrão.
+  const atalhoDaCaptura = config ? atalhoQueVale(config, "captura") : undefined;
+  const atalho = textoDoAtalho(atalhoDaCaptura ?? "Ctrl+Alt+Space");
 
   const janela = useRef<HTMLDivElement>(null);
   const frase = useRef<HTMLInputElement>(null);
@@ -244,7 +247,7 @@ export function Captura() {
               value={c.texto}
               onChange={(e) => c.mudarTexto(e.target.value)}
             />
-            <Atalho teclas={atalho} />
+            {atalho && <Atalho teclas={atalho} />}
           </div>
 
           {c.previa && c.tipo && c.campos && (
@@ -348,12 +351,7 @@ export function Captura() {
         </form>
       </main>
       {naParada && (
-        <BolhaTour
-          parada={4}
-          ir={tour.ir}
-          atalho={config?.config.atalhos.captura}
-          className="captura-bolha-tour"
-        />
+        <BolhaTour parada={4} ir={tour.ir} atalho={atalhoDaCaptura} className="captura-bolha-tour" />
       )}
     </div>
   );

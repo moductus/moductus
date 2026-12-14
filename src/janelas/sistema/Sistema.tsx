@@ -14,6 +14,7 @@ import { AREA_INICIAL, areaDoAtalho, escreverDestino, lerDestino, type Destino }
 import { useConfig } from "../../areas/configuracoes/useConfig.ts";
 import { PrimeirosPassos, useMostrarPrimeirosPassos } from "../../areas/inicio/PrimeirosPassos.tsx";
 import { registrar } from "../../nativo/eventos.ts";
+import { atalhoQueVale } from "../../servico/atalhos.ts";
 import { servico } from "../../servico/conexao.ts";
 import { CamadaTour } from "../tour/CamadaTour.tsx";
 import { EVENTO_REVER_TUTORIAL, EVENTO_VER_TOUR, useTour, type Tour } from "../tour/tour.ts";
@@ -225,7 +226,7 @@ function TourNoSistema({ tour }: { tour: Tour }) {
       minha={3}
       medir={medirLateral}
       lado="direita"
-      atalho={estado?.config.atalhos.sistema}
+      atalho={estado ? atalhoQueVale(estado, "sistema") : undefined}
     />
   );
 }

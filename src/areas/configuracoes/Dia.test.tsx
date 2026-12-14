@@ -50,12 +50,12 @@ function rotinasPadrao(dias: number[] = TODOS): Rotina[] {
 }
 
 /** Serviço que aceita tudo: aplica a mudança e devolve o estado novo, como o de verdade. */
-function servicoQueAceita(inicial = rotinasPadrao()) {
+function servicoQueAceita(inicial = rotinasPadrao(), falhasAtalhos: Record<string, string> = {}) {
   let rotinas = inicial;
   let config: EstadoConfig = {
     config: { ...CONFIG_PADRAO, dia: { ...CONFIG_PADRAO.dia, fuso: "America/Sao_Paulo" } },
     portable: false,
-    falhasAtalhos: {},
+    falhasAtalhos,
   };
   falso.responder = (metodo, dados) => {
     if (metodo === "rotinas.listar") return Promise.resolve(rotinas);
@@ -172,6 +172,20 @@ describe("Configurações › O dia", () => {
     expect(todos(".config-dia-segmento")).toHaveLength(8);
     expect(texto()).toContain("Uma rodada: 2h10, com 1h40 de foco. Mudar vale a partir do próximo ciclo.");
     expect(auditar(recipiente)).toEqual([]);
+  });
+
+  it("os Ciclos do foco mostram o atalho que vale; o recusado pelo Windows não aparece como tecla", async () => {
+    servicoQueAceita();
+    await montar();
+    expect(por(".config-dia-atalho")?.textContent).toBe("iniciar ou pausarCtrlAltP");
+    act(() => raiz?.unmount());
+    recipiente.remove();
+
+    servicoQueAceita(rotinasPadrao(), { foco: "O Windows não deixou registrar Ctrl+Alt+P" });
+    await montar();
+    expect(por(".config-dia-atalho")).toBeNull();
+    expect(recipiente.querySelector("kbd.atalho")).toBeNull();
+    expect(texto()).toContain("atalho recusado pelo Windows");
   });
 
   it("os dias de trabalho de fábrica (segunda a sexta) aparecem ligados, e o fim de semana desligado", async () => {
