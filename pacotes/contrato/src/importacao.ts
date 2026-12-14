@@ -369,8 +369,16 @@ export const PedidoConfirmarImportacao = z.object({
 });
 export type PedidoConfirmarImportacao = z.infer<typeof PedidoConfirmarImportacao>;
 
-/** A importação concluída e as regras que nasceram com ela. */
-export const ImportacaoConcluida = z.object({ importacao: Importacao, regras: z.array(RegraCategoria) });
+/**
+ * A importação concluída e as regras que nasceram com ela. `jaEstavam`: linhas que a prévia mandava
+ * lançar e que, na hora de lançar, já estavam na conta (outra importação ou um lançamento à mão entre
+ * a prévia e o confirmar): não entraram de novo, ou conciliaram o feito à mão.
+ */
+export const ImportacaoConcluida = z.object({
+  importacao: Importacao,
+  regras: z.array(RegraCategoria),
+  jaEstavam: z.number().int().nonnegative(),
+});
 export type ImportacaoConcluida = z.infer<typeof ImportacaoConcluida>;
 
 /** Por onde a importação vai, para a tela não parecer parada num arquivo grande ou à espera da Tula. */

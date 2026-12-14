@@ -111,6 +111,11 @@ export class PerfisCsv {
     );
   }
 
+  /** O perfil de CSV vivo com este id; o de OFX, o apagado e o de mapeamento ilegível não servem. */
+  porId(id: string): PerfilCsv | null {
+    return this.perfis().find((p) => p.id === id) ?? null;
+  }
+
   /**
    * O perfil cujo cabeçalho é exatamente este (mesmos títulos, na mesma ordem, maiúsculas como
    * vieram; só o espaço em volta não conta), para o tipo da conta de destino: o banco pode exportar
