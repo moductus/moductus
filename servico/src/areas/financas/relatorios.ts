@@ -1,0 +1,254 @@
+import {
+  MOEDA_PADRAO,
+  type GastoCom,
+  type LinhaRelatorio,
+  type PedidoGastoCom,
+  type PedidoMes,
+  type PedidoVencimentos,
+  type RelatorioMes,
+  type Vencimento,
+  type Vencimentos,
+} from "@moductus/contrato";
+import { diaNoFuso, somarDias } from "../dia/tempo.ts";
+import type { ServicoCategorias } from "./categorias.ts";
+import type { ServicoContas } from "./contas.ts";
+import { proximaParcela, type ServicoDividas } from "./dividas.ts";
+import type { ServicoLancamentos } from "./lancamentos.ts";
+import { DIAS_VENCENDO, type ServicoRecorrencias } from "./recorrencias.ts";
+
+/**
+ * Resumo e relatórios da Tula (AGENTS.md §2 "Relatórios", ADR-0046): o mês por categoria contra os
+ * três anteriores, "quanto gastei com X" (categoria com as filhas ou texto, num período) e o que
+ * vence em até 3 dias (faturas, parcelas de dívida e recorrentes), que é também a contagem
+ * `financasVencendo` da barra lateral e do dock. Só lê: os números saem das mesmas funções dos
+ * lançamentos, do orçamento e das contas, para a tela, a ferramenta e o aviso dizerem o mesmo.
+ */
+
+export class ErroDosRelatorios extends Error {}
+
+export const MENSAGEM_CATEGORIA_NAO_ENCONTRADA = "categoria não encontrada";
+export const MENSAGEM_CONTA_NAO_ENCONTRADA = "conta não encontrada";
+export const MENSAGEM_CONTA_EM_OUTRA_MOEDA = (moeda: string) =>
+  `o quanto gastei é em real; essa conta é em ${moeda}`;
+
+/** Quantos meses antes o relatório compara. */
+export const MESES_ANTERIORES = 3;
+
+const doisDigitos = (n: number) => String(n).padStart(2, "0");
+const indiceDoMes = (mes: string) => Number(mes.slice(0, 4)) * 12 + Number(mes.slice(5, 7)) - 1;
+const mesDoIndice = (indice: number) => `${Math.floor(indice / 12)}-${doisDigitos((indice % 12) + 1)}`;
+
+export interface DepsRelatorios {
+  /** O resumo do mês e o gasto filtrado por mês (F4-09). */
+  lancamentos: Pick<ServicoLancamentos, "resumo" | "gastoPorMes">;
+  categorias: Pick<ServicoCategorias, "categorias">;
+  /** Os cartões e as faturas deles (F4-08). */
+  contas: Pick<ServicoContas, "contas" | "faturas">;
+  /** As dívidas em aberto com a próxima parcela (F4-13). */
+  dividas: Pick<ServicoDividas, "listar">;
+  /** As datas das recorrentes de saída no período (F4-12). */
+  recorrencias: Pick<ServicoRecorrencias, "vencendo">;
+  /** O fuso de `config`, lido a cada pergunta: "hoje" muda quando o fuso muda. */
+  lerFuso: () => string;
+}
+
+export interface OpcoesRelatorios {
+  agora?: () => Date;
+}
+
+export class ServicoRelatorios {
+  private readonly agora: () => Date;
+
+  constructor(
+    private readonly deps: DepsRelatorios,
+    opcoes: OpcoesRelatorios = {},
+  ) {
+    this.agora = opcoes.agora ?? (() => new Date());
+  }
+
+  /**
+   * O relatório do mês (sem mês, o de hoje no fuso): os totais e o gasto por categoria do resumo,
+   * contra os três meses anteriores, do mais recente ao mais antigo. Uma linha por categoria com
+   * gasto em algum dos quatro meses (a mãe somando as filhas, como no resumo), da maior no mês para
+   * a menor; a que só gastou antes vem depois, pelo que gastou nos anteriores.
+   */
+  relatorio(pedido: PedidoMes = {}): RelatorioMes {
+    const mes = pedido.mes ?? this.hoje().slice(0, 7);
+    const anteriores = Array.from({ length: MESES_ANTERIORES }, (_, i) =>
+      mesDoIndice(indiceDoMes(mes) - i - 1),
+    );
+    const atual = this.deps.lancamentos.resumo({ mes });
+    const passados = anteriores.map((m) => this.deps.lancamentos.resumo({ mes: m }));
+    const linhas = new Map<string | null, LinhaRelatorio>();
+    const linha = (categoriaId: string | null) => {
+      let l = linhas.get(categoriaId);
+      if (!l) {
+        l = { categoriaId, gastoCentavos: 0, anterioresCentavos: anteriores.map(() => 0) };
+        linhas.set(categoriaId, l);
+      }
+      return l;
+    };
+    for (const g of atual.porCategoria) linha(g.categoriaId).gastoCentavos = g.gastoCentavos;
+    passados.forEach((resumo, i) => {
+      for (const g of resumo.porCategoria) linha(g.categoriaId).anterioresCentavos[i] = g.gastoCentavos;
+    });
+    const antes = (l: LinhaRelatorio) => l.anterioresCentavos.reduce((a, b) => a + b, 0);
+    return {
+      mes,
+      anteriores,
+      totais: atual.totais,
+      totaisAnteriores: passados.map((r) => r.totais),
+      linhas: [...linhas.values()].sort(
+        (a, b) =>
+          b.gastoCentavos - a.gastoCentavos ||
+          antes(b) - antes(a) ||
+          Number(a.categoriaId === null) - Number(b.categoriaId === null) ||
+          (a.categoriaId ?? "").localeCompare(b.categoriaId ?? ""),
+      ),
+    };
+  }
+
+  /**
+   * "Quanto gastei com X": as saídas em real do período, sem sinal e sem transferências, da
+   * categoria com as filhas ("mercado em outubro" soma Hortifruti) e/ou do texto na descrição, sem
+   * acento nem caixa; com a conta, só nela. Sem categoria nem texto, o gasto todo. O mês a mês vem
+   * com todos os meses do período, os sem gasto em zero. É a mesma conta do relatório: a linha da
+   * categoria no mês bate com esta resposta para o mês inteiro.
+   */
+  gastoCom(pedido: PedidoGastoCom): GastoCom {
+    if (
+      pedido.categoriaId !== undefined &&
+      !this.deps.categorias.categorias().some((c) => c.id === pedido.categoriaId)
+    ) {
+      throw new ErroDosRelatorios(MENSAGEM_CATEGORIA_NAO_ENCONTRADA);
+    }
+    if (pedido.contaId !== undefined) {
+      // Arquivada também vale: o gasto dela no período continua sendo gasto.
+      const conta = this.deps.contas.contas({ todas: true }).find((c) => c.id === pedido.contaId);
+      if (!conta) throw new ErroDosRelatorios(MENSAGEM_CONTA_NAO_ENCONTRADA);
+      // O gasto é só em real: a conta em outra moeda daria zero, que parece resposta e não é.
+      if (conta.moeda !== MOEDA_PADRAO)
+        throw new ErroDosRelatorios(MENSAGEM_CONTA_EM_OUTRA_MOEDA(conta.moeda));
+    }
+    const filtro: Parameters<DepsRelatorios["lancamentos"]["gastoPorMes"]>[0] = {
+      inicio: pedido.inicio,
+      fim: pedido.fim,
+    };
+    if (pedido.contaId !== undefined) filtro.contaId = pedido.contaId;
+    if (pedido.categoriaId !== undefined) filtro.categoriaId = pedido.categoriaId;
+    if (pedido.texto !== undefined) filtro.texto = pedido.texto;
+    const doMes = new Map(this.deps.lancamentos.gastoPorMes(filtro).map((m) => [m.mes, m]));
+    const porMes: GastoCom["porMes"] = [];
+    for (let i = indiceDoMes(pedido.inicio.slice(0, 7)); i <= indiceDoMes(pedido.fim.slice(0, 7)); i++) {
+      const mes = mesDoIndice(i);
+      porMes.push({ mes, gastoCentavos: doMes.get(mes)?.gastoCentavos ?? 0 });
+    }
+    let gasto = 0;
+    let lancamentos = 0;
+    for (const m of doMes.values()) {
+      gasto += m.gastoCentavos;
+      lancamentos += m.lancamentos;
+    }
+    return {
+      inicio: pedido.inicio,
+      fim: pedido.fim,
+      categoriaId: pedido.categoriaId ?? null,
+      texto: pedido.texto ?? null,
+      gastoCentavos: gasto,
+      lancamentos,
+      porMes,
+    };
+  }
+
+  /**
+   * O que vence de hoje (no fuso) até `dias` adiante, inclusive (3 sem o número, como os avisos da
+   * Tula): a fatura sem pagamento com gasto, cada parcela das dívidas em aberto com dia de
+   * vencimento e cada data das recorrentes de saída. O que já venceu e ficou para trás não entra.
+   * Do mais próximo ao mais distante; o total soma só o que é em real.
+   */
+  vencimentos(pedido: PedidoVencimentos = {}): Vencimentos {
+    const dias = pedido.dias ?? DIAS_VENCENDO;
+    const hoje = this.hoje();
+    const ate = somarDias(hoje, dias);
+    const itens = [
+      ...this.faturasVencendo(hoje, ate),
+      ...this.parcelasVencendo(hoje, ate),
+      ...this.deps.recorrencias.vencendo(dias),
+    ].sort(
+      (a, b) =>
+        a.venceEm.localeCompare(b.venceEm) ||
+        a.descricao.localeCompare(b.descricao, "pt-BR") ||
+        a.itemId.localeCompare(b.itemId),
+    );
+    const totalCentavos = itens
+      .filter((v) => v.moeda === MOEDA_PADRAO)
+      .reduce((total, v) => total + v.valorCentavos, 0);
+    return { itens, totalCentavos };
+  }
+
+  /**
+   * A contagem `financasVencendo`: quantas faturas, dívidas e recorrentes vencem nos próximos 3
+   * dias. Conta o item, não a data: a recorrente diária é uma conta vencendo, não quatro.
+   */
+  contarVencendo(): number {
+    return new Set(this.vencimentos().itens.map((v) => `${v.tipo}:${v.itemId}`)).size;
+  }
+
+  // ----- Apoio -----
+
+  /** Cartão arquivado ainda deve a fatura dele; a paga (com o pagamento vivo) já saiu. */
+  private faturasVencendo(hoje: string, ate: string): Vencimento[] {
+    const vencimentos: Vencimento[] = [];
+    for (const cartao of this.deps.contas.contas({ todas: true })) {
+      if (cartao.tipo !== "cartao") continue;
+      for (const fatura of this.deps.contas.faturas({ contaId: cartao.id })) {
+        if (fatura.estado === "paga" || fatura.totalCentavos >= 0) continue;
+        if (fatura.venceEm < hoje || fatura.venceEm > ate) continue;
+        vencimentos.push({
+          tipo: "fatura",
+          itemId: fatura.id,
+          descricao: `Fatura do ${cartao.nome}`,
+          venceEm: fatura.venceEm,
+          valorCentavos: -fatura.totalCentavos,
+          moeda: cartao.moeda,
+          contaId: cartao.id,
+        });
+      }
+    }
+    return vencimentos;
+  }
+
+  /**
+   * Cada parcela das dívidas em aberto no período, a partir da próxima depois do saldo: o pagamento
+   * ainda não registrado de um mês passado não esconde a parcela deste. Cada parcela abate o que
+   * resta do saldo: o valor é a parcela (a última, o que sobrou) e, sem parcela, o saldo todo de uma
+   * vez; acabou o saldo, acabam as parcelas. A dívida não tem conta: em real.
+   */
+  private parcelasVencendo(hoje: string, ate: string): Vencimento[] {
+    const vencimentos: Vencimento[] = [];
+    for (const divida of this.deps.dividas.listar()) {
+      if (divida.proximaParcelaEm === null || divida.diaVencimento === null) continue;
+      let restante = divida.saldoCentavos;
+      let venceEm = divida.proximaParcelaEm;
+      while (venceEm < hoje) venceEm = proximaParcela(venceEm, divida.diaVencimento);
+      for (; venceEm <= ate && restante > 0; venceEm = proximaParcela(venceEm, divida.diaVencimento)) {
+        const valor = Math.min(divida.parcelaCentavos ?? restante, restante);
+        restante -= valor;
+        vencimentos.push({
+          tipo: "divida",
+          itemId: divida.id,
+          descricao: divida.nome,
+          venceEm,
+          valorCentavos: valor,
+          moeda: MOEDA_PADRAO,
+          contaId: null,
+        });
+      }
+    }
+    return vencimentos;
+  }
+
+  private hoje(): string {
+    return diaNoFuso(this.agora(), this.deps.lerFuso());
+  }
+}

@@ -1,7 +1,7 @@
 import { mkdirSync } from "node:fs";
 import { hostname } from "node:os";
 import { join } from "node:path";
-import { VERSAO_PROTOCOLO, type EstadoConfig } from "@moductus/contrato";
+import { VERSAO_PROTOCOLO, type EstadoConfig, type MudancaFinancas } from "@moductus/contrato";
 import { RepositorioAgentes, ServicoAgentes } from "./agentes/agentes.ts";
 import { autorizarPorAprovacao } from "./agentes/autorizar.ts";
 import { RepositorioExecucoes, ServicoExecucoes } from "./agentes/execucoes.ts";
@@ -48,6 +48,8 @@ import { atendentesDoOrcamento } from "./areas/financas/canal-orcamento.ts";
 import { RepositorioOrcamento, ServicoOrcamento } from "./areas/financas/orcamento.ts";
 import { atendentesDasRecorrencias } from "./areas/financas/canal-recorrencias.ts";
 import { RepositorioRecorrencias, ServicoRecorrencias } from "./areas/financas/recorrencias.ts";
+import { atendentesDosRelatorios } from "./areas/financas/canal-relatorios.ts";
+import { ServicoRelatorios } from "./areas/financas/relatorios.ts";
 import { atendentesDoFoco, ouvirAtalhoDoFoco } from "./areas/foco/canal.ts";
 import { RepositorioFoco, ServicoFoco } from "./areas/foco/foco.ts";
 import { RepositorioLembretes, ServicoLembretes } from "./areas/lembretes/lembretes.ts";
@@ -509,33 +511,37 @@ const tarefas = new ServicoTarefas(
     },
   },
 );
+// O que mudou no dinheiro vai às janelas e reconta o que vence (F4-15): lançar, pagar a fatura ou
+// pausar uma recorrente muda o número da barra lateral e do dock no mesmo aviso.
+const financasMudaram = (mudanca: MudancaFinancas) => {
+  servidor?.emitir("financas.mudou", mudanca);
+  recontarAreas();
+};
 // Categorias e regras da Tula (F4-10): a categorização por código do ADR-0045.
-const categorias = new ServicoCategorias(new RepositorioCategorias(banco), {
-  mudou: (mudanca) => servidor?.emitir("financas.mudou", mudanca),
-});
+const categorias = new ServicoCategorias(new RepositorioCategorias(banco), { mudou: financasMudaram });
 // Contas e cartões (F4-08): saldo derivado, fatura pelo dia de fechamento e "Pagar fatura".
 const contas = new ServicoContas(
   new RepositorioContas(banco),
   { lerFuso: () => repositorioConfig.ler().dia.fuso },
-  { mudou: (mudanca) => servidor?.emitir("financas.mudou", mudanca) },
+  { mudou: financasMudaram },
 );
 // Lançamentos (F4-09): transferência com dois lados, parcelas por fatura, busca e resumo do mês.
 const lancamentos = new ServicoLancamentos(
   new RepositorioLancamentos(banco),
   { contas, categorias, lerFuso: () => repositorioConfig.ler().dia.fuso },
-  { mudou: (mudanca) => servidor?.emitir("financas.mudou", mudanca) },
+  { mudou: financasMudaram },
 );
 // Orçamento (F4-11): limite por categoria, semana contra o previsto e remanejar com desfazer.
 const orcamento = new ServicoOrcamento(
   new RepositorioOrcamento(banco),
   { lancamentos, lerFuso: () => repositorioConfig.ler().dia.fuso },
-  { mudou: (mudanca) => servidor?.emitir("financas.mudou", mudanca) },
+  { mudou: financasMudaram },
 );
 // Dívidas (F4-13): custo total pela amortização, pagamento ligado a lançamento e simulação na hora.
 const dividas = new ServicoDividas(
   new RepositorioDividas(banco),
   { lancamentos, lerFuso: () => repositorioConfig.ler().dia.fuso },
-  { mudou: (mudanca) => servidor?.emitir("financas.mudou", mudanca) },
+  { mudou: financasMudaram },
 );
 // Até onde os vigias olharam, a pergunta dos ignorados e as sugestões de recorrente respondidas
 // (vigias_marcas, deste PC).
@@ -544,8 +550,18 @@ const marcasDosVigias = new RepositorioMarcasDosVigias(banco);
 const recorrencias = new ServicoRecorrencias(
   new RepositorioRecorrencias(banco),
   { lerFuso: () => repositorioConfig.ler().dia.fuso, marcas: marcasDosVigias },
-  { mudou: (mudanca) => servidor?.emitir("financas.mudou", mudanca) },
+  { mudou: financasMudaram },
 );
+// Resumo e relatórios (F4-15): o mês contra os três anteriores, "quanto gastei com X" e o que vence
+// em até 3 dias, que é também a contagem das Finanças.
+const relatorios = new ServicoRelatorios({
+  lancamentos,
+  categorias,
+  contas,
+  dividas,
+  recorrencias,
+  lerFuso: () => repositorioConfig.ler().dia.fuso,
+});
 // As ferramentas da Alba sobre as áreas do dia (F3-26); o `tarefas.criar` vale também para o Nuno.
 catalogo.registrar(
   ...ferramentasTarefas(tarefas, tempoDoDia),
@@ -634,8 +650,8 @@ const contagens = new ServicoContagens(
     lembretesAtrasados: () => leituraLembretes.contarPerdidos(),
     sessoesEsperando: () => sessoesEsperando(leituraAprovacoes.pendentes()),
     devPrecisando: () => leituraGithub.contarPrecisandoDeMim(),
-    // Os vencimentos do dinheiro chegam com os relatórios das Finanças (F4-15); até lá, nenhum.
-    financasVencendo: () => 0,
+    // Faturas, parcelas de dívida e recorrentes que vencem em até 3 dias.
+    financasVencendo: () => relatorios.contarVencendo(),
   },
   (novas) => servidor?.emitir("areas.contagens", novas),
 );
@@ -769,14 +785,12 @@ servidor = await abrirServidorWs(token, {
   ...atendentesDoOrcamento(orcamento),
   ...atendentesDasDividas(dividas),
   ...atendentesDasRecorrencias(recorrencias),
+  ...atendentesDosRelatorios(relatorios),
   ...atendentesDosArquivos(autorizacoesDeArquivo),
   ...atendentesDoComprovante(comprovante),
   // O dinheiro (F4-07): o contrato já tem os métodos e o serviço responde que ainda não estão
   // disponíveis. Cada tarefa que implementa uma área (F4-08 a F4-15, F4-19, F4-20) tira os dela daqui.
   ...semAtendente([
-    "financas.relatorio",
-    "financas.gastoCom",
-    "financas.vencimentos",
     "planos.listar",
     "planos.obter",
     "planos.criar",
