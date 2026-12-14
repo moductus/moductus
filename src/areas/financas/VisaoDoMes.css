@@ -1,0 +1,210 @@
+/* Finanças · Visão do mês (AreaFinancas.dc.html): quatro números, e embaixo três colunas de
+   cartões que começam no alto. Com o novo lançamento aberto ao lado, tudo vira uma coluna. */
+.visao-acoes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--esp-8);
+}
+
+.visao-corpo {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-20);
+  min-width: 0;
+}
+
+.visao-rot {
+  margin: 0;
+  font-size: var(--tipo-12);
+  color: var(--texto-3);
+}
+
+.visao-forte {
+  font-weight: var(--peso-forte);
+}
+
+.visao-num {
+  font-size: var(--tipo-12);
+  color: var(--texto-2);
+}
+
+.visao-de {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: flex-end;
+  gap: var(--esp-4);
+}
+
+/* ---------- Os quatro números ---------- */
+.visao-numeros {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--esp-14);
+}
+
+.visao-numero {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-6);
+  min-width: 0;
+  padding: var(--esp-14);
+  border: var(--espessura-borda) solid var(--borda);
+  border-radius: var(--raio-cartao);
+  background: var(--fundo-cartao);
+}
+
+.visao-numero-valor {
+  display: flex;
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--tipo-22);
+  letter-spacing: var(--tracado-titulo);
+}
+
+.visao-numero-nota {
+  overflow: hidden;
+  font-size: var(--tipo-12);
+  color: var(--texto-3);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.visao-numero-nota[data-tom="sucesso"] {
+  color: var(--sucesso);
+}
+
+.visao-numero-nota[data-tom="aviso"] {
+  color: var(--aviso);
+}
+
+.visao-numero-nota[data-tom="perigo"] {
+  color: var(--perigo);
+}
+
+/* ---------- Colunas ---------- */
+.visao-colunas {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: start;
+  gap: var(--esp-14);
+}
+
+.visao[data-com-detalhe] .visao-numeros {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.visao[data-com-detalhe] .visao-colunas {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.visao-pilha {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-14);
+  min-width: 0;
+}
+
+.visao-secao {
+  gap: var(--esp-10);
+  min-width: 0;
+}
+
+.visao-secao-cabeca {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--esp-8);
+}
+
+.visao-secao-titulo {
+  margin: 0;
+  font-size: var(--tipo-12);
+  font-weight: var(--peso-normal);
+  color: var(--texto-3);
+}
+
+.visao-vazio {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--esp-8);
+}
+
+/* Uma dívida ou um plano: nome e valor numa linha, o detalhe embaixo. */
+.visao-item {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-5);
+  min-width: 0;
+}
+
+.visao-item-cabeca {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--esp-8);
+}
+
+.visao-item-nome {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* A dica da Tula: a cabeça e uma frase, no fundo de chip. */
+.visao-dica {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--esp-10);
+  padding: var(--esp-10);
+  border-radius: var(--raio-controle);
+  background: var(--fundo-chip);
+}
+
+.visao-dica-texto {
+  margin: 0;
+  font-size: var(--tipo-12);
+  color: var(--texto-2);
+  text-wrap: pretty;
+}
+
+.visao-rodape {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--esp-8);
+  padding-top: var(--esp-4);
+}
+
+.visao-rodape--fim {
+  justify-content: flex-end;
+  padding-top: 0;
+}
+
+/* ---------- Contas e cartões ---------- */
+.visao-contas {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.visao-conta {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-10);
+  padding: var(--esp-6) 0;
+  border-bottom: var(--espessura-borda) solid var(--borda);
+}
+
+.visao-conta-nome {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}

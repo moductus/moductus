@@ -2,7 +2,6 @@ import { Botao } from "../../componentes/Botao.tsx";
 import type { Destino } from "../areas.ts";
 import { ListaNavegacao } from "../ListaNavegacao.tsx";
 import { EstadoVazio, Pagina } from "../Pagina.tsx";
-import { AlvoDeArquivo } from "./AlvoDeArquivo.tsx";
 import { Categorias } from "./Categorias.tsx";
 import { Comprovante } from "./Comprovante.tsx";
 import { Contas } from "./Contas.tsx";
@@ -16,6 +15,7 @@ import {
   SECOES_TRAZER,
   type IdSecaoFinancas,
 } from "./secoes.ts";
+import { VisaoDoMes } from "./VisaoDoMes.tsx";
 import "./Financas.css";
 
 interface PropsFinancas {
@@ -46,6 +46,8 @@ export function Financas({ secao, ir }: PropsFinancas) {
       </aside>
       {ativa === "lancamentos" ? (
         <Lancamentos ir={ir} />
+      ) : ativa === "visao" ? (
+        <VisaoDoMes ir={ir} />
       ) : ativa === "orcamento" ? (
         <Orcamento />
       ) : ativa === "categorias" ? (
@@ -56,11 +58,7 @@ export function Financas({ secao, ir }: PropsFinancas) {
         <Comprovante />
       ) : (
         <div className="financas-conteudo">
-          {/* A visão do mês é a página da área: o título continua "Finanças". */}
-          <Pagina
-            titulo={ativa === "visao" ? "Finanças" : nomeDaSecao(ativa)}
-            rotulo={ativa === "visao" ? undefined : "Finanças"}
-          >
+          <Pagina titulo={nomeDaSecao(ativa)} rotulo="Finanças">
             <EstadoVazio
               agentes={["tula"]}
               titulo={`${nomeDaSecao(ativa)} chega em seguida`}
@@ -72,7 +70,6 @@ export function Financas({ secao, ir }: PropsFinancas) {
                 </Botao>
               }
             />
-            {ativa === "visao" && <AlvoDeArquivo />}
           </Pagina>
         </div>
       )}
