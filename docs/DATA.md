@@ -113,7 +113,7 @@ Metas de economia.
 `id`, `plano_id`, `data`, `valor_centavos`, `lancamento_id`.
 
 ### `importacoes`
-`id`, `conta_id`, `arquivo_nome`, `arquivo_hash`, `formato` (`ofx`, `csv`, `xml`), `perfil_id`, `periodo_inicio`, `periodo_fim`, `lancamentos_novos`, `lancamentos_ignorados` (já existiam), `estado`, `erro`.
+`id`, `conta_id`, `arquivo_nome`, `arquivo_hash`, `formato` (`ofx`, `csv`, `xml`), `perfil_id`, `periodo_inicio`, `periodo_fim`, `lancamentos_novos`, `lancamentos_ignorados` (já existiam), `estado`, `erro`, `conta_externa` (hash do tipo, `BANKID` e `ACCTID` do OFX: a próxima leitura aponta a conta que recebeu), `conciliados` (JSON: os lançamentos feitos à mão que ela conciliou, para o desfazer).
 O mesmo arquivo importado duas vezes é reconhecido pelo hash.
 
 ### `perfis_importacao`

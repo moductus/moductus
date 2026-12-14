@@ -12,7 +12,7 @@ import { redacaoPelaAlba, VigiaAlba } from "./agentes/vigias/alba.ts";
 import { RepositorioMarcasDosVigias } from "./agentes/vigias/marcas.ts";
 import { resumoDoDiaDoNuno, resumoDoFechamentoDoNuno, VigiaNuno } from "./agentes/vigias/nuno.ts";
 import { Agendador, RepositorioDisparos } from "./agendador/agendador.ts";
-import { abrirServidorWs, semAtendente, type ServidorWs } from "./api/servidor.ts";
+import { abrirServidorWs, type ServidorWs } from "./api/servidor.ts";
 import { RepositorioAprovacoes, ServicoAprovacoes } from "./aprovacoes/aprovacoes.ts";
 import { RepositorioAgenda, ServicoAgenda } from "./areas/agenda/agenda.ts";
 import { RepositorioTarefasDoDia } from "./areas/agenda/tarefas-do-dia.ts";
@@ -42,7 +42,11 @@ import { atendentesDasDividas } from "./areas/financas/canal-dividas.ts";
 import { RepositorioDividas, ServicoDividas } from "./areas/financas/dividas.ts";
 import { atendentesDosLancamentos } from "./areas/financas/canal-lancamentos.ts";
 import { atendentesDoComprovante } from "./areas/financas/canal-comprovante.ts";
+import { atendentesDaImportacao } from "./areas/financas/canal-importacao.ts";
 import { estruturadorPeloRuntime, ServicoComprovante } from "./areas/financas/comprovante.ts";
+import { RepositorioImportacoes, ServicoImportacao } from "./areas/financas/importacao/importacao.ts";
+import { PerfisCsv } from "./areas/financas/importacao/perfis-csv.ts";
+import { sugeridorPeloRuntime } from "./areas/financas/importacao/sugestoes.ts";
 import { RepositorioLancamentos, ServicoLancamentos } from "./areas/financas/lancamentos.ts";
 import { atendentesDoOrcamento } from "./areas/financas/canal-orcamento.ts";
 import { RepositorioOrcamento, ServicoOrcamento } from "./areas/financas/orcamento.ts";
@@ -687,6 +691,30 @@ const comprovante = new ServicoComprovante({
   lerFuso: () => repositorioConfig.ler().dia.fuso,
   estruturar: estruturadorPeloRuntime(runtime, repositorioAgentes),
 });
+// Importar extrato (F4-19, ADR-0042, ADR-0045): ler pelo id de uso único, prévia com os repetidos e
+// a categoria pela regra, pelo igual anterior e pela Tula em um lote só (sem ferramentas, 30 s), e
+// lançar numa transação. As contas e as categorias que ela usa por dentro são as mesmas tabelas,
+// caladas: o lote avisa uma vez só, pelo `financasMudaram`.
+const calado = { mudou: () => {} };
+const importacao = new ServicoImportacao(
+  {
+    repo: new RepositorioImportacoes(banco),
+    autorizacoes: autorizacoesDeArquivo,
+    perfis: new PerfisCsv(banco),
+    contas: new ServicoContas(
+      new RepositorioContas(banco),
+      { lerFuso: () => repositorioConfig.ler().dia.fuso },
+      calado,
+    ),
+    categorias: new ServicoCategorias(new RepositorioCategorias(banco), calado),
+    lancamentos: new RepositorioLancamentos(banco),
+    sugerir: sugeridorPeloRuntime(runtime, repositorioAgentes),
+  },
+  {
+    mudou: financasMudaram,
+    progresso: (progresso) => servidor?.emitir("importacao.progresso", progresso),
+  },
+);
 
 servidor = await abrirServidorWs(token, {
   "sistema.ping": () => ({ protocolo: VERSAO_PROTOCOLO, pid: process.pid }),
@@ -797,18 +825,7 @@ servidor = await abrirServidorWs(token, {
   ...atendentesDosRelatorios(relatorios),
   ...atendentesDosArquivos(autorizacoesDeArquivo),
   ...atendentesDoComprovante(comprovante),
-  // O dinheiro (F4-07): o contrato já tem os métodos e o serviço responde que ainda não estão
-  // disponíveis. Cada tarefa que implementa uma área (F4-08 a F4-15, F4-19, F4-20) tira os dela daqui.
-  ...semAtendente([
-    "importacao.ler",
-    "importacao.previa",
-    "importacao.confirmar",
-    "importacao.cancelar",
-    "importacao.desfazer",
-    "importacao.listar",
-    "importacao.perfis",
-    "importacao.apagarPerfil",
-  ]),
+  ...atendentesDaImportacao(importacao),
 });
 console.error(`servico pronto na porta ${servidor.porta}, pid ${process.pid}`);
 canal.avisar({ tipo: "pronto", porta: servidor.porta, pid: process.pid });

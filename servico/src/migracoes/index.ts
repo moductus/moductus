@@ -31,6 +31,7 @@ import { m029 } from "./029-financas-cadastro.ts";
 import { m030 } from "./030-lancamentos.ts";
 import { m031 } from "./031-planejamento.ts";
 import { m032 } from "./032-rotinas-dias-uteis.ts";
+import { m033 } from "./033-importacoes-conta-externa.ts";
 
 /** Todas as migrações, em ordem. Migração publicada não muda: corrige-se com outra. */
 export const MIGRACOES: readonly Migracao[] = [
@@ -66,4 +67,5 @@ export const MIGRACOES: readonly Migracao[] = [
   m030,
   m031,
   m032,
+  m033,
 ];
