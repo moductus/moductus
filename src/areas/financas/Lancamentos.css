@@ -94,8 +94,19 @@
   letter-spacing: var(--tracado-titulo);
 }
 
+/* Com o detalhe aberto, o valor não corta: o corpo acompanha a largura do cartão (até o 17 do
+   quadro) e, no mínimo, quebra a linha entre o símbolo e o número. */
+.lanc-totais[data-compacto] .lanc-total {
+  container-type: inline-size;
+  padding-inline: var(--esp-10);
+}
+
 .lanc-totais[data-compacto] .lanc-total-valor {
-  font-size: var(--tipo-17);
+  font-size: clamp(var(--tipo-11), var(--escala-total-lanc-detalhe), var(--tipo-17));
+}
+
+.lanc-totais[data-compacto] .lanc-total-valor .sensivel-texto {
+  white-space: normal;
 }
 
 .lanc-total-nota {
@@ -254,10 +265,17 @@
   gap: var(--esp-14);
 }
 
+/* Com o detalhe aberto e a janela estreita, a categoria cede primeiro: a descrição fica com
+   pelo menos o mínimo dela, e o valor inteiro. */
 .lanc-lista[data-com-detalhe] .lanc-abrir {
-  grid-template-columns: minmax(0, 1fr) var(--largura-col-categoria-lanc-detalhe) var(
-      --largura-col-valor-lanc-detalhe
-    );
+  grid-template-columns:
+    minmax(0, 1fr)
+    min(
+      var(--largura-col-categoria-lanc-detalhe),
+      100% - var(--largura-min-descricao-lanc-detalhe) - var(--largura-col-valor-lanc-detalhe) - 2 *
+        var(--esp-14)
+    )
+    var(--largura-col-valor-lanc-detalhe);
 }
 
 .lanc-colunas {

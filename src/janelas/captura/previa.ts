@@ -262,6 +262,14 @@ export function exemploDoCampo(campo: CampoCaptura, tipo: TipoCaptura): string {
   }
 }
 
+/**
+ * O que vale quando a frase não disse e aparece como valor, não como exemplo: a data do gasto é
+ * hoje, e o quadro Captura mostra "Hoje" no corpo do valor. Apagado, o campo volta ao exemplo.
+ */
+export function valorImplicito(campo: CampoCaptura, tipo: TipoCaptura, contexto: Contexto): string {
+  return campo === "dia" && tipo === "gasto" ? formatarDia(contexto.hoje, contexto.hoje) : "";
+}
+
 // ---------- Ler o que a pessoa digitou ----------
 
 export type Leitura<T> = { ok: true; valor: T } | { ok: false; erro: string };

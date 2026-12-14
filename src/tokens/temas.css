@@ -329,14 +329,17 @@
   --sombra-bloco-aberto-area: 0 0 0 2px;
   /* Finanças · lançamentos (AreaLancamentos.dc.html, DetalheLancamento.dc.html): as colunas da
      lista (categoria de 190, conta de 120 e valor de 110; com o detalhe aberto, categoria de 130,
-     valor de 104 e sem conta), a linha de 46, a lista ao lado do detalhe com pelo menos 360, o
-     segmento da parcela de 6 com canto de 3, o campo das vezes de 48 por 30 e o trilho do
-     orçamento de 80 no novo lançamento */
+     valor de 104 e sem conta; a categoria cede até a descrição ter 120), a linha de 46, a lista
+     ao lado do detalhe com pelo menos 360, o segmento da parcela de 6 com canto de 3, o campo das
+     vezes de 48 por 30 e o trilho do orçamento de 80 no novo lançamento. Os totais com o detalhe
+     aberto seguem a largura do cartão: 12% dela cabe "− R$ 12.345,67" em mono */
   --largura-col-categoria-lanc: 190px;
   --largura-col-conta-lanc: 120px;
   --largura-col-valor-lanc: 110px;
   --largura-col-categoria-lanc-detalhe: 130px;
   --largura-col-valor-lanc-detalhe: 104px;
+  --largura-min-descricao-lanc-detalhe: 120px;
+  --escala-total-lanc-detalhe: 12cqi;
   --altura-linha-lanc: 46px;
   --altura-parcela-lanc: 6px;
   --raio-parcela-lanc: 3px;
@@ -584,6 +587,8 @@
   --fundo-campo: rgba(0, 0, 0, 0.18);
   --fundo-chip: rgba(255, 255, 255, 0.08);
   --fundo-ativo: rgba(255, 255, 255, 0.1);
+  /* O selo do modo privacidade no dock (Dock.dc.html); nos outros temas, o fundo-ativo */
+  --fundo-selo-privacidade: rgba(255, 255, 255, 0.12);
   --fundo-trilho: rgba(255, 255, 255, 0.1);
   --borda: rgba(255, 255, 255, 0.09);
   --borda-forte: rgba(255, 255, 255, 0.18);

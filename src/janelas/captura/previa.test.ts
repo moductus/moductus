@@ -25,6 +25,7 @@ import {
   lerValorDoGasto,
   mesPorExtenso,
   quemEntendeu,
+  valorImplicito,
   type Contexto,
 } from "./previa.ts";
 
@@ -150,6 +151,10 @@ describe("os campos de cada tipo", () => {
     // A data do gasto que a frase não disse é hoje.
     expect(exemploDoCampo("dia", "gasto")).toBe("Hoje");
     expect(exemploDoCampo("dia", "tarefa")).toBe("sem dia");
+    // E aparece como valor; a tarefa sem dia continua vazia, com o exemplo.
+    expect(valorImplicito("dia", "gasto", CONTEXTO)).toBe("Hoje");
+    expect(valorImplicito("dia", "tarefa", CONTEXTO)).toBe("");
+    expect(valorImplicito("hora", "gasto", CONTEXTO)).toBe("");
     expect(mesPorExtenso("2026-10")).toBe("Outubro");
   });
 

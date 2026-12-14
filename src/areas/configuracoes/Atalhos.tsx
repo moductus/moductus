@@ -79,8 +79,8 @@ export function SecaoAtalhos() {
                 <Aviso
                   acao={
                     atalhos[acao] !== "" && (
+                      // Contorno e texto na cor normal: é a saída do alerta, legível em todo tema.
                       <Botao
-                        variante="fantasma"
                         tamanho="pequeno"
                         disabled={!conectado}
                         onClick={() => {

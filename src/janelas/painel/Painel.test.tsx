@@ -197,6 +197,7 @@ vi.mock("../../servico/conexao.ts", () => ({
 }));
 
 const { Painel } = await import("./Painel.tsx");
+const dialogo = await import("@tauri-apps/plugin-dialog");
 
 const pedido = (id: string, command: string, extra: Partial<Aprovacao> = {}): Aprovacao => ({
   id,
@@ -403,6 +404,34 @@ describe("painel: encostado no dock e o clique fora", () => {
     await abrir("financas");
     expect(botaoCom(recipiente, "Escolher arquivo")).toBeDefined();
     expect(recipiente.querySelector(".alvo-arquivo-estado")).toBeNull();
+  });
+
+  it("nas Finanças, com o diálogo de arquivo aberto o clique fora não fecha, e o recebido aparece", async () => {
+    servidor.pendentes = [];
+    let escolher: (caminho: string | null) => void = () => {};
+    vi.mocked(dialogo.open).mockImplementationOnce(
+      () => new Promise<string | null>((resolver) => (escolher = resolver)),
+    );
+    await montar();
+    await abrir("financas");
+    await act(async () => botaoCom(recipiente, "Escolher arquivo").click());
+    await clicarFora();
+    expect(fechou()).toBe(false);
+    await act(async () => escolher("C:/Users/eu/extrato.ofx"));
+    expect(recipiente.querySelector(".alvo-arquivo-estado")?.textContent).toBe("extrato.ofx recebido, 2 KB.");
+    // Arquivo conferido, o clique fora volta a fechar.
+    await clicarFora();
+    expect(fechou()).toBe(true);
+  });
+
+  it("nas Finanças, diálogo cancelado: o clique fora volta a fechar", async () => {
+    servidor.pendentes = [];
+    vi.mocked(dialogo.open).mockResolvedValueOnce(null);
+    await montar();
+    await abrir("financas");
+    await act(async () => botaoCom(recipiente, "Escolher arquivo").click());
+    await clicarFora();
+    expect(fechou()).toBe(true);
   });
 
   it("com o tour passando pelo painel, o clique fora não fecha", async () => {

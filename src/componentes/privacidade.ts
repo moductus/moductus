@@ -13,6 +13,9 @@ export const usePrivacidade = () => useContext(PrivacidadeContexto);
 /** O desenho no lugar de um valor com o modo ligado ("R$ •••"), o mesmo em toda tela. */
 export const mascaraDoValor = (moeda: string = MOEDA_PADRAO) => `${simboloDaMoeda(moeda)} •••`;
 
+/** O desenho no lugar de um texto (descrição, nome de conta) com o modo ligado. */
+export const MASCARA_TEXTO = "•••••";
+
 /**
  * O atalho que liga e desliga o modo, como está na configuração ("Ctrl+Alt+H"; vazio é sem atalho),
  * para o selo do dock dizer a tecla certa. O mesmo provedor da janela põe aqui.

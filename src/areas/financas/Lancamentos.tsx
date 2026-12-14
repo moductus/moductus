@@ -3,6 +3,7 @@ import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode 
 import { Botao } from "../../componentes/Botao.tsx";
 import { Icone } from "../../componentes/Icone.tsx";
 import { Personagem } from "../../componentes/personagem/Personagem.tsx";
+import { MASCARA_TEXTO, usePrivacidade } from "../../componentes/privacidade.ts";
 import { TextoSensivel } from "../../componentes/TextoSensivel.tsx";
 import { Valor } from "../../componentes/Valor.tsx";
 import { useServico } from "../../nativo/eventos.ts";
@@ -309,19 +310,22 @@ interface PropsFiltros {
 /** Conta, categoria, a busca na descrição e o "Sem categoria" com quantos são. */
 function Filtros({ dados, filtro, busca, aoBuscar, aoMudar }: PropsFiltros) {
   const idBusca = useId();
+  const mascarado = usePrivacidade();
   const categorias = [
     ...opcoesDeCategoria(dados.categorias, "gasto", filtro.categoriaId),
     ...opcoesDeCategoria(dados.categorias, "receita", filtro.categoriaId),
   ];
+  // Com o modo privacidade, os nomes das contas não aparecem nem na lista aberta (ADR-0047): fica
+  // "Todas as contas" e, se houver, a conta já escolhida, mascarada, para dar para voltar a todas.
+  const contas = mascarado
+    ? dados.contas.filter((c) => c.id === filtro.contaId).map((c) => ({ valor: c.id, rotulo: MASCARA_TEXTO }))
+    : dados.contas.map((c) => ({ valor: c.id, rotulo: c.nome }));
   return (
     <div className="lanc-filtros">
       <FiltroLista
         rotulo="Conta"
         valor={filtro.contaId ?? ""}
-        opcoes={[
-          { valor: "", rotulo: "Todas as contas" },
-          ...dados.contas.map((c) => ({ valor: c.id, rotulo: c.nome })),
-        ]}
+        opcoes={[{ valor: "", rotulo: "Todas as contas" }, ...contas]}
         aoMudar={(v) => aoMudar({ contaId: v === "" ? null : v })}
       />
       <FiltroLista

@@ -273,7 +273,8 @@ describe("Atalhos", () => {
     expect(todos('[role="alert"]')).toHaveLength(1);
     expect(auditar(recipiente)).toEqual([]);
 
-    // "Escolher outra" leva ao campo da linha, já gravando.
+    // "Escolher outra" é botão de contorno, legível em todo tema, e leva ao campo da linha, já gravando.
+    expect(botao("Escolher outra").classList).toContain("botao--secundario");
     const campo = por('button[aria-label^="Captura rápida"]');
     await clicar(botao("Escolher outra"));
     expect(document.activeElement).toBe(campo);

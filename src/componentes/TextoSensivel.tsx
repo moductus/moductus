@@ -1,5 +1,5 @@
 import type { CSSProperties, HTMLAttributes } from "react";
-import { usePrivacidade } from "./privacidade.ts";
+import { MASCARA_TEXTO, usePrivacidade } from "./privacidade.ts";
 import "./TextoSensivel.css";
 
 interface PropsSensivel extends HTMLAttributes<HTMLSpanElement> {
@@ -35,8 +35,6 @@ export function Sensivel({ mascarado, mascara, lido, className, children, ...res
     </span>
   );
 }
-
-const MASCARA_TEXTO = "•••••";
 
 interface PropsTextoSensivel {
   /** Descrição de lançamento, nome de conta: o que identifica o dinheiro de alguém. */

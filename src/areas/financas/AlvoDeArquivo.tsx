@@ -67,16 +67,22 @@ export function useArquivoDoUsuario(aoAutorizar?: (autorizacao: AutorizacaoArqui
     [aoAutorizar],
   );
 
+  // Do diálogo do Windows aberto até o arquivo conferido: o painel do dock não fecha com o clique
+  // fora enquanto isso, para o arquivo escolhido não chegar a um painel escondido.
+  const [escolhendo, setEscolhendo] = useState(false);
   const escolher = useCallback(async () => {
+    setEscolhendo(true);
     try {
       const caminho = await escolherArquivoDoUsuario("extrato");
       if (caminho) await autorizar(caminho);
     } catch (erro) {
       setEstado({ fase: "erro", mensagem: mensagem(erro) });
+    } finally {
+      setEscolhendo(false);
     }
   }, [autorizar]);
 
-  return { estado, autorizar, escolher };
+  return { estado, autorizar, escolher, escolhendo };
 }
 
 interface PropsArquivo {
@@ -139,12 +145,17 @@ export function AlvoDeArquivo({ aoAutorizar }: PropsArquivo) {
 
 /**
  * O painel Finanças do dock só escolhe pelo diálogo (plano B do ADR-0044): a janela do painel não
- * recebe o arquivo solto, então não há alvo nem texto que convide a soltar.
+ * recebe o arquivo solto, então não há alvo nem texto que convide a soltar. Do diálogo aberto até o
+ * arquivo conferido, a seção leva `data-arquivo-a-caminho`, que segura o painel no clique fora.
  */
 export function EscolherArquivo({ aoAutorizar }: PropsArquivo) {
-  const { estado, escolher } = useArquivoDoUsuario(aoAutorizar);
+  const { estado, escolher, escolhendo } = useArquivoDoUsuario(aoAutorizar);
   return (
-    <section className="escolher-arquivo" aria-label="Extrato ou comprovante">
+    <section
+      className="escolher-arquivo"
+      aria-label="Extrato ou comprovante"
+      data-arquivo-a-caminho={escolhendo || undefined}
+    >
       <Botao tamanho="pequeno" onClick={() => void escolher()} disabled={estado.fase === "conferindo"}>
         Escolher arquivo
       </Botao>

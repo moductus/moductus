@@ -24,6 +24,7 @@ import {
   mesPorExtenso,
   NOME_DO_TIPO,
   quemEntendeu,
+  valorImplicito,
   type CampoEditavel,
   type CampoMostrado,
   type Contexto,
@@ -403,7 +404,7 @@ function Campos({ estado: c, contexto }: { estado: EstadoCaptura; contexto: Cont
   // linha de baixo, inteira, debaixo de valor, categoria, conta e data.
   const larguraTitulo = c.tipo === "gasto" ? 4 : mostrados.length < 4 ? 5 - mostrados.length : 1;
   return (
-    <div className="captura-campos">
+    <div className={c.tipo === "gasto" ? "captura-campos captura-campos--gasto" : "captura-campos"}>
       {mostrados.map((m) => (
         <Campo
           key={m.campo}
@@ -437,7 +438,7 @@ function Campo({
   const classe = `captura-campo captura-campo--${largura}`;
   const mono = campo === "valorCentavos" || campo === "hora";
   const classeValor = mono ? "captura-campo-valor captura-campo-valor--mono" : "captura-campo-valor";
-  const daPrevia = formatarCampo(campo, c.previa!.campos, contexto);
+  const daPrevia = formatarCampo(campo, c.previa!.campos, contexto) || valorImplicito(campo, tipo, contexto);
 
   if (!editavel) {
     return (

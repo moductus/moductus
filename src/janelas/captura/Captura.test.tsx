@@ -528,8 +528,11 @@ describe("gasto", () => {
     expect((campo("Valor") as HTMLInputElement).value).toBe("R$ 45,00");
     expect((campo("Categoria") as HTMLSelectElement).value).toBe("mercado");
     expect((campo("Conta") as HTMLSelectElement).value).toBe("01NUBANK");
-    expect((campo("Data") as HTMLInputElement).placeholder).toBe("Hoje");
+    // A data que a frase não disse é hoje, e aparece como valor (não como exemplo), como no quadro.
+    expect((campo("Data") as HTMLInputElement).value).toBe("Hoje");
     expect((campo("Descrição") as HTMLInputElement).value).toBe("mercado");
+    // A conta ganha mais da linha, para o nome caber.
+    expect(recipiente.querySelector(".captura-campos")!.classList).toContain("captura-campos--gasto");
     // Só as categorias de gasto que não estão arquivadas.
     expect([...(campo("Categoria") as HTMLSelectElement).options].map((o) => o.textContent)).toEqual([
       "Sem categoria",

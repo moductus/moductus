@@ -36,6 +36,12 @@ function medirTopoDoCartao() {
 /** Um cartão de aprovação ainda sem resposta (ou com a resposta a caminho) no painel. */
 const PEDIDO_ESPERANDO = '.aprovacao[data-estado="pendente"]';
 
+/**
+ * O diálogo de escolher arquivo aberto, ou o arquivo escolhido ainda sendo conferido (Finanças): o
+ * "recebido" precisa de um painel à vista, senão o arquivo some sem aviso.
+ */
+const ARQUIVO_A_CAMINHO = "[data-arquivo-a-caminho]";
+
 /** O estado vazio das áreas que ainda não leem o serviço. */
 function Vazio({ area }: { area: AreaPainel }) {
   const { vazio, icone } = DADOS_AREAS[area];
@@ -98,15 +104,16 @@ export function Painel() {
   }, [abertura]);
 
   // Clique em outro app ou na área de trabalho (a casca vê pelo gancho do mouse) fecha o painel,
-  // menos com o tour passando por ele ou com um pedido de aprovação esperando a resposta: quem
-  // vai conferir o comando no terminal volta e encontra o pedido onde estava.
+  // menos com o tour passando por ele, com um pedido de aprovação esperando a resposta (quem
+  // vai conferir o comando no terminal volta e encontra o pedido onde estava) ou com um arquivo
+  // a caminho pelo diálogo.
   const emTour = useRef(false);
   useEffect(() => {
     emTour.current = tour.parada !== null;
   }, [tour.parada]);
   useEffect(() => {
     const parar = listen("painel:clique-fora", () => {
-      if (emTour.current || document.querySelector(PEDIDO_ESPERANDO)) return;
+      if (emTour.current || document.querySelector(`${PEDIDO_ESPERANDO}, ${ARQUIVO_A_CAMINHO}`)) return;
       void invoke("painel_fechar");
     });
     return () => {

@@ -435,6 +435,18 @@ describe("Lançamentos · lista", () => {
     expect(auditar(recipiente)).toEqual([]);
   });
 
+  it("com o detalhe aberto, a linha perde a coluna da conta mas a categoria segue com a mãe", async () => {
+    await montar();
+    await clicar(linha("Farmácia"));
+    expect(detalhe()).not.toBeNull();
+    expect(texto(linha("Padaria"))).toBe("Padaria Central você · 08:12 Casa › Mercado − R$ 18,90");
+    expect(todos(".lanc-total-valor").map((v) => texto(v))).toEqual([
+      "+ R$ 6.850,00",
+      "− R$ 4.318,62",
+      "R$ 2.531,38",
+    ]);
+  });
+
   it("filtra por conta, categoria, texto e sem categoria, e troca de mês", async () => {
     await montar();
     const filtros = por(".lanc-filtros")!;
@@ -541,6 +553,25 @@ describe("Lançamentos · lista", () => {
     expect(todos(".lanc-lado-conta[data-mascarado]", detalhe()!)).toHaveLength(2);
     expect(semMascarado(detalhe())).not.toContain("Reserva do mês");
     expect(auditar(recipiente)).toEqual([]);
+  });
+
+  it("com o modo privacidade, a lista aberta do filtro de conta não mostra o nome de nenhuma conta", async () => {
+    await montar();
+    await escolher(campo("Conta", por(".lanc-filtros")!), "cartao");
+    await act(async () =>
+      raiz!.render(
+        <PrivacidadeContexto.Provider value={true}>
+          <Financas secao="lancamentos" ir={ir} />
+        </PrivacidadeContexto.Provider>,
+      ),
+    );
+    const conta = () => campo<HTMLSelectElement>("Conta", por(".lanc-filtros")!);
+    // A conta já escolhida fica, mascarada, para dar para voltar a todas.
+    expect(conta().value).toBe("cartao");
+    expect(todos("option", conta()).map((o) => o.textContent)).toEqual(["Todas as contas", "•••••"]);
+    await escolher(conta(), "");
+    expect(todos("option", conta()).map((o) => o.textContent)).toEqual(["Todas as contas"]);
+    expect(texto(por(".lanc-filtros"))).not.toMatch(/Nubank|Poupança/);
   });
 });
 
