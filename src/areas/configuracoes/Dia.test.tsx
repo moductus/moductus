@@ -50,10 +50,18 @@ function rotinasPadrao(dias: number[] = TODOS): Rotina[] {
 }
 
 /** Serviço que aceita tudo: aplica a mudança e devolve o estado novo, como o de verdade. */
-function servicoQueAceita(inicial = rotinasPadrao(), falhasAtalhos: Record<string, string> = {}) {
+function servicoQueAceita(
+  inicial = rotinasPadrao(),
+  falhasAtalhos: Record<string, string> = {},
+  atalhoFoco = CONFIG_PADRAO.atalhos.foco,
+) {
   let rotinas = inicial;
   let config: EstadoConfig = {
-    config: { ...CONFIG_PADRAO, dia: { ...CONFIG_PADRAO.dia, fuso: "America/Sao_Paulo" } },
+    config: {
+      ...CONFIG_PADRAO,
+      atalhos: { ...CONFIG_PADRAO.atalhos, foco: atalhoFoco },
+      dia: { ...CONFIG_PADRAO.dia, fuso: "America/Sao_Paulo" },
+    },
     portable: false,
     falhasAtalhos,
   };
@@ -186,6 +194,15 @@ describe("Configurações › O dia", () => {
     expect(por(".config-dia-atalho")).toBeNull();
     expect(recipiente.querySelector("kbd.atalho")).toBeNull();
     expect(texto()).toContain("atalho recusado pelo Windows");
+    act(() => raiz?.unmount());
+    recipiente.remove();
+
+    // Sem atalho, o serviço também manda um motivo em falhasAtalhos.foco: não é recusa do Windows.
+    servicoQueAceita(rotinasPadrao(), { foco: "Sem atalho: escolha um em Configurações › Atalhos" }, "");
+    await montar();
+    expect(recipiente.querySelector("kbd.atalho")).toBeNull();
+    expect(texto()).toContain("sem atalho");
+    expect(texto()).not.toContain("atalho recusado pelo Windows");
   });
 
   it("os dias de trabalho de fábrica (segunda a sexta) aparecem ligados, e o fim de semana desligado", async () => {
