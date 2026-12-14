@@ -4,6 +4,7 @@ import { ListaNavegacao } from "../ListaNavegacao.tsx";
 import { EstadoVazio, Pagina } from "../Pagina.tsx";
 import { AlvoDeArquivo } from "./AlvoDeArquivo.tsx";
 import { Comprovante } from "./Comprovante.tsx";
+import { Contas } from "./Contas.tsx";
 import { Lancamentos } from "./Lancamentos.tsx";
 import {
   eIdSecaoFinancas,
@@ -43,6 +44,8 @@ export function Financas({ secao, ir }: PropsFinancas) {
       </aside>
       {ativa === "lancamentos" ? (
         <Lancamentos ir={ir} />
+      ) : ativa === "contas" ? (
+        <Contas ir={ir} />
       ) : ativa === "comprovante" ? (
         <Comprovante />
       ) : (
