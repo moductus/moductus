@@ -209,6 +209,42 @@ const NAO_E_TRANSFERENCIA = `l.transferencia_id IS NULL
 
 const lugares = (n: number) => Array.from({ length: n }, () => "?").join(", ");
 
+/** O `WHERE` da busca (lançamento vivo em `l`), com os valores na ordem dos `?`. */
+function condicoesDoFiltro(filtro: FiltroLancamentos): { condicoes: string[]; valores: SQLInputValue[] } {
+  const condicoes = ["l.apagado_em IS NULL"];
+  const valores: SQLInputValue[] = [];
+  if (filtro.inicio !== undefined) {
+    condicoes.push("l.data >= ?");
+    valores.push(filtro.inicio);
+  }
+  if (filtro.fim !== undefined) {
+    condicoes.push("l.data <= ?");
+    valores.push(filtro.fim);
+  }
+  if (filtro.contaId !== undefined) {
+    condicoes.push("l.conta_id = ?");
+    valores.push(filtro.contaId);
+  }
+  if (filtro.categoriaId !== undefined) {
+    condicoes.push(
+      "(l.categoria_id = ? OR l.categoria_id IN (SELECT f.id FROM categorias f WHERE f.categoria_pai_id = ?))",
+    );
+    valores.push(filtro.categoriaId, filtro.categoriaId);
+  }
+  if (filtro.semCategoria === true) condicoes.push("l.categoria_id IS NULL");
+  if (filtro.texto !== undefined) {
+    condicoes.push(
+      "(instr(normalizar_texto(l.descricao), ?) > 0 OR instr(normalizar_texto(l.descricao_original), ?) > 0)",
+    );
+    valores.push(filtro.texto, filtro.texto);
+  }
+  if (filtro.antesDe !== undefined) {
+    condicoes.push("(l.data < ? OR (l.data = ? AND l.id < ?))");
+    valores.push(filtro.antesDe.data, filtro.antesDe.data, filtro.antesDe.id);
+  }
+  return { condicoes, valores };
+}
+
 /** `lancamentos` (migração 030), com a conta e a categoria que o lançamento precisa conferir. */
 export class RepositorioLancamentos {
   constructor(private readonly db: DatabaseSync) {
@@ -402,37 +438,7 @@ export class RepositorioLancamentos {
 
   /** Os vivos que passam no filtro, do mais novo para o mais antigo (data, depois id). */
   buscar(filtro: FiltroLancamentos, limite: number): Lancamento[] {
-    const condicoes = ["l.apagado_em IS NULL"];
-    const valores: SQLInputValue[] = [];
-    if (filtro.inicio !== undefined) {
-      condicoes.push("l.data >= ?");
-      valores.push(filtro.inicio);
-    }
-    if (filtro.fim !== undefined) {
-      condicoes.push("l.data <= ?");
-      valores.push(filtro.fim);
-    }
-    if (filtro.contaId !== undefined) {
-      condicoes.push("l.conta_id = ?");
-      valores.push(filtro.contaId);
-    }
-    if (filtro.categoriaId !== undefined) {
-      condicoes.push(
-        "(l.categoria_id = ? OR l.categoria_id IN (SELECT f.id FROM categorias f WHERE f.categoria_pai_id = ?))",
-      );
-      valores.push(filtro.categoriaId, filtro.categoriaId);
-    }
-    if (filtro.semCategoria === true) condicoes.push("l.categoria_id IS NULL");
-    if (filtro.texto !== undefined) {
-      condicoes.push(
-        "(instr(normalizar_texto(l.descricao), ?) > 0 OR instr(normalizar_texto(l.descricao_original), ?) > 0)",
-      );
-      valores.push(filtro.texto, filtro.texto);
-    }
-    if (filtro.antesDe !== undefined) {
-      condicoes.push("(l.data < ? OR (l.data = ? AND l.id < ?))");
-      valores.push(filtro.antesDe.data, filtro.antesDe.data, filtro.antesDe.id);
-    }
+    const { condicoes, valores } = condicoesDoFiltro(filtro);
     return (
       this.db
         .prepare(
@@ -440,6 +446,26 @@ export class RepositorioLancamentos {
         )
         .all(...valores, limite) as unknown as LinhaLancamento[]
     ).map(paraLancamento);
+  }
+
+  /**
+   * As saídas vivas numa moeda que passam no filtro da busca, por mês (`AAAA-MM`), sem
+   * transferências: o mesmo filtro da lista, para o "quanto gastei" bater com ela.
+   */
+  saidasPorMes(filtro: FiltroLancamentos, moeda: string): { mes: string; saidas: number; n: number }[] {
+    const { condicoes, valores } = condicoesDoFiltro(filtro);
+    return (
+      this.db
+        .prepare(
+          `SELECT substr(l.data, 1, 7) AS mes, SUM(-l.valor_centavos) AS saidas, count(*) AS n
+             FROM lancamentos l JOIN contas c ON c.id = l.conta_id
+            WHERE ${condicoes.join(" AND ")} AND c.moeda = ? AND l.valor_centavos < 0
+              AND ${NAO_E_TRANSFERENCIA}
+            GROUP BY mes
+            ORDER BY mes`,
+        )
+        .all(...valores, moeda) as { mes: string; saidas: number; n: number }[]
+    ).map((l) => ({ mes: l.mes, saidas: Number(l.saidas), n: Number(l.n) }));
   }
 
   /** Entradas e saídas vivas do período por moeda da conta, sem transferências. */
@@ -627,6 +653,29 @@ export class ServicoLancamentos {
         Number(a.categoriaId === null) - Number(b.categoriaId === null) ||
         (a.categoriaId ?? "").localeCompare(b.categoriaId ?? ""),
     );
+  }
+
+  /**
+   * As saídas em real do período por mês, sem sinal e sem transferências, com o filtro da busca:
+   * conta, categoria com as filhas e texto sem acento nem caixa. Só os meses com saída.
+   */
+  gastoPorMes(filtro: {
+    inicio: string;
+    fim: string;
+    contaId?: string;
+    categoriaId?: string;
+    texto?: string;
+  }): { mes: string; gastoCentavos: number; lancamentos: number }[] {
+    const busca: FiltroLancamentos = { inicio: filtro.inicio, fim: filtro.fim };
+    if (filtro.contaId !== undefined) busca.contaId = filtro.contaId;
+    if (filtro.categoriaId !== undefined) busca.categoriaId = filtro.categoriaId;
+    if (filtro.texto !== undefined) {
+      const texto = normalizarTexto(filtro.texto);
+      if (texto !== "") busca.texto = texto;
+    }
+    return this.repo
+      .saidasPorMes(busca, MOEDA_PADRAO)
+      .map((l) => ({ mes: l.mes, gastoCentavos: l.saidas, lancamentos: l.n }));
   }
 
   /** O detalhe: o lançamento, as outras parcelas da compra, o outro lado e a importação. */
