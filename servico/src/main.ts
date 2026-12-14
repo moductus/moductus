@@ -46,6 +46,8 @@ import { estruturadorPeloRuntime, ServicoComprovante } from "./areas/financas/co
 import { RepositorioLancamentos, ServicoLancamentos } from "./areas/financas/lancamentos.ts";
 import { atendentesDoOrcamento } from "./areas/financas/canal-orcamento.ts";
 import { RepositorioOrcamento, ServicoOrcamento } from "./areas/financas/orcamento.ts";
+import { atendentesDosPlanos } from "./areas/financas/canal-planos.ts";
+import { RepositorioPlanos, ServicoPlanos } from "./areas/financas/planos.ts";
 import { atendentesDasRecorrencias } from "./areas/financas/canal-recorrencias.ts";
 import { RepositorioRecorrencias, ServicoRecorrencias } from "./areas/financas/recorrencias.ts";
 import { atendentesDosRelatorios } from "./areas/financas/canal-relatorios.ts";
@@ -543,6 +545,12 @@ const dividas = new ServicoDividas(
   { lancamentos, lerFuso: () => repositorioConfig.ler().dia.fuso },
   { mudou: financasMudaram },
 );
+// Planos (F4-14): o guardado pelos movimentos, o aporte sugerido pelo prazo e a conclusão no alvo.
+const planos = new ServicoPlanos(
+  new RepositorioPlanos(banco),
+  { lerFuso: () => repositorioConfig.ler().dia.fuso },
+  { mudou: financasMudaram },
+);
 // Até onde os vigias olharam, a pergunta dos ignorados e as sugestões de recorrente respondidas
 // (vigias_marcas, deste PC).
 const marcasDosVigias = new RepositorioMarcasDosVigias(banco);
@@ -784,6 +792,7 @@ servidor = await abrirServidorWs(token, {
   ...atendentesDosLancamentos(lancamentos),
   ...atendentesDoOrcamento(orcamento),
   ...atendentesDasDividas(dividas),
+  ...atendentesDosPlanos(planos),
   ...atendentesDasRecorrencias(recorrencias),
   ...atendentesDosRelatorios(relatorios),
   ...atendentesDosArquivos(autorizacoesDeArquivo),
@@ -791,13 +800,6 @@ servidor = await abrirServidorWs(token, {
   // O dinheiro (F4-07): o contrato já tem os métodos e o serviço responde que ainda não estão
   // disponíveis. Cada tarefa que implementa uma área (F4-08 a F4-15, F4-19, F4-20) tira os dela daqui.
   ...semAtendente([
-    "planos.listar",
-    "planos.obter",
-    "planos.criar",
-    "planos.definir",
-    "planos.apagar",
-    "planos.movimentar",
-    "planos.movimentos",
     "importacao.ler",
     "importacao.previa",
     "importacao.confirmar",
