@@ -540,7 +540,6 @@ describe("Comprovante · completado pela Tula e já lançado", () => {
     expect(texto(por(".tarefas-detalhe-rotulo", aside))).toBe("Lido no seu PC · nota-loja.jpg");
     const valor = todos(".comp-campo", aside)[0]!;
     expect(valor.dataset.tula).toBe("true");
-    expect(valor.dataset.inteiro).toBe("true");
     expect(texto(valor)).toBe("1 Valor a Tula completou · confira");
     expect(todos("[data-tula]", aside)).toHaveLength(1);
     expect(texto(por(".comp-nota-tula", aside))).toBe(
@@ -551,6 +550,14 @@ describe("Comprovante · completado pela Tula e já lançado", () => {
     expect(todos("[data-tula]", aside)).toHaveLength(0);
     // O aviso do que saiu do PC fica: é sobre a leitura, não sobre o campo.
     expect(por(".comp-nota-tula", aside)).not.toBeNull();
+  });
+
+  it("a Tula ter completado só a hora não acende a data, que não mostra a hora", async () => {
+    responder({ ...LIDO, pelaTula: ["hora"] });
+    await montar();
+    await soltar();
+    expect(todos("[data-tula]", detalhe()!)).toHaveLength(0);
+    expect(texto(por(".comp-nota-tula"))).toContain("O código não achou a hora no texto lido");
   });
 
   it("o que parece já lançado mostra qual é e pergunta antes; Lançar mesmo assim abre os campos", async () => {
@@ -575,6 +582,18 @@ describe("Comprovante · completado pela Tula e já lançado", () => {
     await clicar(botao("Lançar mesmo assim")!);
     expect(detalhe()?.getAttribute("aria-label")).toBe("Campos lidos");
     expect(campo<HTMLInputElement>("Quem recebeu").value).toBe("Mercado Bom Preço");
+  });
+
+  it("o já lançado numa conta arquivada diz o nome dela: as contas vêm todas", async () => {
+    falso.servidor["financas.contas"] = [...CONTAS, conta("antiga", "Conta antiga", { ativa: false })];
+    falso.servidor["financas.lerComprovante"] = { ...LIDO, jaLancado: lanc("antigo", { contaId: "antiga" }) };
+    await montar();
+    await soltar();
+    expect(pedidosDe("financas.contas")).toEqual([{ todas: true }]);
+    expect(texto(por(".fala", detalhe()!))).toContain("na conta Conta antiga.");
+    await clicar(botao("Lançar mesmo assim")!);
+    // Arquivada não é opção de lançar.
+    expect(todos("option", campo("Conta")).map((o) => o.textContent)).toEqual(["Cartão Nubank", "Nubank"]);
   });
 
   it("Descartar o comprovante volta ao convite sem pedir nada ao serviço", async () => {
@@ -642,6 +661,43 @@ describe("Comprovante · lançar com desfazer", () => {
     expect(texto(por(".comp-lancado"))).toBe("Lançado: R$ 86,40 em Compras, na conta Nubank.");
   });
 
+  it("depois dos 10 s o foco fica na linha do lançado e o Esc segue fechando a coluna", async () => {
+    await montar();
+    await soltar();
+    await clicar(botao("Lançar R$ 86,40")!);
+    expect(document.activeElement).toBe(botao("Desfazer"));
+    await esperar(DESFAZER_MS);
+    const status = por(".comp-lancado")!;
+    expect(document.activeElement).toBe(status);
+    expect(status.getAttribute("tabindex")).toBe("-1");
+    expect(auditar(recipiente)).toEqual([]);
+    await tecla(status, "Escape");
+    expect(detalhe()).toBeNull();
+    expect(document.activeElement).toBe(botao("Escolher imagem"));
+  });
+
+  it("o Desfazer a caminho no fim do prazo: o botão espera a resposta e a falha aparece, com o foco na coluna", async () => {
+    let recusar: (e: Error) => void = () => undefined;
+    await montar();
+    await soltar();
+    await clicar(botao("Lançar R$ 86,40")!);
+    falso.servidor["financas.apagarLancamento"] = () =>
+      new Promise((_, r) => {
+        recusar = r;
+      });
+    // A promessa do falso é resolvida com outra promessa: a recusa chega por ela.
+    await clicar(botao("Desfazer")!);
+    await esperar(DESFAZER_MS);
+    expect(botao("Desfazer")?.disabled).toBe(true);
+    await act(async () => recusar(new Error("falhou")));
+    await assentar();
+    expect(botao("Desfazer")).toBeUndefined();
+    expect(por(".comp-lancado + [role=alert]")?.textContent).toBe("Não consegui desfazer agora.");
+    expect(document.activeElement).toBe(por(".comp-lancado"));
+    await tecla(por(".comp-lancado")!, "Escape");
+    expect(detalhe()).toBeNull();
+  });
+
   it("o que falta aparece antes de ir ao serviço", async () => {
     await montar();
     await soltar();
@@ -671,6 +727,36 @@ describe("Comprovante · lançar com desfazer", () => {
   });
 });
 
+describe("Comprovante · recusas e falhas", () => {
+  it("arquivo que não é imagem solto com a prévia aberta mostra a recusa sem trocar de fase", async () => {
+    await montar();
+    await soltar();
+    await escrever(campo("Quem recebeu"), "Mercado do bairro");
+    await soltar("C:\\Users\\eu\\Downloads\\Extrato.ofx");
+    expect(pedidosDe("arquivos.autorizar")).toHaveLength(1);
+    expect(por(".comp-corpo > [role=alert]")?.textContent).toBe(
+      "Aqui entra a imagem do comprovante, em PNG, JPEG, BMP, GIF ou TIFF. O extrato vai em Importar extrato.",
+    );
+    expect(por(".comp-folha")).not.toBeNull();
+    expect(campo<HTMLInputElement>("Quem recebeu").value).toBe("Mercado do bairro");
+    // Uma imagem nova tira o aviso.
+    await soltar();
+    expect(por(".comp-corpo > [role=alert]")).toBeNull();
+  });
+
+  it("sem as contas, a coluna diz que não leu e o Tentar de novo pede de novo", async () => {
+    delete falso.servidor["financas.contas"];
+    await montar();
+    await soltar();
+    const aside = detalhe()!;
+    expect(texto(aside)).toContain("Não consegui ler as suas contas agora.");
+    falso.servidor["financas.contas"] = CONTAS;
+    await clicar(botao("Tentar de novo", aside)!);
+    expect(pedidosDe("financas.contas")).toHaveLength(2);
+    expect(campo<HTMLSelectElement>("Conta").value).toBe("nubank");
+  });
+});
+
 describe("Comprovante · modo privacidade", () => {
   it("o texto lido, os trechos, o valor, o nome e a conta ficam mascarados; data, meio e categoria seguem editáveis", async () => {
     await montar(true);
@@ -695,5 +781,28 @@ describe("Comprovante · modo privacidade", () => {
     await clicar(por("button[type=submit]", aside)!);
     expect(pedidosDe("financas.lancar")).toHaveLength(1);
     expect(por(".comp-lancado .valor")?.dataset.mascarado).toBe("true");
+  });
+
+  it("valor e nome que não vieram lidos seguem editáveis, e dá para lançar à mão", async () => {
+    responder({ estado: "ilegivel", mensagem: "Não achei texto nesta imagem." });
+    await montar(true);
+    await soltar();
+    await clicar(botao("Lançar à mão")!);
+    expect(todos("label", detalhe()!).map((l) => l.textContent)).toEqual([
+      "Valor",
+      "Data",
+      "Quem recebeu",
+      "Meio",
+      "Categoria",
+    ]);
+    await escrever(campo("Valor"), "45,90");
+    // Digitar não tranca o campo no meio.
+    expect(campo<HTMLInputElement>("Valor").value).toBe("45,90");
+    await escrever(campo("Data"), "2026-11-21");
+    await escrever(campo("Quem recebeu"), "Padaria");
+    await clicar(por("button[type=submit]", detalhe()!)!);
+    expect(pedidosDe("financas.lancar")).toEqual([
+      { contaId: "nubank", data: "2026-11-21", descricao: "Padaria", valorCentavos: -4590 },
+    ]);
   });
 });

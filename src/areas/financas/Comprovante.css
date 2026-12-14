@@ -179,7 +179,7 @@
   flex: none;
   justify-content: flex-end;
   gap: var(--esp-2);
-  width: calc(var(--tamanho-numero-trecho) + var(--esp-8));
+  min-width: calc(var(--tamanho-numero-trecho) + var(--esp-8));
 }
 
 .comp-linha-texto {
@@ -235,12 +235,14 @@
   min-width: 0;
 }
 
-.comp-campo[data-inteiro] {
+/* O que a Tula completou ocupa a linha inteira, para a marca caber ao lado do rótulo. */
+.comp-campo[data-tula] {
   grid-column: 1 / -1;
 }
 
 .comp-campo-alto {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--esp-6);
   min-height: var(--tamanho-numero-trecho);

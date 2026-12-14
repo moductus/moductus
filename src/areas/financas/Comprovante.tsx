@@ -23,6 +23,7 @@ import { escolherArquivoDoUsuario, finalidadeDoCaminho } from "../../nativo/arqu
 import { useServico } from "../../nativo/eventos.ts";
 import { useSoltarArquivo } from "../../nativo/soltar.ts";
 import { servico, useCanal } from "../../servico/conexao.ts";
+import { LeituraPendente } from "../FaixaNuno.tsx";
 import { Pagina } from "../Pagina.tsx";
 import { ListaSuspensa, PainelDetalhe, useGravacao } from "../tarefas/PecasDetalhe.tsx";
 import { useAgora } from "../tempo.ts";
@@ -86,10 +87,18 @@ function mensagem(erro: unknown): string {
   return erro instanceof Error ? erro.message : String(erro);
 }
 
-/** As contas e as categorias em que se lança; recarrega quando mudam. */
+/**
+ * As contas (também as arquivadas: o "já lançado" pode estar numa) e as categorias; recarrega
+ * quando mudam. Se o serviço recusou, `tentarDeNovo` pede outra vez.
+ */
 function useContasECategorias(canal: EstadoConexao) {
   const [dados, setDados] = useState<{ contas: Conta[]; categorias: Categoria[] } | null>(null);
+  const [falhou, setFalhou] = useState(false);
   const [versao, setVersao] = useState(0);
+  const tentarDeNovo = useCallback(() => {
+    setFalhou(false);
+    setVersao((v) => v + 1);
+  }, []);
   useEffect(
     () =>
       servico.ouvir("financas.mudou", (mudanca) => {
@@ -100,16 +109,18 @@ function useContasECategorias(canal: EstadoConexao) {
   useEffect(() => {
     if (canal !== "conectado") return;
     let vivo = true;
-    Promise.all([servico.pedir("financas.contas", {}), servico.pedir("financas.categorias")])
+    Promise.all([servico.pedir("financas.contas", { todas: true }), servico.pedir("financas.categorias")])
       .then(([contas, categorias]) => {
         if (vivo) setDados({ contas, categorias });
       })
-      .catch(() => undefined);
+      .catch(() => {
+        if (vivo) setFalhou(true);
+      });
     return () => {
       vivo = false;
     };
   }, [canal, versao]);
-  return dados;
+  return { dados, tentarDeNovo: falhou ? tentarDeNovo : undefined };
 }
 
 /**
@@ -121,10 +132,12 @@ function useContasECategorias(canal: EstadoConexao) {
  */
 export function Comprovante() {
   const canal = useCanal(useServico({ silencioso: true }));
-  const dados = useContasECategorias(canal);
+  const { dados, tentarDeNovo } = useContasECategorias(canal);
   const fuso = useFuso(canal);
   const agora = useAgora();
   const [tela, setTela] = useState<Tela>({ fase: "parado", erro: null });
+  // O arquivo que não é imagem não troca a fase: a prévia (ou o lançado) continua, com o aviso.
+  const [recusa, setRecusa] = useState<string | null>(null);
   // Cada imagem é um pedido novo: a resposta de uma anterior (ou cancelada) não troca a tela.
   const pedido = useRef(0);
   useEffect(
@@ -136,11 +149,12 @@ export function Comprovante() {
   const devolverFoco = useRef(false);
 
   const ler = useCallback(async (caminho: string) => {
-    const meu = ++pedido.current;
     if (finalidadeDoCaminho(caminho) !== "comprovante") {
-      setTela({ fase: "parado", erro: SO_IMAGEM });
+      setRecusa(SO_IMAGEM);
       return;
     }
+    setRecusa(null);
+    const meu = ++pedido.current;
     const nome = nomeDoArquivo(caminho);
     setTela({ fase: "lendo", nome, bytes: null });
     try {
@@ -174,6 +188,7 @@ export function Comprovante() {
   const parar = useCallback(() => {
     pedido.current++;
     devolverFoco.current = true;
+    setRecusa(null);
     setTela({ fase: "parado", erro: null });
   }, []);
   useEffect(() => {
@@ -197,7 +212,7 @@ export function Comprovante() {
     corpo = (
       <Convite
         sobre={sobre}
-        erro={tela.fase === "parado" ? tela.erro : null}
+        erro={recusa ?? (tela.fase === "parado" ? tela.erro : null)}
         aoEscolher={() => void escolher()}
       />
     );
@@ -237,9 +252,7 @@ export function Comprovante() {
       />
     ) : (
       <PainelDetalhe rotulo="Campos lidos" alto="Lido no seu PC" aoFechar={parar}>
-        <p className="lanc-rot" role="status">
-          Abrindo as contas…
-        </p>
+        <LeituraPendente agente="tula" oQue="as suas contas" tentarDeNovo={tentarDeNovo} />
       </PainelDetalhe>
     );
   }
@@ -264,6 +277,11 @@ export function Comprovante() {
                 <Icone nome="imagem" tamanho={14} />
                 <TextoSensivel className="comp-arquivo-nome">{lido.arquivoNome}</TextoSensivel>
                 <span>· lido no seu PC · a imagem não sai do PC</span>
+              </p>
+            )}
+            {recusa && (tela.fase === "lendo" || lido) && (
+              <p className="lanc-erro" role="alert">
+                {recusa}
               </p>
             )}
             {corpo}
@@ -608,6 +626,8 @@ function Previa({ nome, lido, contas, categorias, fuso, agora, aoDescartar }: Pr
         contas={contas}
         categorias={categorias}
         aConferir={aConferir}
+        // Com o modo privacidade, só o que já veio lido fica trancado; o vazio se preenche à mão.
+        trancar={{ valor: campos.valorCentavos !== null, nome: campos.nome !== null }}
         aviso={aviso ?? gravacao.erro}
         lancando={gravacao.gravando}
         aoMudar={mudar}
@@ -632,6 +652,7 @@ interface PropsCampos {
   contas: readonly Conta[];
   categorias: readonly Categoria[];
   aConferir: readonly CampoComprovante[];
+  trancar: { valor: boolean; nome: boolean };
   aviso: string | null;
   lancando: boolean;
   aoMudar: (parte: Partial<Formulario>, campo?: CampoDaTela) => void;
@@ -649,6 +670,7 @@ function CamposDoComprovante({
   contas,
   categorias,
   aConferir,
+  trancar,
   aviso,
   lancando,
   aoMudar,
@@ -661,8 +683,10 @@ function CamposDoComprovante({
   const foco = useFocoNaColuna();
   const ids = { valor: useId(), data: useId(), nome: useId(), meio: useId() };
   const trecho = (campo: CampoDaTela) => (lido ? trechoDoCampo(lido.texto, lido.trechos, campo) : null);
-  const tula = (campo: CampoDaTela) =>
-    aConferir.includes(campo) || (campo === "data" && aConferir.includes("hora"));
+  // A hora não tem campo: a Tula completar só a hora não acende a data.
+  const tula = (campo: CampoDaTela) => aConferir.includes(campo);
+  const valorTrancado = mascarado && trancar.valor;
+  const nomeTrancado = mascarado && trancar.nome;
   const centavos = centavosDoFormulario(form.valor, entrada);
   const conta = contas.find((c) => c.id === form.contaId);
   const moeda = conta?.moeda ?? MOEDA_PADRAO;
@@ -677,10 +701,9 @@ function CamposDoComprovante({
           id={ids.valor}
           trecho={trecho("valorCentavos")}
           tula={tula("valorCentavos")}
-          inteiro={tula("valorCentavos")}
-          soLeitura={mascarado}
+          soLeitura={valorTrancado}
         >
-          {mascarado ? (
+          {valorTrancado ? (
             <span className="lanc-detalhe-fixo">
               {centavos === null ? "" : <ValorDoComprovante centavos={centavos} moeda={moeda} />}
             </span>
@@ -710,9 +733,9 @@ function CamposDoComprovante({
           id={ids.nome}
           trecho={trecho("nome")}
           tula={tula("nome")}
-          soLeitura={mascarado}
+          soLeitura={nomeTrancado}
         >
-          {mascarado ? (
+          {nomeTrancado ? (
             <span className="lanc-detalhe-fixo">
               <TextoSensivel>{form.nome}</TextoSensivel>
             </span>
@@ -760,7 +783,7 @@ function CamposDoComprovante({
           <ListaSuspensa
             rotulo="Conta"
             valor={form.contaId}
-            opcoes={opcoesDeConta(contas)}
+            opcoes={opcoesDeConta(contas, form.contaId)}
             aoMudar={aoMudarConta}
           />
         )}
@@ -821,7 +844,6 @@ function CampoLido({
   id,
   trecho,
   tula,
-  inteiro,
   soLeitura,
   children,
 }: {
@@ -830,14 +852,12 @@ function CampoLido({
   id: string;
   trecho: string | null;
   tula: boolean;
-  /** Ocupa a linha inteira (o valor que a Tula completou, com a marca ao lado). */
-  inteiro?: boolean;
   /** Com o modo privacidade, o controle vira texto: o rótulo não aponta para um campo. */
   soLeitura?: boolean;
   children: ReactNode;
 }) {
   return (
-    <div className="comp-campo" data-tula={tula || undefined} data-inteiro={inteiro || undefined}>
+    <div className="comp-campo" data-tula={tula || undefined}>
       <div className="comp-campo-alto">
         <span className="comp-numero" aria-hidden="true">
           {NUMERO_DO_CAMPO[campo]}
@@ -994,31 +1014,51 @@ function Lancado({
   categoria: string | null;
   aoDesfazer: () => Promise<unknown>;
 }) {
-  const [vale, setVale] = useState(true);
+  const [expirou, setExpirou] = useState(false);
   const [desfazendo, setDesfazendo] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
   const botao = useRef<HTMLButtonElement>(null);
+  const status = useRef<HTMLDivElement>(null);
+  const expirouAgora = useRef(false);
+  const emVoo = useRef(false);
+  // O botão vai sair: o foco que estava nele passa à linha, que fica na coluna (o Esc segue fechando).
+  const guardarFoco = () => {
+    const ativo = document.activeElement;
+    if (ativo === botao.current || ativo === document.body || ativo === null) status.current?.focus();
+  };
   useEffect(() => {
     botao.current?.focus();
-    const prazo = setTimeout(() => setVale(false), DESFAZER_MS);
+    const prazo = setTimeout(() => {
+      expirouAgora.current = true;
+      // Com o Desfazer a caminho, o botão fica até a resposta; quem esconde é ela.
+      if (!emVoo.current) guardarFoco();
+      setExpirou(true);
+    }, DESFAZER_MS);
     return () => clearTimeout(prazo);
   }, []);
   const desfazer = () => {
+    emVoo.current = true;
     setDesfazendo(true);
     setErro(null);
     aoDesfazer()
-      .catch(() => setErro("Não consegui desfazer agora."))
-      .finally(() => setDesfazendo(false));
+      .catch(() => {
+        if (expirouAgora.current) guardarFoco();
+        setErro("Não consegui desfazer agora.");
+      })
+      .finally(() => {
+        emVoo.current = false;
+        setDesfazendo(false);
+      });
   };
   return (
     <>
-      <div className="comp-lancado" role="status">
+      <div className="comp-lancado" role="status" tabIndex={-1} ref={status}>
         <span className="comp-lancado-texto">
           Lançado: <ValorDoComprovante centavos={l.valorCentavos} moeda={l.moeda} />
           {categoria ? ` em ${categoria}` : ", sem categoria"}, na conta{" "}
           <TextoSensivel>{conta}</TextoSensivel>.
         </span>
-        {vale && (
+        {(!expirou || desfazendo) && (
           <Botao ref={botao} tamanho="pequeno" onClick={desfazer} disabled={desfazendo}>
             Desfazer
           </Botao>
