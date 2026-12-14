@@ -96,6 +96,10 @@ const DESENHOS = {
   // Linha de lançamento (AreaLancamentos.dc.html): setas da transferência e o visto do conciliado.
   transferencia: <path d="M7 7h13M16 3l4 4-4 4M17 17H4M8 13l-4 4 4 4" />,
   visto: <path d="M5 12.5l4.5 4.5L19 7.5" />,
+  // Contas e cartões (ContaCartao.dc.html): a conta no banco, a poupança e o cartão.
+  banco: <path d="M3 10l9-6 9 6M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18" />,
+  cofre: <path d="M4 5h16v14H4zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM7 19v2M17 19v2" />,
+  cartao: <path d="M3 6h18v12H3zM3 10h18M7 15h3" />,
 } satisfies Record<string, ReactElement>;
 
 export type NomeIcone = keyof typeof DESENHOS;

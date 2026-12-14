@@ -3,6 +3,7 @@ import type { Destino } from "../areas.ts";
 import { ListaNavegacao } from "../ListaNavegacao.tsx";
 import { EstadoVazio, Pagina } from "../Pagina.tsx";
 import { AlvoDeArquivo } from "./AlvoDeArquivo.tsx";
+import { Contas } from "./Contas.tsx";
 import { Lancamentos } from "./Lancamentos.tsx";
 import {
   eIdSecaoFinancas,
@@ -41,6 +42,8 @@ export function Financas({ secao, ir }: PropsFinancas) {
       </aside>
       {ativa === "lancamentos" ? (
         <Lancamentos ir={ir} />
+      ) : ativa === "contas" ? (
+        <Contas ir={ir} />
       ) : (
         <div className="financas-conteudo">
           {/* A visão do mês é a página da área: o título continua "Finanças". */}
