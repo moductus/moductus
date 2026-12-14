@@ -153,6 +153,17 @@ const FATURA_ABERTA: Fatura = {
   atualizadoEm: INSTANTE,
 };
 const FATURA_PAGA: Fatura = { ...FATURA_ABERTA, id: "fat-nov", mesReferencia: "2026-11", estado: "paga" };
+// A compra parcelada já marca a fatura de janeiro: duas abertas, e a da vez é a que fecha primeiro.
+const FATURA_JANEIRO: Fatura = {
+  ...FATURA_ABERTA,
+  id: "fat-jan",
+  mesReferencia: "2027-01",
+  fechaEm: "2027-01-03",
+  venceEm: "2027-01-10",
+  totalCentavos: -28_990,
+};
+// Como o serviço devolve: do mês de referência mais novo para o mais antigo.
+const FATURAS = [FATURA_JANEIRO, FATURA_ABERTA, FATURA_PAGA];
 
 const DIVIDA: Divida = {
   id: "emprestimo",
@@ -261,7 +272,7 @@ function responder() {
     "financas.categorias": CATEGORIAS,
     "financas.resumo": ({ mes }: { mes: string }) => ({ ...RESUMO, mes }),
     "financas.orcamento": ({ mes }: { mes: string }) => ({ ...ORCAMENTO, mes }),
-    "financas.faturas": [FATURA_ABERTA, FATURA_PAGA],
+    "financas.faturas": FATURAS,
     "dividas.listar": [DIVIDA],
     "dividas.simular": SIMULACAO,
     "planos.listar": PLANOS,
@@ -385,7 +396,69 @@ describe("Finanças · visão do mês", () => {
     expect(texto(por(".visao-rodape .visao-rot", contas))).toBe("Último extrato: Nubank, ontem");
     expect(pedidosDe("financas.resumo")).toEqual([{ mes: "2026-11" }]);
     expect(pedidosDe("financas.faturas")).toEqual([{ contaId: "cartao" }]);
+    // O progresso do plano é o percentual guardado, não os centavos.
+    const barra = por('[role="progressbar"][aria-label="Plano Reserva de emergência"]')!;
+    expect(barra.getAttribute("aria-valuenow")).toBe("33");
+    expect(barra.getAttribute("aria-valuemax")).toBe("100");
     expect(auditar(recipiente)).toEqual([]);
+  });
+
+  it("a fatura é a da vez: a fechada a pagar antes da aberta, e a que não cobra fica fora", async () => {
+    const fechada: Fatura = {
+      ...FATURA_ABERTA,
+      id: "fat-nov-fechada",
+      mesReferencia: "2026-11",
+      fechaEm: "2026-11-03",
+      venceEm: "2026-11-25",
+      totalCentavos: -50_000,
+      estado: "fechada",
+    };
+    falso.servidor["financas.faturas"] = [FATURA_JANEIRO, FATURA_ABERTA, fechada];
+    await montar();
+    expect(texto(secao("Fatura a pagar"))).toBe("Fatura a pagar R$ 500,00 Cartão Nubank · vence quarta");
+    act(() => raiz!.unmount());
+    recipiente.remove();
+    // A fechada sem nada a pagar não é a da vez; a aberta só com estorno não cobra.
+    falso.servidor["financas.faturas"] = [
+      { ...FATURA_ABERTA, totalCentavos: 1_500 },
+      { ...fechada, totalCentavos: 0 },
+    ];
+    await montar();
+    expect(texto(secao("Fatura aberta"))).toBe("Fatura aberta R$ 0,00 nenhuma fatura em aberto");
+  });
+
+  it("a dica diz só das dívidas que a simulação levou", async () => {
+    const semJuros: Divida = {
+      ...DIVIDA,
+      id: "familia",
+      nome: "Empréstimo da família",
+      jurosMensalBp: 0,
+      parcelaCentavos: null,
+      parcelasRestantes: null,
+      diaVencimento: null,
+      proximaParcelaEm: null,
+    };
+    falso.servidor["dividas.listar"] = [DIVIDA, semJuros];
+    await montar();
+    expect(texto(por(".visao-secao-cabeca", secao("Dívidas")!))).toBe("Dívidas 2 ativas");
+    expect(texto(por(".visao-dica-texto"))).toBe(
+      "Com R$ 200 a mais por mês, Empréstimo pessoal termina em out 2027 e você paga R$ 432,18 a menos de juros.",
+    );
+    act(() => raiz!.unmount());
+    recipiente.remove();
+    const outra = { ...DIVIDA, id: "cartao-divida", nome: "Cartão antigo" };
+    falso.servidor["dividas.listar"] = [DIVIDA, outra];
+    falso.servidor["dividas.simular"] = {
+      ...SIMULACAO,
+      semExtra: {
+        ...SIMULACAO.semExtra,
+        quitacoes: [...SIMULACAO.semExtra.quitacoes, { id: "cartao-divida", mes: "2028-01" }],
+      },
+    };
+    await montar();
+    expect(texto(por(".visao-dica-texto"))).toBe(
+      "Com R$ 200 a mais por mês, as dívidas terminam em out 2027 e você paga R$ 432,18 a menos de juros.",
+    );
   });
 
   it("troca para o mês anterior e volta; o saldo e a fatura continuam os de hoje", async () => {
@@ -510,6 +583,21 @@ describe("Finanças · visão do mês", () => {
     expect(document.activeElement?.textContent).toBe("Novo lançamento");
   });
 
+  it("com o novo lançamento aberto, a última conta que sai leva ao vazio e o painel não volta", async () => {
+    await montar();
+    await clicar(botao("Novo lançamento")!);
+    expect(por("aside.tarefas-detalhe")).not.toBeNull();
+    falso.servidor["financas.contas"] = [];
+    await avisar(["contas"]);
+    expect(por(".estado-vazio-titulo")?.textContent).toBe("Comece por uma conta");
+    expect(por("aside.tarefas-detalhe")).toBeNull();
+    falso.servidor["financas.contas"] = CONTAS;
+    await avisar(["contas"]);
+    expect(secao("Saldo nas contas")).not.toBeNull();
+    expect(por("aside.tarefas-detalhe")).toBeNull();
+    expect(botao("Novo lançamento")).not.toBeUndefined();
+  });
+
   it("com o modo privacidade, valores e nomes de conta ficam escondidos", async () => {
     await montar(true);
     const visao = por(".visao")!;
@@ -521,6 +609,8 @@ describe("Finanças · visão do mês", () => {
     expect(visivel(visao)).not.toMatch(/\d+,\d{2}/);
     expect(visivel(secao("Contas e cartões")!)).not.toContain("Nubank");
     expect(visivel(secao("Fatura aberta")!)).toBe("Fatura aberta · vence 10 dez");
+    // A cor da sobra diria se ela é positiva: com o modo, a nota fica sem tom.
+    expect(por(".visao-numero-nota", secao("Sobra")!)?.dataset.tom).toBeUndefined();
     expect(auditar(recipiente)).toEqual([]);
   });
 });

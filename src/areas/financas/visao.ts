@@ -15,12 +15,15 @@ import { useCallback, useEffect, useState } from "react";
 import { servico } from "../../servico/conexao.ts";
 import { diasEntre, partesDoDia, relogioNoFuso, somarDias } from "../dia.ts";
 import type { Leitura } from "../leitura.ts";
+import { quantiaDaFatura, separarFaturas } from "./contas.ts";
 import { diaEMes, diaEMesCurto, nomeDoMes } from "./lancamentos.ts";
 
 /**
  * A visão do mês como a tela a mostra (AreaFinancas.dc.html): os quatro números do alto, o texto de
  * cada linha e a leitura de tudo que ela junta. As contas (saldo, fatura, orçamento, simulação) são
- * do serviço; aqui só a soma do que já veio e o texto.
+ * do serviço; aqui só a soma do que já veio e o texto. Provisório: o saldo das contas, a fatura da
+ * vez, a situação do total do orçamento e a estratégia recomendada passam a vir do serviço (F4-51),
+ * e as funções daqui que os montam saem; até lá ficam isoladas neste arquivo, pelas mesmas regras.
  */
 
 /** O "a mais por mês" da dica da Tula, o mesmo valor que a simulação das Dívidas abre (DividaPlano). */
@@ -80,14 +83,17 @@ export function saldoNasContas(contas: readonly Conta[]): { centavos: number; co
   return { centavos: somadas.reduce((total, c) => total + c.saldoCentavos, 0), contas: somadas.length };
 }
 
-/** A fatura aberta de um cartão ativo, como `financas.faturas` devolve. */
+/**
+ * A fatura da vez de um cartão ativo (a mais antiga a pagar ou, sem ela, a aberta que fecha primeiro,
+ * como na lista das contas), só quando cobra alguma coisa.
+ */
 export interface FaturaDoCartao {
   cartao: Conta;
   fatura: Fatura;
 }
 
 /**
- * As faturas abertas dos cartões em real somadas, sem sinal, e a que vence primeiro. `cartoes` é
+ * As faturas da vez dos cartões em real somadas, sem sinal, e a que vence primeiro. `cartoes` é
  * quantos cartões ativos existem, para a nota dizer "nenhum cartão" e não "nenhuma fatura".
  */
 export function faturaAberta(
@@ -97,25 +103,35 @@ export function faturaAberta(
   const emReal = faturas.filter((f) => f.cartao.moeda === MOEDA_PADRAO);
   const proxima = [...emReal].sort((a, b) => a.fatura.venceEm.localeCompare(b.fatura.venceEm))[0] ?? null;
   return {
-    centavos: emReal.reduce((total, f) => total - f.fatura.totalCentavos, 0),
+    centavos: emReal.reduce((total, f) => total + quantiaDaFatura(f.fatura), 0),
     cartoes: contas.filter((c) => c.ativa && ehCartao(c)).length,
     abertas: emReal.length,
     proxima,
   };
 }
 
-/** A parte do orçamento que já foi, em percentual inteiro; sem limite no mês, nada. */
-export const percentualDoOrcamento = (o: Pick<OrcamentoMes, "limiteCentavos" | "gastoCentavos">) =>
-  o.limiteCentavos > 0 ? Math.round((o.gastoCentavos / o.limiteCentavos) * 100) : null;
+type TotalOrcamento = Pick<OrcamentoMes, "linhas" | "limiteCentavos" | "gastoCentavos">;
 
 /**
- * O tom da nota do gasto: passou do orçamento é perigo; gastou mais do orçamento do que passou do
- * mês, aviso. O texto ao lado diz os dois números, a cor só reforça.
+ * A parte do orçamento do mês que já foi, em percentual inteiro, como o serviço calcula o de cada
+ * linha: arredonda a metade para cima, e limite zero com gasto já é 100. Mês sem orçamento, nada.
  */
-export function tomDoGasto(orcamento: number | null, mes: number | null): "perigo" | "aviso" | null {
-  if (orcamento === null) return null;
-  if (orcamento > 100) return "perigo";
-  if (mes !== null && orcamento > mes) return "aviso";
+export function percentualDoOrcamento(o: TotalOrcamento): number | null {
+  if (o.linhas.length === 0) return null;
+  if (o.limiteCentavos === 0) return o.gastoCentavos > 0 ? 100 : 0;
+  return Math.floor((2 * o.gastoCentavos * 100 + o.limiteCentavos) / (2 * o.limiteCentavos));
+}
+
+/**
+ * O tom da nota do gasto, pela regra da situação do serviço: passou do limite pelo centavo é perigo
+ * (sem arredondar o percentual); gastou mais do orçamento do que passou do mês, aviso. O texto ao
+ * lado diz os dois números, a cor só reforça.
+ */
+export function tomDoGasto(o: TotalOrcamento, mes: number | null): "perigo" | "aviso" | null {
+  const percentual = percentualDoOrcamento(o);
+  if (percentual === null) return null;
+  if (o.gastoCentavos > o.limiteCentavos) return "perigo";
+  if (mes !== null && percentual > mes) return "aviso";
   return null;
 }
 
@@ -127,9 +143,13 @@ export const terminoDaDivida = (simulacao: Simulacao | null, id: string): string
  * A dica da Tula embaixo das dívidas: com o extra, a melhor das duas estratégias (a de menos juros)
  * contra só as parcelas. Sem ganho, sem dica: a Tula não sugere o que não muda nada.
  */
-export function dicaDaQuitacao(
-  simulacao: Simulacao | null,
-): { extraCentavos: number; terminaEm: string; economiaCentavos: number } | null {
+export function dicaDaQuitacao(simulacao: Simulacao | null): {
+  extraCentavos: number;
+  terminaEm: string;
+  economiaCentavos: number;
+  /** Quantas dívidas a simulação levou: a sem juros ou sem parcela fica fora dela. */
+  dividas: string[];
+} | null {
   if (!simulacao) return null;
   const { semExtra, maiorJuro, menorSaldo } = simulacao;
   const melhor = menorSaldo.jurosPagosCentavos < maiorJuro.jurosPagosCentavos ? menorSaldo : maiorJuro;
@@ -139,6 +159,7 @@ export function dicaDaQuitacao(
     extraCentavos: simulacao.extraMensalCentavos,
     terminaEm: melhor.terminaEm,
     economiaCentavos: Math.max(0, economia),
+    dividas: semExtra.quitacoes.map((q) => q.id),
   };
 }
 
@@ -225,10 +246,9 @@ export function useVisaoDoMes(
       const cartoes = contas.filter((c) => c.ativa && ehCartao(c));
       const faturas = await Promise.all(
         cartoes.map(async (cartao) => {
-          const fatura = (await servico.pedir("financas.faturas", { contaId: cartao.id })).find(
-            (f) => f.estado === "aberta",
-          );
-          return fatura ? { cartao, fatura } : null;
+          const { daVez } = separarFaturas(await servico.pedir("financas.faturas", { contaId: cartao.id }));
+          // A da vez sem nada a cobrar (sem compra, só estorno) não entra na soma nem na nota.
+          return daVez && quantiaDaFatura(daVez) > 0 ? { cartao, fatura: daVez } : null;
         }),
       );
       return { contas, faturas: faturas.filter((f): f is FaturaDoCartao => f !== null) };

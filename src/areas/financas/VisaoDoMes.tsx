@@ -4,6 +4,7 @@ import { BarraOrcamento } from "../../componentes/BarraOrcamento.tsx";
 import { Botao } from "../../componentes/Botao.tsx";
 import { Cartao } from "../../componentes/Cartao.tsx";
 import { Personagem } from "../../componentes/personagem/Personagem.tsx";
+import { usePrivacidade } from "../../componentes/privacidade.ts";
 import { Progresso } from "../../componentes/Progresso.tsx";
 import { TextoSensivel } from "../../componentes/TextoSensivel.tsx";
 import { Valor } from "../../componentes/Valor.tsx";
@@ -88,8 +89,13 @@ export function VisaoDoMes({ ir }: { ir: Ir }) {
 
   const dados = leitura.estado === "pronta" ? leitura.dados : leitura.ultimos;
   const semConta = dados !== null && !dados.contas.some((c) => c.ativa);
+  const vazio = leitura.estado === "pronta" && semConta;
 
-  if (leitura.estado === "pronta" && semConta) {
+  // A última conta saiu com o novo lançamento aberto: no vazio não há onde lançar, e ele não volta
+  // aberto quando uma conta chegar (ajuste de estado no próprio render, sem efeito).
+  if (vazio && novo) setNovo(false);
+
+  if (vazio) {
     return (
       <div className="financas-conteudo">
         <Pagina titulo="Finanças">
@@ -196,6 +202,9 @@ function Numeros({ dados, mes, hoje }: { dados: DadosVisao; mes: string; hoje: s
   const fatura = faturaAberta(dados.contas, dados.faturas);
   const doOrcamento = percentualDoOrcamento(dados.orcamento);
   const doMes = percentualDoMes(mes, hoje);
+  // Com o modo privacidade, a cor da sobra contaria se ela é positiva ou negativa.
+  const mascarado = usePrivacidade();
+  const aPagar = dados.faturas.some((f) => f.fatura.estado === "fechada");
 
   let notaFatura: ReactNode;
   if (fatura.cartoes === 0) notaFatura = "nenhum cartão";
@@ -227,10 +236,11 @@ function Numeros({ dados, mes, hoje }: { dados: DadosVisao; mes: string; hoje: s
           : doMes === null
             ? `${doOrcamento}% do orçamento`
             : `${doOrcamento}% do orçamento, com ${doMes}% do mês`,
-      tom: tomDoGasto(doOrcamento, doMes),
+      tom: tomDoGasto(dados.orcamento, doMes),
     },
     {
-      rotulo: "Fatura aberta",
+      // A da vez pode ser a fechada que ainda não foi paga: aí o número diz "a pagar".
+      rotulo: aPagar ? "Fatura a pagar" : "Fatura aberta",
       valor: <Valor centavos={fatura.centavos} />,
       nota: notaFatura,
     },
@@ -243,7 +253,13 @@ function Numeros({ dados, mes, hoje }: { dados: DadosVisao; mes: string; hoje: s
           {deHoje ? ", até hoje" : ""}
         </>
       ),
-      tom: totais.sobraCentavos > 0 ? "sucesso" : totais.sobraCentavos < 0 ? "perigo" : null,
+      tom: mascarado
+        ? null
+        : totais.sobraCentavos > 0
+          ? "sucesso"
+          : totais.sobraCentavos < 0
+            ? "perigo"
+            : null,
     },
   ];
 
@@ -333,6 +349,19 @@ function DividasEPlanos({ dados, hoje, ir }: { dados: DadosVisao; hoje: string; 
   );
 }
 
+/**
+ * Quem termina na dica: a simulação deixa fora a dívida sem juros ou sem parcela, então "as
+ * dívidas" só quando todas entraram; uma só é dita pelo nome, se houver outras na lista.
+ */
+function quemTermina(simuladas: readonly string[], dividas: readonly Divida[]): string {
+  if (simuladas.length === dividas.length) return dividas.length === 1 ? "termina" : "as dívidas terminam";
+  if (simuladas.length === 1) {
+    const nome = dividas.find((d) => d.id === simuladas[0])?.nome;
+    return nome ? `${nome} termina` : "termina";
+  }
+  return `as ${simuladas.length} dívidas com juros e parcela terminam`;
+}
+
 function Dividas({ dividas, dados, aoAbrir }: { dividas: Divida[]; dados: DadosVisao; aoAbrir: () => void }) {
   const dica = dicaDaQuitacao(dados.simulacao);
   return (
@@ -373,7 +402,7 @@ function Dividas({ dividas, dados, aoAbrir }: { dividas: Divida[]; dados: DadosV
               <Personagem agente="tula" modo="cabeca" tamanho="aviso" estado="ocioso" />
               <p className="visao-dica-texto">
                 Com <Valor centavos={dica.extraCentavos} semCentavos /> a mais por mês,{" "}
-                {dividas.length === 1 ? "termina" : "as dívidas terminam"} em {mesCurto(dica.terminaEm)}
+                {quemTermina(dica.dividas, dividas)} em {mesCurto(dica.terminaEm)}
                 {dica.economiaCentavos > 0 && (
                   <>
                     {" "}
@@ -394,6 +423,9 @@ function Dividas({ dividas, dados, aoAbrir }: { dividas: Divida[]; dados: DadosV
     </Secao>
   );
 }
+
+const percentualGuardado = (p: Plano) =>
+  Math.round((Math.max(0, p.guardadoCentavos) / p.valorAlvoCentavos) * 100);
 
 function notaDoPlano(p: Plano, hoje: string): ReactNode {
   if (p.estado === "pausado") return "pausado";
@@ -425,9 +457,8 @@ function Planos({ planos, hoje, aoAbrir }: { planos: Plano[]; hoje: string; aoAb
             </div>
             <Progresso
               rotulo={`Plano ${p.nome}`}
-              valor={p.guardadoCentavos}
-              maximo={p.valorAlvoCentavos}
-              textoValor={`${Math.round((Math.max(0, p.guardadoCentavos) / p.valorAlvoCentavos) * 100)}% guardado`}
+              valor={percentualGuardado(p)}
+              textoValor={`${percentualGuardado(p)}% guardado`}
             />
             <span className="visao-rot">{notaDoPlano(p, hoje)}</span>
           </article>

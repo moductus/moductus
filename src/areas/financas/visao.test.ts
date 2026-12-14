@@ -1,10 +1,11 @@
-import type { Conta, Fatura, Simulacao } from "@moductus/contrato";
+import type { Conta, Fatura, OrcamentoMes, Simulacao } from "@moductus/contrato";
 import { describe, expect, it } from "vitest";
 import {
   dicaDaQuitacao,
   faturaAberta,
   jurosAoMes,
   percentualDoMes,
+  percentualDoOrcamento,
   prazoDoPlano,
   quandoFoi,
   quandoVence,
@@ -52,10 +53,29 @@ describe("visão do mês · números", () => {
   it("o mês passado só existe no mês de hoje; o tom do gasto compara o orçamento com o mês", () => {
     expect(percentualDoMes("2026-10", "2026-10-08")).toBe(26);
     expect(percentualDoMes("2026-10", "2026-11-08")).toBeNull();
-    expect(tomDoGasto(77, 26)).toBe("aviso");
-    expect(tomDoGasto(20, 26)).toBeNull();
-    expect(tomDoGasto(101, null)).toBe("perigo");
-    expect(tomDoGasto(null, 26)).toBeNull();
+  });
+
+  it("o total do orçamento segue a regra da situação do serviço: passou pelo centavo, sem arredondar", () => {
+    const orcamento = (gastoCentavos: number, limiteCentavos: number, linhas = 1) => ({
+      linhas: Array.from({ length: linhas }, () => ({}) as OrcamentoMes["linhas"][number]),
+      gastoCentavos,
+      limiteCentavos,
+    });
+    expect(percentualDoOrcamento(orcamento(0, 0, 0))).toBeNull();
+    expect(percentualDoOrcamento(orcamento(321_400, 420_000))).toBe(77);
+    // A metade arredonda para cima, como o `proporcional` do serviço.
+    expect(percentualDoOrcamento(orcamento(1, 200))).toBe(1);
+    expect(percentualDoOrcamento(orcamento(500, 0))).toBe(100);
+    expect(percentualDoOrcamento(orcamento(0, 0))).toBe(0);
+    expect(tomDoGasto(orcamento(321_400, 420_000), 26)).toBe("aviso");
+    expect(tomDoGasto(orcamento(321_400, 420_000), 80)).toBeNull();
+    expect(tomDoGasto(orcamento(321_400, 420_000), null)).toBeNull();
+    // 100,0002% aparece como 100%, mas já passou do limite.
+    expect(percentualDoOrcamento(orcamento(420_001, 420_000))).toBe(100);
+    expect(tomDoGasto(orcamento(420_001, 420_000), null)).toBe("perigo");
+    expect(tomDoGasto(orcamento(420_000, 420_000), 100)).toBeNull();
+    expect(tomDoGasto(orcamento(1, 0), 50)).toBe("perigo");
+    expect(tomDoGasto(orcamento(0, 0, 0), 26)).toBeNull();
   });
 });
 
@@ -95,6 +115,7 @@ describe("visão do mês · dica da Tula", () => {
       extraCentavos: 20_000,
       terminaEm: "2027-10",
       economiaCentavos: 43_218,
+      dividas: [],
     });
     expect(dicaDaQuitacao(simulacao(90_000, 80_000))?.economiaCentavos).toBe(41_801);
   });
