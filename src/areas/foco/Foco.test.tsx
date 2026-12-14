@@ -15,6 +15,7 @@ const falso = vi.hoisted(() => ({
   estado: null as unknown,
   historico: null as unknown,
   tarefas: [] as unknown[],
+  falhasAtalhos: {} as Record<string, string>,
   falhar: new Set<string>(),
   pedidos: [] as { metodo: string; dados: unknown }[],
 }));
@@ -33,6 +34,8 @@ function responder(metodo: string, dados: Record<string, unknown> = {}): unknown
           silencio: { foco: true },
           dia: { fuso: null, foco: { focoMin: 25, pausaMin: 5, pausaLongaMin: 15, ciclosAtePausaLonga: 4 } },
         },
+        portable: false,
+        falhasAtalhos: falso.falhasAtalhos,
       };
     case "tarefas.listar":
       return dados.vista === "hoje" ? falso.tarefas : [];
@@ -171,6 +174,7 @@ beforeEach(() => {
     }),
     tarefa("t2", "Separar comprovantes do mês"),
   ];
+  falso.falhasAtalhos = {};
   falso.falhar.clear();
   falso.pedidos.length = 0;
   destinos.length = 0;
@@ -222,6 +226,27 @@ describe("Foco: vazio", () => {
     await clicar("Sem tarefa");
     await clicar("Começar 25 min de foco");
     expect(pediu("foco.iniciar")).toEqual([{ tipo: "foco", tarefaId: null }]);
+  });
+});
+
+describe("Foco: o atalho na dica", () => {
+  it("mostra o atalho do foco que vale", async () => {
+    await montar();
+    expect(texto(".pagina-data")).toBe("Alba guarda o tempo · CtrlAltP de qualquer lugar");
+  });
+
+  it("com a combinação recusada pelo Windows, a dica fica sem a tecla, também no foco pausado", async () => {
+    falso.falhasAtalhos = { foco: "O Windows não deixou registrar Ctrl+Alt+P" };
+    falso.estado = estado({
+      etapa: etapa("f1", "foco", AGORA - 10 * MIN, 25, {
+        fim: null,
+        pausadaEm: new Date(AGORA).toISOString(),
+      }),
+    });
+    await montar();
+    expect(texto(".pagina-data")).toBe("Alba guarda o tempo");
+    expect(recipiente.querySelector("kbd.atalho")).toBeNull();
+    expect(texto(".area-foco-nota")).toContain("não conta no histórico.");
   });
 });
 

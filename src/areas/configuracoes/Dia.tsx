@@ -14,6 +14,7 @@ import { Cartao } from "../../componentes/Cartao.tsx";
 import { FalaAgente } from "../../componentes/FalaAgente.tsx";
 import { Icone } from "../../componentes/Icone.tsx";
 import { Interruptor } from "../../componentes/Interruptor.tsx";
+import { atalhoQueVale } from "../../servico/atalhos.ts";
 import { Aviso, Carregando } from "./Partes.tsx";
 import { Secao } from "./Secao.tsx";
 import { useConfig } from "./useConfig.ts";
@@ -330,11 +331,15 @@ const CAMPOS_DO_CICLO: readonly { campo: CampoCiclo; rotulo: string }[] = [
 function Ciclos({
   ciclos,
   atalho,
+  recusado,
   desativado,
   aoMudar,
 }: {
   ciclos: CiclosFoco;
+  /** O atalho que vale (`atalhoQueVale`): vazio sem atalho ou com a combinação recusada. */
   atalho: string;
+  /** Há combinação configurada, mas o Windows a recusou. */
+  recusado: boolean;
   desativado: boolean;
   aoMudar: (ciclos: CiclosFoco) => void;
 }) {
@@ -343,7 +348,9 @@ function Ciclos({
     <Cartao como="section" className="config-dia-cartao" aria-labelledby={id}>
       <Cabeca id={id} titulo="Ciclos do foco">
         {atalho === "" ? (
-          <span className="config-dia-rotulo">sem atalho</span>
+          <span className="config-dia-rotulo">
+            {recusado ? "atalho recusado pelo Windows" : "sem atalho"}
+          </span>
         ) : (
           <span className="config-dia-atalho">
             <span className="config-dia-rotulo">iniciar ou pausar</span>
@@ -458,7 +465,8 @@ export function SecaoDia() {
         />
         <Ciclos
           ciclos={dia.foco}
-          atalho={estado.config.atalhos.foco}
+          atalho={atalhoQueVale(estado, "foco")}
+          recusado={Boolean(estado.falhasAtalhos.foco) && estado.config.atalhos.foco !== ""}
           desativado={travado}
           aoMudar={(foco) => void mudarDia({ foco })}
         />
