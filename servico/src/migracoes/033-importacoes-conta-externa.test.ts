@@ -44,11 +44,17 @@ describe("migração importacoes-conta-externa", () => {
     });
   });
 
-  test("conta externa é SHA-256 em hexadecimal; conciliados é uma lista JSON", () => {
+  test("conta externa é tipo, banco e final, nunca o número inteiro; conciliados é uma lista JSON", () => {
     const db = banco();
-    importacao(db, "i1", { conta_externa: HASH, conciliados: '[{"id":"l1","descricaoOriginal":null}]' });
-    expect(() => importacao(db, "i2", { conta_externa: "56789-0" })).toThrow(/CHECK/);
-    expect(() => importacao(db, "i3", { conciliados: "{}" })).toThrow(/CHECK/);
-    expect(() => importacao(db, "i4", { conciliados: "não é json" })).toThrow(/CHECK/);
+    importacao(db, "i1", {
+      conta_externa: "conta:0341:7890",
+      conciliados: '[{"id":"l1","descricaoOriginal":null}]',
+    });
+    importacao(db, "i2", { conta_externa: "cartao::4444" });
+    expect(() => importacao(db, "i3", { conta_externa: "56789-0" })).toThrow(/CHECK/);
+    expect(() => importacao(db, "i4", { conta_externa: "conta:0341:" })).toThrow(/CHECK/);
+    expect(() => importacao(db, "i5", { conta_externa: `conta:${"9".repeat(60)}:1` })).toThrow(/CHECK/);
+    expect(() => importacao(db, "i6", { conciliados: "{}" })).toThrow(/CHECK/);
+    expect(() => importacao(db, "i7", { conciliados: "não é json" })).toThrow(/CHECK/);
   });
 });

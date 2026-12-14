@@ -563,7 +563,8 @@ export class ServicoContas {
     return this.exigirConta(pedido.id);
   }
 
-  criarConta(nova: NovaConta, carimbo: Carimbo = DO_USUARIO): Conta {
+  /** O que `criarConta` recusaria, sem criar: a importação confere a conta nova já na prévia. */
+  conferirNovaConta(nova: NovaConta): void {
     const cartao = nova.tipo === "cartao";
     const camposDeCartao = [
       nova.diaFechamento,
@@ -577,9 +578,17 @@ export class ServicoContas {
     if (cartao && (nova.diaFechamento == null || nova.diaVencimento == null)) {
       throw new ErroDasContas(MENSAGEM_CARTAO_SEM_DIAS);
     }
+    const contaPagamentoId = nova.contaPagamentoId ?? null;
+    if (contaPagamentoId !== null) {
+      this.exigirContaDePagamento(contaPagamentoId, null, nova.moeda ?? MOEDA_PADRAO);
+    }
+  }
+
+  criarConta(nova: NovaConta, carimbo: Carimbo = DO_USUARIO): Conta {
+    this.conferirNovaConta(nova);
+    const cartao = nova.tipo === "cartao";
     const moeda = nova.moeda ?? MOEDA_PADRAO;
     const contaPagamentoId = nova.contaPagamentoId ?? null;
-    if (contaPagamentoId !== null) this.exigirContaDePagamento(contaPagamentoId, null, moeda);
     const id = this.gerarId();
     this.repo.criarConta(
       {

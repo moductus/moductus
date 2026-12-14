@@ -93,6 +93,18 @@ describe("conferirRepetidos", () => {
     ]);
   });
 
+  test("FITID: a linha de mesma chave fica com o par, mesmo vindo depois da de outra chave", () => {
+    const r = conferirRepetidos(
+      [linha("k1", "2026-10-01", -100, "F1"), linha("k2", "2026-10-05", -200, "F1")],
+      [lancamento("e1", "k2", { idExterno: "F1", data: "2026-10-05", valorCentavos: -200 })],
+      [],
+    );
+    expect(r).toEqual([
+      { situacao: "nova", casouCom: null },
+      { situacao: "repetida", casouCom: "e1" },
+    ]);
+  });
+
   test("o FITID nunca é a única regra: FITID novo com a chave que a conta tem é repetido", () => {
     const r = conferirRepetidos(
       [linha("k", "2026-10-01", -100, "NOVO")],

@@ -87,15 +87,20 @@ export function conferirRepetidos(
     lista.push(e);
     porFitid.set(e.idExterno, lista);
   }
-  linhas.forEach((linha, i) => {
-    if (linha.idExterno === null) return;
-    const candidatos = (porFitid.get(linha.idExterno) ?? []).filter((e) => !usados.has(e.id));
-    const mesmo = candidatos.find((e) => e.impressao === linha.impressao) ?? candidatos[0];
-    if (!mesmo) return;
-    usados.add(mesmo.id);
-    const vivoComOutraChave = mesmo.impressao !== linha.impressao && ehLancamento(mesmo) && !mesmo.naLixeira;
-    resultado[i] = { situacao: vivoComOutraChave ? "possivel_repetida" : "repetida", casouCom: mesmo.id };
-  });
+  // Duas passadas: a de mesma chave primeiro, para a de outra chave não roubar o par de uma
+  // linha seguinte que casa por inteiro.
+  for (const mesmaChave of [true, false]) {
+    linhas.forEach((linha, i) => {
+      if (linha.idExterno === null || resultado[i] !== null) return;
+      const mesmo = (porFitid.get(linha.idExterno) ?? []).find(
+        (e) => !usados.has(e.id) && (e.impressao === linha.impressao) === mesmaChave,
+      );
+      if (!mesmo) return;
+      usados.add(mesmo.id);
+      const vivoComOutraChave = !mesmaChave && ehLancamento(mesmo) && !mesmo.naLixeira;
+      resultado[i] = { situacao: vivoComOutraChave ? "possivel_repetida" : "repetida", casouCom: mesmo.id };
+    });
+  }
 
   // 2. Chave natural, como multiconjunto
   const porChave = new Map<string, (LancamentoDaConta | Lapide)[]>();

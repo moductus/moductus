@@ -13,7 +13,7 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import { AutorizacoesDeArquivo } from "../../../arquivos/autorizacoes.ts";
 import { abrirBanco } from "../../../banco/conexao.ts";
 import { RepositorioCategorias, ServicoCategorias } from "../categorias.ts";
-import { RepositorioContas, ServicoContas } from "../contas.ts";
+import { MENSAGEM_CARTAO_SEM_DIAS, RepositorioContas, ServicoContas } from "../contas.ts";
 import { RepositorioLancamentos, ServicoLancamentos } from "../lancamentos.ts";
 import {
   ErroDaImportacao,
@@ -647,6 +647,179 @@ describe("confirmar e desfazer", () => {
       m.importacao.previa({ leituraId: leitura.leituraId, contaId: m.corrente.id }),
     ).rejects.toThrow(ErroDaImportacao);
     expect(m.importacao.listar()).toEqual([]);
+  });
+});
+
+describe("o que mudou entre a prévia e o confirmar", () => {
+  const MERCADO = [
+    { data: "20261005", valor: "-120,00", memo: "MERCADO", fitid: "M1" },
+    { data: "20261006", valor: "-30,00", memo: "FARMACIA", fitid: "M2" },
+  ];
+
+  test("duas prévias do mesmo arquivo confirmadas: entra uma vez, e a segunda diz quantas já estavam", async () => {
+    const m = montar();
+    const conteudo = ofx(MERCADO);
+    const primeira = await previaDe(m, conteudo);
+    const segunda = await previaDe(m, conteudo);
+    expect(situacoes(segunda)).toEqual(["nova", "nova"]);
+    expect(m.importacao.confirmar({ importacaoId: primeira.importacaoId, linhas: [] }).jaEstavam).toBe(0);
+    const concluida = m.importacao.confirmar({ importacaoId: segunda.importacaoId, linhas: [] });
+    confere("importacao.confirmar", concluida);
+    expect(concluida.jaEstavam).toBe(2);
+    expect(concluida.importacao).toMatchObject({ lancamentosNovos: 0, lancamentosIgnorados: 2 });
+    expect(m.vivos(m.corrente.id)).toHaveLength(2);
+  });
+
+  test("gasto lançado à mão entre a prévia e o confirmar é conciliado, não duplicado", async () => {
+    const m = montar();
+    const previa = await previaDe(m, ofx(MERCADO));
+    const [manual] = m.lancamentos.lancar({
+      contaId: m.corrente.id,
+      data: "2026-10-05",
+      valorCentavos: -12000,
+      descricao: "feira do mês",
+    });
+    const concluida = m.importacao.confirmar({ importacaoId: previa.importacaoId, linhas: [] });
+    expect(concluida.jaEstavam).toBe(1);
+    expect(concluida.importacao).toMatchObject({ lancamentosNovos: 1, lancamentosIgnorados: 1 });
+    expect(m.vivos(m.corrente.id).map((l) => l.valor_centavos)).toEqual([-12000, -3000]);
+    expect(m.lancamentos.obterLancamento({ id: manual!.id }).lancamento).toMatchObject({
+      conciliado: true,
+      descricaoOriginal: "MERCADO",
+    });
+    m.importacao.desfazer({ id: concluida.importacao.id });
+    expect(m.lancamentos.obterLancamento({ id: manual!.id }).lancamento.conciliado).toBe(false);
+  });
+
+  test("categoria que sumiu ou foi arquivada depois da prévia: a linha entra sem categoria", async () => {
+    const m = montar();
+    const lazer = m.categorias.criarCategoria({ nome: "Cinema", tipo: "gasto" });
+    m.categorias.criarRegra({ padrao: "MERCADO", tipoPadrao: "contem", categoriaId: lazer.id });
+    m.categorias.criarRegra({ padrao: "FARMACIA", tipoPadrao: "contem", categoriaId: "saude" });
+    const previa = await previaDe(m, ofx(MERCADO));
+    expect(previa.linhas.map((l) => l.categoriaId)).toEqual([lazer.id, "saude"]);
+    m.categorias.definirCategoria({ id: lazer.id, arquivada: true });
+    m.importacao.confirmar({ importacaoId: previa.importacaoId, linhas: [] });
+    const lancados = m.lancamentos.lancamentos({ contaId: m.corrente.id }).itens;
+    expect(lancados.map((l) => [l.descricaoOriginal, l.categoriaId])).toEqual([
+      ["FARMACIA", "saude"],
+      ["MERCADO", null],
+    ]);
+  });
+
+  test("a prévia que termina depois de outra mais nova da mesma leitura, ou depois de cancelar, não vale", async () => {
+    const respostas: ((r: Awaited<ReturnType<Sugeridor>>) => void)[] = [];
+    const m = montar({ sugerir: () => new Promise((resolver) => respostas.push(resolver)) });
+    const leitura = m.importacao.ler({ autorizacaoId: m.escolher(ofx(MERCADO)) });
+    const velha = m.importacao.previa({ leituraId: leitura.leituraId, contaId: m.corrente.id });
+    const nova = m.importacao.previa({ leituraId: leitura.leituraId, contaId: m.corrente.id });
+    await vi.waitFor(() => expect(respostas).toHaveLength(2));
+    respostas[1]!({ estado: "sem_modelo" });
+    const valida = await nova;
+    respostas[0]!({ estado: "sem_modelo" });
+    await expect(velha).rejects.toThrow(MENSAGEM_PREVIA_VENCIDA);
+    expect(m.importacao.confirmar({ importacaoId: valida.importacaoId, linhas: [] }).importacao.estado).toBe(
+      "concluida",
+    );
+
+    const outra = m.importacao.ler({
+      autorizacaoId: m.escolher(ofx([{ data: "20261020", valor: "-9,00", memo: "PADARIA" }])),
+    });
+    const primeira = m.importacao.previa({ leituraId: outra.leituraId, contaId: m.corrente.id });
+    await vi.waitFor(() => expect(respostas).toHaveLength(3));
+    respostas[2]!({ estado: "sem_modelo" });
+    const pronta = await primeira;
+    const segunda = m.importacao.previa({ leituraId: outra.leituraId, contaId: m.corrente.id });
+    await vi.waitFor(() => expect(respostas).toHaveLength(4));
+    m.importacao.cancelar({ id: pronta.importacaoId });
+    respostas[3]!({ estado: "sem_modelo" });
+    await expect(segunda).rejects.toThrow(MENSAGEM_PREVIA_VENCIDA);
+  });
+
+  test("a Tula que volta sem sugestão também fecha o progresso dela", async () => {
+    const m = montar({ sugerir: async () => ({ estado: "pausada" }) });
+    await previaDe(m, ofx(MERCADO));
+    expect(m.progresso.filter((p) => p.etapa === "tula").map((p) => [p.feitos, p.total])).toEqual([
+      [0, 2],
+      [2, 2],
+    ]);
+  });
+
+  test("cartão novo sem os dias é recusado já na prévia", async () => {
+    const m = montar();
+    const leitura = m.importacao.ler({ autorizacaoId: m.escolher(ofx(MERCADO, { cartao: true })) });
+    await expect(
+      m.importacao.previa({
+        leituraId: leitura.leituraId,
+        novaConta: { nome: "Cartão novo", tipo: "cartao" },
+      }),
+    ).rejects.toThrow(MENSAGEM_CARTAO_SEM_DIAS);
+  });
+
+  test("a conta externa guarda só banco e final; dois finais iguais no mesmo banco: você escolhe", async () => {
+    const m = montar();
+    const outra = m.contas.criarConta({ nome: "Itaú poupança", tipo: "corrente" });
+    await importar(m, ofx([{ data: "20261001", valor: "-1,00", memo: "A" }], { conta: "1111-7890" }));
+    expect(m.db.prepare("SELECT conta_externa FROM importacoes").get()).toEqual({
+      conta_externa: "conta:0341:7890",
+    });
+    const umaSo = m.importacao.ler({
+      autorizacaoId: m.escolher(
+        ofx([{ data: "20261002", valor: "-2,00", memo: "B" }], { conta: "2222-7890" }),
+      ),
+    });
+    // O mesmo banco e final é tudo o que se sabe: aponta a conta que recebeu.
+    expect(umaSo.leitor === "ofx" && umaSo.extratos[0]?.contaId).toBe(m.corrente.id);
+    await importar(
+      m,
+      ofx([{ data: "20261003", valor: "-3,00", memo: "C" }], { conta: "2222-7890" }),
+      outra.id,
+    );
+    const ambigua = m.importacao.ler({
+      autorizacaoId: m.escolher(
+        ofx([{ data: "20261004", valor: "-4,00", memo: "D" }], { conta: "1111-7890" }),
+      ),
+    });
+    expect(ambigua.leitor === "ofx" && ambigua.extratos[0]?.contaId).toBeNull();
+  });
+
+  test("OFX em UTF-16 com a marca do começo é lido como OFX", () => {
+    const m = montar();
+    const texto = ofx(MERCADO);
+    const le = new Uint8Array([0xff, 0xfe, ...new Uint8Array(Buffer.from(texto, "utf16le"))]);
+    const leitura = m.importacao.ler({ autorizacaoId: m.escolher(le) });
+    expect(leitura).toMatchObject({ leitor: "ofx", extratos: [{ transacoes: 2 }] });
+  });
+
+  test("lote grande: o aviso traz todos os lançamentos, consultados em pedaços", async () => {
+    const m = montar();
+    const muitas = Array.from({ length: 1_100 }, (_, i) => ({
+      data: "20261010",
+      valor: `-${i + 1},00`,
+      memo: `LOJA ${i}`,
+    }));
+    m.eventos.length = 0;
+    await importar(m, ofx(muitas));
+    expect(m.eventos).toHaveLength(1);
+    expect(m.eventos[0]?.lancamentos).toHaveLength(1_100);
+  });
+
+  test("o conciliado que você mandou à lixeira fica como está no desfazer e fora do aviso", async () => {
+    const m = montar();
+    const [manual] = m.lancamentos.lancar({
+      contaId: m.corrente.id,
+      data: "2026-10-05",
+      valorCentavos: -12000,
+      descricao: "feira",
+    });
+    const { concluida } = await importar(m, ofx(MERCADO));
+    m.lancamentos.apagarLancamento({ id: manual!.id });
+    m.eventos.length = 0;
+    m.importacao.desfazer({ id: concluida.importacao.id });
+    expect(m.eventos[0]?.lancamentos).toEqual([]);
+    expect(
+      m.db.prepare("SELECT conciliado, descricao_original FROM lancamentos WHERE id = ?").get(manual!.id),
+    ).toEqual({ conciliado: 1, descricao_original: "MERCADO" });
   });
 });
 

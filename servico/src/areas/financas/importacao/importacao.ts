@@ -105,6 +105,8 @@ export const LIMITE_PADRAO = 50;
 const PROPOSTAS = 5;
 /** De quantas em quantas linhas o progresso do lançar avisa. */
 const PASSO_DO_PROGRESSO = 100;
+/** Quantos ids por consulta ao montar o aviso. */
+const PEDACO_DO_AVISO = 500;
 const SEM_DESCRICAO = "Sem descrição";
 
 // ---------------------------------------------------------------------------------------------
@@ -153,11 +155,13 @@ export function fraseDaPrevia(entram: number, semCategoria: number, jaExistiam: 
   return `Categorizei ${categorizadas} sozinha. ${faltam}`;
 }
 
-/** SHA-256 do tipo e do número da conta no OFX: reconhece a conta sem guardar o número em claro. */
+/**
+ * O tipo, o banco e o final da conta no OFX ("conta:0341:7890"), em claro como a tela já mostra:
+ * o número inteiro não fica guardado. Duas contas do mesmo banco com o mesmo final colidem, e aí a
+ * leitura não sugere conta nenhuma.
+ */
 export function contaExternaDoExtrato(extrato: ExtratoOfx): string {
-  return createHash("sha256")
-    .update(`${extrato.tipo}\n${extrato.banco ?? ""}\n${extrato.conta}`)
-    .digest("hex");
+  return `${extrato.tipo}:${extrato.banco ?? ""}:${finalDaConta(extrato.conta)}`;
 }
 
 /** Os últimos 4 caracteres do número da conta, para escolher a conta sem mostrar o número. */
@@ -166,13 +170,23 @@ function finalDaConta(conta: string): string {
   return (limpo || conta).slice(-4);
 }
 
-/** Os bytes sem a marca de UTF-8 do começo, quando ela vem. */
-const semBom = (bytes: Uint8Array) =>
-  bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf ? bytes.subarray(3) : bytes;
+/** O começo do arquivo como texto, pela marca do começo (UTF-8, UTF-16) ou byte a byte. */
+function comecoEmTexto(bytes: Uint8Array, tamanho: number): string {
+  if (bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf) {
+    return new TextDecoder("utf-8").decode(bytes.subarray(3, 3 + tamanho));
+  }
+  if (bytes[0] === 0xff && bytes[1] === 0xfe) {
+    return new TextDecoder("utf-16le").decode(bytes.subarray(2, 2 + tamanho * 2));
+  }
+  if (bytes[0] === 0xfe && bytes[1] === 0xff) {
+    return new TextDecoder("utf-16be").decode(bytes.subarray(2, 2 + tamanho * 2));
+  }
+  return new TextDecoder("latin1").decode(bytes.subarray(0, tamanho));
+}
 
 /** Pelo conteúdo, não pela extensão: o OFX se anuncia no cabeçalho ou na tag; o XML abre com `<`. */
 function pareceOfx(bytes: Uint8Array): boolean {
-  const inicio = new TextDecoder("latin1").decode(semBom(bytes).subarray(0, 2048));
+  const inicio = comecoEmTexto(bytes, 2048);
   return /OFXHEADER|<OFX>/i.test(inicio) || /^\s*</.test(inicio);
 }
 
@@ -372,15 +386,16 @@ export class RepositorioImportacoes {
     return linha ? { importacaoId: linha.id, em: linha.criado_em } : null;
   }
 
-  /** A conta que recebeu da última vez o extrato deste número de conta. */
-  contaDaContaExterna(contaExterna: string): string | null {
-    const linha = this.db
-      .prepare(
-        `SELECT conta_id FROM importacoes WHERE conta_externa = ? AND estado = 'concluida'
-          ORDER BY criado_em DESC, id DESC LIMIT 1`,
-      )
-      .get(contaExterna) as { conta_id: string } | undefined;
-    return linha?.conta_id ?? null;
+  /** As contas que já receberam, numa importação concluída, o extrato deste banco e final. */
+  contasDaContaExterna(contaExterna: string): string[] {
+    return (
+      this.db
+        .prepare(
+          `SELECT DISTINCT conta_id FROM importacoes WHERE conta_externa = ? AND estado = 'concluida'
+            ORDER BY conta_id`,
+        )
+        .all(contaExterna) as { conta_id: string }[]
+    ).map((l) => l.conta_id);
   }
 
   /**
@@ -464,14 +479,14 @@ export class RepositorioImportacoes {
     return antes.descricao_original;
   }
 
-  /** Devolve o conciliado como estava, se ele ainda está conciliado. */
+  /** Devolve o conciliado como estava, se ele ainda está vivo e conciliado. */
   desconciliar(c: Conciliado, agora: string): boolean {
     return (
       Number(
         this.db
           .prepare(
             `UPDATE lancamentos SET conciliado = 0, descricao_original = ?, atualizado_em = ?
-              WHERE id = ? AND conciliado = 1`,
+              WHERE id = ? AND conciliado = 1 AND apagado_em IS NULL`,
           )
           .run(c.descricaoOriginal, agora, c.id).changes,
       ) > 0
@@ -565,6 +580,8 @@ interface LeituraGuardada {
     perfis: { conta: string | null; cartao: string | null };
   } | null;
   vence: number;
+  /** Sobe a cada prévia pedida: a que termina depois de outra mais nova é descartada. */
+  geracao: number;
 }
 
 /** A linha da prévia e a regra que a categorizou, para contar o uso ao lançar. */
@@ -595,7 +612,10 @@ export interface DepsImportacao {
    * As áreas que a importação usa dentro da transação dela. O aviso sai uma vez pelo lote: o
    * `main.ts` passa instâncias que não avisam sozinhas.
    */
-  contas: Pick<ServicoContas, "contas" | "obterConta" | "criarConta" | "faturaDaCompra">;
+  contas: Pick<
+    ServicoContas,
+    "contas" | "obterConta" | "conferirNovaConta" | "criarConta" | "faturaDaCompra"
+  >;
   categorias: Pick<
     ServicoCategorias,
     "categorias" | "categorizar" | "registrarAplicacoes" | "proporRegra" | "criarRegra"
@@ -687,9 +707,18 @@ export class ServicoImportacao {
 
   private lerComoOfx(id: string, nome: string, hash: string, bytes: Uint8Array): LeituraGuardada {
     const ofx = lerOfx(bytes);
-    const texto = new TextDecoder("latin1").decode(semBom(bytes).subarray(0, 64));
+    const texto = comecoEmTexto(bytes, 64);
     const xml = ofx.versao?.startsWith("2") === true || /^\s*<\?xml/i.test(texto);
-    return { id, nome, hash, formato: xml ? "xml" : "ofx", ofx, csv: null, vence: this.vencimento() };
+    return {
+      id,
+      nome,
+      hash,
+      formato: xml ? "xml" : "ofx",
+      ofx,
+      csv: null,
+      vence: this.vencimento(),
+      geracao: 0,
+    };
   }
 
   private lerComoCsv(id: string, nome: string, hash: string, bytes: Uint8Array): LeituraGuardada {
@@ -706,6 +735,7 @@ export class ServicoImportacao {
       ofx: null,
       csv: { bytes, deteccao, perfis },
       vence: this.vencimento(),
+      geracao: 0,
     };
   }
 
@@ -722,12 +752,15 @@ export class ServicoImportacao {
     };
   }
 
-  /** A conta ativa que recebeu este número de conta da última vez, se ainda serve para ele. */
+  /**
+   * A conta ativa que já recebeu este banco e final, se é uma só e serve para o tipo do extrato.
+   * Mais de uma (dois finais iguais no mesmo banco): você escolhe.
+   */
   private contaQueRecebeu(contaExterna: string, tipo: TipoContaExtrato): string | null {
-    const id = this.deps.repo.contaDaContaExterna(contaExterna);
-    if (id === null) return null;
-    const conta = this.deps.contas.contas().find((c) => c.id === id);
-    return conta && tipoDoExtrato(conta.tipo) === tipo ? conta.id : null;
+    const ids = new Set(this.deps.repo.contasDaContaExterna(contaExterna));
+    if (ids.size === 0) return null;
+    const servem = this.deps.contas.contas().filter((c) => ids.has(c.id) && tipoDoExtrato(c.tipo) === tipo);
+    return servem.length === 1 ? (servem[0] as Conta).id : null;
   }
 
   private registrarFalha(nome: string, hash: string, formato: FormatoExtrato, erro: unknown): void {
@@ -768,6 +801,7 @@ export class ServicoImportacao {
   async previa(pedido: PedidoPreviaImportacao): Promise<PreviaImportacao> {
     this.esquecerVencidas();
     const leitura = this.exigirLeitura(pedido.leituraId);
+    const geracao = ++leitura.geracao;
     const conta = pedido.contaId !== undefined ? this.exigirContaAtiva(pedido.contaId) : null;
     let novaConta = pedido.novaConta ?? null;
     const tipo = tipoDoExtrato(conta?.tipo ?? (novaConta as NovaConta).tipo);
@@ -838,6 +872,8 @@ export class ServicoImportacao {
       recusadas = lido.recusadas;
       periodo = lido.periodo ?? { inicio: null, fim: null };
     }
+    // A conta nova que não daria para criar é recusada agora, não depois de você revisar tudo.
+    if (novaConta) this.deps.contas.conferirNovaConta(novaConta);
     const cartao = tipo === "cartao";
 
     // Repetidos
@@ -883,6 +919,11 @@ export class ServicoImportacao {
 
     // A Tula no que sobrou, em um lote só
     const { sugestao, propostas } = await this.sugerir(id, aCategorizar);
+    // Enquanto a Tula pensava, você cancelou, a leitura venceu ou pediu outra prévia dela: esta
+    // não vale mais.
+    if (this.leituras.get(leitura.id) !== leitura || leitura.geracao !== geracao) {
+      throw new ErroDaImportacao(MENSAGEM_PREVIA_VENCIDA);
+    }
 
     const entram = linhas.filter((l) => l.incluir && l.situacao !== "conciliada");
     let entradas = 0;
@@ -994,7 +1035,10 @@ export class ServicoImportacao {
     });
     this.progresso(id, "tula", 0, lote.length);
     const resultado = await this.deps.sugerir({ linhas: pedido, categorias });
-    if (resultado.estado !== "feita") return { sugestao: resultado.estado, propostas: [] };
+    if (resultado.estado !== "feita") {
+      this.progresso(id, "tula", lote.length, lote.length);
+      return { sugestao: resultado.estado, propostas: [] };
+    }
     const propostas = new Map<string, { proposta: PropostaRegra; linhas: number }>();
     lote.forEach((grupo, i) => {
       const categoriaId = resultado.categorias[i];
@@ -1026,7 +1070,9 @@ export class ServicoImportacao {
   /**
    * Lança numa transação: a conta nova, o perfil que você mandou salvar, a importação, cada linha
    * que entra (com a importação e, no cartão, a fatura em que cai), os manuais conciliados e as
-   * regras aceitas. Um aviso só pelo lote.
+   * regras aceitas. Os repetidos são conferidos de novo dentro da transação: o que entrou na conta
+   * depois da prévia (outra prévia do mesmo arquivo, um lançamento à mão) não entra duas vezes.
+   * Um aviso só pelo lote.
    */
   confirmar(pedido: PedidoConfirmarImportacao, carimbo: Carimbo = DO_USUARIO): ImportacaoConcluida {
     const previa = this.previas.get(pedido.importacaoId);
@@ -1051,19 +1097,43 @@ export class ServicoImportacao {
         linha.regraId = null;
       }
     }
+    // A categoria que a prévia deu pode ter sido apagada ou arquivada depois: a linha fica sem.
+    for (const linha of linhas) {
+      if (linha.categoriaId === null || validas.has(linha.categoriaId)) continue;
+      linha.categoriaId = null;
+      linha.categoriaPor = null;
+      linha.regraId = null;
+    }
     // A conta escolhida pode ter sido arquivada depois da prévia.
     if (previa.conta) this.exigirContaAtiva(previa.conta.id);
-    const novas = linhas.filter((l) => l.incluir && l.situacao !== "conciliada");
-    const conciliar = linhas.filter((l) => l.incluir && l.situacao === "conciliada");
-    // Os que já existiam e ficaram de fora: o conciliado também, que não vira lançamento novo.
-    const ignorados = linhas.filter(
-      (l) => l.situacao !== "nova" && !(l.incluir && l.situacao !== "conciliada"),
-    ).length;
     const agora = this.instante();
-    this.progresso(previa.id, "lancando", 0, novas.length);
 
     const feito = this.deps.repo.transacao(() => {
       const conta = previa.conta ?? this.deps.contas.criarConta(previa.novaConta as NovaConta, carimbo);
+      // De novo, agora dentro da transação: o que a conta tem hoje decide. A linha que deixou de ser
+      // nova não entra (ou concilia o feito à mão que apareceu); o possível repetido que você marcou
+      // segue a sua escolha.
+      const agoraNaConta = previa.conta ? this.conferir(conta, linhas) : null;
+      let jaEstavam = 0;
+      for (const [i, l] of linhas.entries()) {
+        const hoje = agoraNaConta?.[i];
+        // O repetido que você marcou para entrar entra: foi escolha sua, vendo o par.
+        if (!l.incluir || !hoje || l.situacao === "repetida") continue;
+        const jaEsta = hoje.situacao === "repetida" || hoje.situacao === "conciliada";
+        // O conciliado segue o que a conta tem hoje: o feito à mão apagado de vez deixa a linha entrar.
+        if (l.situacao !== "conciliada" && !jaEsta) continue;
+        if (l.situacao !== "conciliada") jaEstavam += 1;
+        l.situacao = hoje.situacao;
+        l.casouCom = hoje.casouCom;
+        if (hoje.situacao === "repetida") l.incluir = false;
+      }
+      const novas = linhas.filter((l) => l.incluir && l.situacao !== "conciliada");
+      const conciliar = linhas.filter((l) => l.incluir && l.situacao === "conciliada");
+      // Os que já existiam e ficaram de fora: o conciliado também, que não vira lançamento novo.
+      const ignorados = linhas.filter(
+        (l) => l.situacao !== "nova" && !(l.incluir && l.situacao !== "conciliada"),
+      ).length;
+      this.progresso(previa.id, "lancando", 0, novas.length);
       let perfilId = previa.perfilId;
       if (previa.salvarPerfil) {
         const { banco, leitura } = previa.salvarPerfil;
@@ -1140,18 +1210,17 @@ export class ServicoImportacao {
       );
       const usadas = novas.flatMap((l) => (l.categoriaPor === "regra" && l.regraId ? [l.regraId] : []));
       this.deps.categorias.registrarAplicacoes(usadas);
-      return { conta, ids, conciliados, regras, usadas };
+      return { conta, ids, conciliados, regras, usadas, jaEstavam };
     });
 
     this.previas.delete(previa.id);
     this.leituras.delete(previa.leituraId);
-    this.progresso(previa.id, "lancando", novas.length, novas.length);
+    this.progresso(previa.id, "lancando", feito.ids.length, feito.ids.length);
     const partes: ParteFinancas[] = ["lancamentos", "contas", "importacoes"];
     if (feito.conta.tipo === "cartao") partes.push("faturas");
     if (feito.regras.length > 0 || feito.usadas.length > 0) partes.push("regras");
-    const mudados = this.deps.lancamentos.porIds([...feito.ids, ...feito.conciliados.map((c) => c.id)]);
-    this.avisar(partes, mudados, []);
-    return { importacao: this.exigirImportacao(previa.id), regras: feito.regras };
+    this.avisar(partes, this.mudados([...feito.ids, ...feito.conciliados.map((c) => c.id)]), []);
+    return { importacao: this.exigirImportacao(previa.id), regras: feito.regras, jaEstavam: feito.jaEstavam };
   }
 
   /** Larga a prévia e a leitura dela sem lançar nada. */
@@ -1187,11 +1256,7 @@ export class ServicoImportacao {
       return voltaram;
     });
     this.progresso(importacao.id, "desfazendo", ids.length, ids.length);
-    this.avisar(
-      ["lancamentos", "contas", "faturas", "importacoes"],
-      this.deps.lancamentos.porIds(voltaram),
-      ids,
-    );
+    this.avisar(["lancamentos", "contas", "faturas", "importacoes"], this.mudados(voltaram), ids);
     return this.exigirImportacao(importacao.id);
   }
 
@@ -1265,6 +1330,18 @@ export class ServicoImportacao {
 
   private instante(): string {
     return this.agora().toISOString();
+  }
+
+  /**
+   * Os lançamentos do aviso, em pedaços: um CSV enorme não estoura o limite de parâmetros. Só vêm
+   * vivos: o lançado agora, e o conciliado ou desconciliado, que só muda se está vivo.
+   */
+  private mudados(ids: readonly string[]): MudancaFinancas["lancamentos"] {
+    const lancamentos: MudancaFinancas["lancamentos"] = [];
+    for (let i = 0; i < ids.length; i += PEDACO_DO_AVISO) {
+      lancamentos.push(...this.deps.lancamentos.porIds(ids.slice(i, i + PEDACO_DO_AVISO)));
+    }
+    return lancamentos;
   }
 }
 
