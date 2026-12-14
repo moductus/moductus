@@ -457,4 +457,11 @@ describe("painel Foco", () => {
     await montar();
     expect(painel().querySelector("kbd.atalho")).toBeNull();
   });
+
+  it("com o atalho do foco recusado pelo Windows, o chip não aparece", async () => {
+    servidor.config = { ...CONFIG, falhasAtalhos: { foco: "O Windows não deixou registrar Ctrl+Alt+P" } };
+    await montar();
+    expect(painel().querySelector("kbd.atalho")).toBeNull();
+    expect(painel().textContent).not.toContain("Iniciar ou pausar o foco");
+  });
 });

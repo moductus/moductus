@@ -100,6 +100,12 @@ const DESENHOS = {
   banco: <path d="M3 10l9-6 9 6M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18" />,
   cofre: <path d="M4 5h16v14H4zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM7 19v2M17 19v2" />,
   cartao: <path d="M3 6h18v12H3zM3 10h18M7 15h3" />,
+  // Comprovante (Comprovante.dc.html): a imagem lida, a seta de soltar, o tentar de novo e o
+  // gráfico do orçamento com o gasto.
+  imagem: <path d="M4 5h16v14H4zM4 15l4-4 4 4 3-3 5 5M15 9.5a1 1 0 1 0 0-.01" />,
+  soltar: <path d="M12 4v11M7 10l5 5 5-5M4 19h16" />,
+  tentarDeNovo: <path d="M20 11a8 8 0 1 0-2.3 5.7M20 5v6h-6" />,
+  grafico: <path d="M4 19V5M4 19h16M8 15l4-4 3 3 5-6" />,
 } satisfies Record<string, ReactElement>;
 
 export type NomeIcone = keyof typeof DESENHOS;

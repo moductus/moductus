@@ -628,6 +628,26 @@ describe("gasto", () => {
 });
 
 describe("abrir e fechar", () => {
+  it("o chip ao lado da frase é o atalho que vale; o recusado pelo Windows não aparece", async () => {
+    atender.set("config.obter", () => ({
+      config: { dia: { fuso: "America/Sao_Paulo" }, atalhos: { captura: "Ctrl+Shift+K" } },
+      portable: false,
+      falhasAtalhos: {},
+    }));
+    await montar();
+    expect(texto(".captura-cabecalho .atalho")).toBe("CtrlShiftK");
+    act(() => raiz?.unmount());
+    recipiente.remove();
+
+    atender.set("config.obter", () => ({
+      config: { dia: { fuso: "America/Sao_Paulo" }, atalhos: { captura: "Ctrl+Alt+Space" } },
+      portable: false,
+      falhasAtalhos: { captura: "O Windows não deixou registrar Ctrl+Alt+Espaço" },
+    }));
+    await montar();
+    expect(recipiente.querySelector(".captura-cabecalho .atalho")).toBeNull();
+  });
+
   it("a janela focada põe o teclado na frase", async () => {
     await montar();
     frase().blur();
@@ -672,6 +692,21 @@ describe("a parada 4 do tour", () => {
       "Voltar",
       "Terminar o tour",
     ]);
+  });
+
+  it("com o atalho da captura recusado pelo Windows, a bolha não mostra a tecla", async () => {
+    atender.set("config.obter", () => ({
+      config: { dia: { fuso: "America/Sao_Paulo" }, atalhos: { captura: "Ctrl+Alt+Space" } },
+      portable: false,
+      falhasAtalhos: { captura: "O Windows não deixou registrar Ctrl+Alt+Espaço" },
+    }));
+    await montar();
+    await naParada(4);
+    const bolha = recipiente.querySelector<HTMLElement>(".captura-bolha-tour")!;
+    expect(bolha.querySelector(".atalho")).toBeNull();
+    expect(bolha.querySelector(".tour-bolha-texto")!.textContent).toBe(
+      "Escreva do seu jeito e a Alba entende; Enter guarda.",
+    );
   });
 
   it("nada se lança: o formulário fica fora do alcance e o Enter não manda nada", async () => {

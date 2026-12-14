@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { Icone } from "../../componentes/Icone.tsx";
 import { Marca } from "../../componentes/Marca.tsx";
 import { teclasDoAtalho } from "../../componentes/Atalho.tsx";
+import { textoDoAtalho } from "../../componentes/CampoAtalho.tsx";
 import { useAtalhoPrivacidade, usePrivacidade } from "../../componentes/privacidade.ts";
 import { AGENTES, DADOS_AGENTES } from "../../componentes/personagem/agentes.ts";
 import { Personagem } from "../../componentes/personagem/Personagem.tsx";
@@ -26,6 +27,7 @@ import { marcarVistasDe, usePontosTime } from "../../servico/notificacoes.ts";
 import { definirPrivacidade } from "../../servico/privacidade.ts";
 import { useTime } from "../../servico/time.ts";
 import { AREAS_DOCK, DADOS_AREAS } from "../areas.ts";
+import { useAtalhoDoSistema } from "../painel/dados.ts";
 import { useTour } from "../tour/tour.ts";
 import { pontoDoAgente, rotuloDoAgente } from "./agentes.ts";
 import { proximoIndice } from "./navegacao.ts";
@@ -99,6 +101,9 @@ export function Dock() {
   const tituloSelo = teclasPrivacidade
     ? `Modo privacidade ligado · ${teclasPrivacidade}`
     : "Modo privacidade ligado";
+  // A dica da marca diz o atalho do Sistema que vale; sem atalho (ou recusado pelo Windows), sem tecla.
+  const atalhoSistema = useAtalhoDoSistema(canal);
+  const tituloMarca = atalhoSistema ? `Abrir o Sistema (${textoDoAtalho(atalhoSistema)})` : "Abrir o Sistema";
 
   /**
    * O selo some ao desligar: se o foco estava nele (modo teclado), vai para o botão de antes, para
@@ -164,7 +169,7 @@ export function Dock() {
         type="button"
         className="dock-marca"
         aria-label="Abrir o Sistema"
-        title="Abrir o Sistema (Ctrl+Alt+N)"
+        title={tituloMarca}
         onClick={() => void invoke("sistema_alternar")}
       >
         <Marca tamanho={26} />
