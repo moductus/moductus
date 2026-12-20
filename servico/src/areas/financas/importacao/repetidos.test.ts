@@ -7,7 +7,8 @@ const linha = (
   data = "2026-10-01",
   valorCentavos = -100,
   idExterno: string | null = null,
-) => ({ impressao, data, valorCentavos, idExterno }) satisfies LinhaParaConferir;
+  descricao = "LOJA",
+) => ({ impressao, data, valorCentavos, idExterno, descricao }) satisfies LinhaParaConferir;
 
 const lancamento = (
   id: string,
@@ -19,6 +20,7 @@ const lancamento = (
   data: "2026-10-01",
   valorCentavos: -100,
   idExterno: null,
+  descricao: "LOJA",
   naLixeira: false,
   manual: false,
   conciliado: false,
@@ -73,7 +75,7 @@ describe("conferirRepetidos", () => {
     expect(situacoes(r)).toEqual(["repetida", "repetida"]);
   });
 
-  test("FITID: mesma chave é repetido; outra chave com o vivo é possível repetido; com lápide, repetido", () => {
+  test("FITID: mesma chave é repetido; outra chave com o vivo é possível repetido; a lápide de outra chave não casa", () => {
     const r = conferirRepetidos(
       [
         linha("k", "2026-10-01", -100, "F1"),
@@ -89,7 +91,7 @@ describe("conferirRepetidos", () => {
     expect(r).toEqual([
       { situacao: "repetida", casouCom: "a" },
       { situacao: "possivel_repetida", casouCom: "b" },
-      { situacao: "repetida", casouCom: "morto" },
+      { situacao: "nova", casouCom: null },
     ]);
   });
 
@@ -107,14 +109,22 @@ describe("conferirRepetidos", () => {
 
   test("FITID com outra chave e o mesmo valor, a poucos dias: o banco mudou a data, é repetido", () => {
     const r = conferirRepetidos(
-      [linha("k27", "2026-11-27", -3599, "GOOGLE"), linha("k07", "2026-12-07", -800, "CONV")],
+      [
+        linha("k27", "2026-11-27", -3599, "GOOGLE"),
+        linha("k07", "2026-12-07", -800, "CONV", "Conveniencia - Parcela 2/2"),
+      ],
       [
         lancamento("google", "k24", { idExterno: "GOOGLE", data: "2026-11-24", valorCentavos: -3599 }),
-        lancamento("conv", "k01", { idExterno: "CONV", data: "2026-12-01", valorCentavos: -800 }),
+        lancamento("conv", "k01", {
+          idExterno: "CONV",
+          data: "2026-12-01",
+          valorCentavos: -800,
+          descricao: "Conveniencia - Parcela 1/2",
+        }),
       ],
       [],
     );
-    // A três dias é a mesma; a seis, não (e o mesmo valor a ±1 dia também não está).
+    // A três dias é a mesma; a seis, com outra descrição, não (nem o mesmo valor a ±1 dia).
     expect(r).toEqual([
       { situacao: "repetida", casouCom: "google" },
       { situacao: "nova", casouCom: null },
@@ -141,6 +151,7 @@ describe("conferirRepetidos", () => {
       idExterno: "COMPRA",
       data: "2026-11-01",
       valorCentavos: -3331,
+      descricao: "Loja - Parcela 2/6",
     });
     const pendente = lancamento("pendente", "vp", {
       idExterno: "ROT",
@@ -149,7 +160,7 @@ describe("conferirRepetidos", () => {
     });
     const r = conferirRepetidos(
       [
-        linha("p3", "2026-12-15", -3331, "COMPRA"),
+        linha("p3", "2026-12-15", -3331, "COMPRA", "Loja - Parcela 3/6"),
         linha("est", "2026-11-28", 6666, "COMPRA"),
         linha("juros", "2026-11-17", -1693, "ROT"),
       ],
@@ -157,6 +168,83 @@ describe("conferirRepetidos", () => {
       [],
     );
     expect(situacoes(r)).toEqual(["nova", "nova", "nova"]);
+  });
+
+  test("a lápide não casa por FITID com outra chave: a parcela seguinte da compra apagada de vez é nova", () => {
+    const lapide = { id: "parcela-2", impressao: "p2", idExterno: "COMPRA" };
+    const r = conferirRepetidos(
+      [
+        linha("p3", "2026-12-01", -3331, "COMPRA", "Loja - Parcela 3/6"),
+        linha("p2", "2026-11-01", -3331, "COMPRA"),
+      ],
+      [],
+      [lapide],
+    );
+    // A mesma chave ainda casa com a lápide: a parcela apagada não volta.
+    expect(r).toEqual([
+      { situacao: "nova", casouCom: null },
+      { situacao: "repetida", casouCom: "parcela-2" },
+    ]);
+  });
+
+  test("outra chave na janela: o de mesmo valor primeiro, e a linha que sobra é nova", () => {
+    const daConta = [
+      lancamento("a", "ka", { idExterno: "F", data: "2026-10-01", valorCentavos: -100 }),
+      lancamento("b", "kb", { idExterno: "F", data: "2026-10-01", valorCentavos: -200 }),
+    ];
+    const r = conferirRepetidos(
+      [
+        linha("kc", "2026-10-04", -300, "F"),
+        linha("ka2", "2026-10-04", -100, "F"),
+        linha("kb2", "2026-10-04", -200, "F"),
+      ],
+      daConta,
+      [],
+    );
+    expect(r).toEqual([
+      { situacao: "nova", casouCom: null },
+      { situacao: "repetida", casouCom: "a" },
+      { situacao: "repetida", casouCom: "b" },
+    ]);
+  });
+
+  test("outra chave na janela: entre os de mesmo valor, o mais perto da data", () => {
+    const daConta = [
+      lancamento("longe", "k1", { idExterno: "F", data: "2026-10-01" }),
+      lancamento("perto", "k2", { idExterno: "F", data: "2026-10-04" }),
+    ];
+    expect(conferirRepetidos([linha("k5", "2026-10-05", -100, "F")], daConta, [])).toEqual([
+      { situacao: "repetida", casouCom: "perto" },
+    ]);
+  });
+
+  test("fora da janela, FITID, valor e descrição iguais é possível repetido; descrição de outra parcela, nova", () => {
+    const daConta = [
+      lancamento("assinatura", "k1", {
+        idExterno: "MES",
+        data: "2026-10-01",
+        valorCentavos: -3599,
+        descricao: "Google  One",
+      }),
+      lancamento("parcela-2", "k2", {
+        idExterno: "COMPRA",
+        data: "2026-10-01",
+        valorCentavos: -3331,
+        descricao: "Loja - Parcela 2/10",
+      }),
+    ];
+    const r = conferirRepetidos(
+      [
+        linha("k3", "2026-10-15", -3599, "MES", "GOOGLE ONE"),
+        linha("k4", "2026-11-01", -3331, "COMPRA", "Loja - Parcela 3/10"),
+      ],
+      daConta,
+      [],
+    );
+    expect(r).toEqual([
+      { situacao: "possivel_repetida", casouCom: "assinatura" },
+      { situacao: "nova", casouCom: null },
+    ]);
   });
 
   test("o FITID nunca é a única regra: FITID novo com a chave que a conta tem é repetido", () => {
