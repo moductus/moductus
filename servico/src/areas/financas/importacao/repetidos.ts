@@ -79,10 +79,11 @@ const concilia = (e: LancamentoDaConta | Lapide) =>
 /**
  * A situação de cada linha, na ordem do arquivo:
  * 1. FITID que a conta já tem: com a mesma chave, repetida (vivo, na lixeira ou em lápide). Com
- *    outra chave, só lançamento, o mais perto da data: a até `JANELA_DO_FITID_DIAS`, o de mesmo
- *    valor é repetida (o banco mudou a data) e o vivo de outro valor, possível repetida (o banco
- *    corrigiu o valor; na lixeira, repetida); mais longe, só o de mesmo valor e mesma descrição, como
- *    possível repetida. A lápide não guarda a data e não casa por FITID com outra chave.
+ *    outra chave, só lançamento cuja chave nenhuma linha ainda sem par tem, o mais perto da data: a
+ *    até `JANELA_DO_FITID_DIAS`, o de mesmo valor é repetida (o banco mudou a data) e o vivo de outro
+ *    valor e mesmo sinal, possível repetida (o banco corrigiu o valor; na lixeira, repetida); mais
+ *    longe, só o de mesmo valor e mesma descrição, como possível repetida. A lápide não guarda a data
+ *    e não casa por FITID com outra chave.
  * 2. Pela chave, como multiconjunto: cada uma das `m` ocorrências que a conta tem absorve uma linha;
  *    absorvida por um lançamento feito à mão ainda solto, a linha o concilia.
  * 3. O que sobrou com o mesmo valor de um lançamento vivo a ±1 dia é possível repetido; o resto, nova.
@@ -125,8 +126,11 @@ export function conferirRepetidos(
     },
     {
       aceita: (e, linha) =>
-        ehLancamento(e) && e.impressao !== linha.impressao && distancia(e, linha) <= JANELA_DO_FITID_DIAS,
-      // O banco corrigiu o valor: o vivo fica para você decidir.
+        ehLancamento(e) &&
+        e.impressao !== linha.impressao &&
+        Math.sign(e.valorCentavos) === Math.sign(linha.valorCentavos) &&
+        distancia(e, linha) <= JANELA_DO_FITID_DIAS,
+      // O banco corrigiu o valor: o vivo fica para você decidir. O estorno, de sinal trocado, não.
       situacao: (e) => (ehLancamento(e) && !e.naLixeira ? "possivel_repetida" : "repetida"),
     },
     {
@@ -139,11 +143,14 @@ export function conferirRepetidos(
       situacao: () => "possivel_repetida",
     },
   ];
-  for (const { aceita, situacao } of passadas) {
+  for (const [n, { aceita, situacao }] of passadas.entries()) {
+    // Da segunda passada em diante o FITID é fraco: não leva um lançamento cuja chave ainda é de uma
+    // linha sem par (o Inter numera o FITID pela posição no dia, e uma compra nova desloca o Pix).
+    const chavesAbertas = new Set(linhas.filter((_, i) => resultado[i] === null).map((l) => l.impressao));
     linhas.forEach((linha, i) => {
       if (linha.idExterno === null || resultado[i] !== null) return;
       const candidatos = (porFitid.get(linha.idExterno) ?? []).filter(
-        (e) => !usados.has(e.id) && aceita(e, linha),
+        (e) => !usados.has(e.id) && aceita(e, linha) && (n === 0 || !chavesAbertas.has(e.impressao)),
       );
       // O mais perto da data primeiro.
       const [mesmo] = candidatos.sort(

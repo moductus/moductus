@@ -274,4 +274,38 @@ describe("conferirRepetidos", () => {
       { situacao: "nova", casouCom: null },
     ]);
   });
+
+  test("a chave exata vence o FITID fraco: compra nova desloca o FITID posicional do Pix", () => {
+    // Inter: FITID = data + 077 + posição no dia. O Pix entrou como ...0771; agora uma compra vem antes.
+    const r = conferirRepetidos(
+      [
+        linha("compra", "2026-11-22", -5000, "202611220771", "Compra no debito"),
+        linha("pix", "2026-11-22", -3000, "202611220772", "Pix enviado"),
+      ],
+      [lancamento("p", "pix", { data: "2026-11-22", valorCentavos: -3000, idExterno: "202611220771" })],
+      [],
+    );
+    expect(r).toEqual([
+      { situacao: "nova", casouCom: null },
+      { situacao: "repetida", casouCom: "p" },
+    ]);
+  });
+
+  test("estorno com o FITID da compra, a 3 dias, é novo com a compra viva ou na lixeira", () => {
+    for (const naLixeira of [false, true]) {
+      const r = conferirRepetidos(
+        [linha("estorno", "2026-12-20", 10000, "COMPRA", "Estorno de compra")],
+        [
+          lancamento("c", "compra", {
+            data: "2026-12-17",
+            valorCentavos: -10000,
+            idExterno: "COMPRA",
+            naLixeira,
+          }),
+        ],
+        [],
+      );
+      expect(r).toEqual([{ situacao: "nova", casouCom: null }]);
+    }
+  });
 });
