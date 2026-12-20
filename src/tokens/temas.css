@@ -447,6 +447,15 @@
   --largura-col-media-rel: 100px;
   --altura-linha-rel: 34px;
   --altura-grafico-rel: 136px;
+  /* Finanças · dívidas e planos (DividaPlano.dc.html): a linha da dívida de 54 com o saldo em 112 e
+     os juros em 104; a coluna dos planos de 296 com a cabeça do plano de 26; o campo do valor a mais
+     por mês de 112 */
+  --altura-linha-dvp: 54px;
+  --largura-col-saldo-dvp: 112px;
+  --largura-col-juros-dvp: 104px;
+  --largura-coluna-planos: 296px;
+  --altura-cabeca-plano-dvp: 26px;
+  --largura-extra-dvp: 112px;
 }
 
 /* Menos animação no Windows: pela mídia do WebView ou pelo "Efeitos de animação" que a casca

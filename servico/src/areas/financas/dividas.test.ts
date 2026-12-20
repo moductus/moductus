@@ -861,6 +861,25 @@ describe("simular", () => {
     expect(servico.listar({ todas: true })).toEqual(dividasAntes);
   });
 
+  test("a tela: os juros até quitar do alto somam os que faltam de cada linha, e cada uma termina no seu mês", () => {
+    const { servico } = montar();
+    const emprestimo = servico.criar({ ...EMPRESTIMO, saldoCentavos: 608_230, saldoEm: "2026-11-20" });
+    const crediario = servico.criar(CREDIARIO);
+    const simulacao = servico.simular({ extraMensalCentavos: 20_000 });
+    // "Juros até quitar" vem do só com as parcelas; a coluna "Juros" de cada linha, do custo total.
+    const linhas = servico.listar();
+    expect(simulacao.semExtra.jurosPagosCentavos).toBe(
+      linhas.reduce((t, d) => t + (d.custoTotalCentavos ?? 0), 0),
+    );
+    // "termina" da linha é a quitação dela só com as parcelas; "a menos" é contra esse mesmo total.
+    expect(simulacao.semExtra.quitacoes).toEqual([
+      { id: crediario.id, mes: "2027-07" },
+      { id: emprestimo.id, mes: "2028-03" },
+    ]);
+    expect(simulacao.semExtra.jurosPagosCentavos - simulacao.maiorJuro.jurosPagosCentavos).toBe(39_046);
+    expect(simulacao.semExtra.jurosPagosCentavos - simulacao.menorSaldo.jurosPagosCentavos).toBe(37_180);
+  });
+
   test("sem extra, a recomendada ainda é a de menos juros: empatadas, maior juro primeiro e economia zero", () => {
     const { servico } = montar();
     const emprestimo = servico.criar({ ...EMPRESTIMO, saldoCentavos: 608_230, saldoEm: "2026-11-20" });

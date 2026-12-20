@@ -41,6 +41,7 @@
   .orc-linha[data-aberta] .orc-abrir,
   .rec-linha[data-aberta] .rec-abrir,
   .rel-linha[data-aberta] .rel-abrir,
+  .dvp-linha[data-aberta] .dvp-abrir,
   li[data-aberta] > .cat-linha,
   .cat-regra[data-aberta],
   .fatura-item[aria-pressed="true"],
@@ -62,6 +63,7 @@
   .contas-linha[data-aberta] .contas-abrir *,
   .rec-linha[data-aberta] .rec-abrir *,
   .rel-linha[data-aberta] .rel-abrir *,
+  .dvp-linha[data-aberta] .dvp-abrir *,
   li[data-aberta] > .cat-linha *,
   .cat-regra[data-aberta] *,
   .fatura-item[aria-pressed="true"] *,
@@ -89,7 +91,9 @@
   }
 
   .uso-opcao[data-marcada="true"],
-  .inicio-editar-bloco[data-selecionado] {
+  .inicio-editar-bloco[data-selecionado],
+  .dvp-origem[data-marcada],
+  .dvp-plano[data-aberto] {
     border-color: Highlight;
     outline: var(--espessura-borda) solid Highlight;
   }
