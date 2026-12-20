@@ -108,14 +108,18 @@ import {
   PedidoMes,
   PedidoOrcamento,
   PedidoPagarFatura,
+  PedidoPreviaLimite,
   PedidoPreviaOrcamento,
   PedidoPreviaParcelas,
   PedidoRecorrente,
+  PedidoRecusarProposta,
   PedidoRegraCategoria,
   PedidoRemanejar,
   PedidoSugestaoRecorrente,
   PedidoVencimentos,
+  PreviaLimite,
   PreviaOrcamento,
+  PropostaPendente,
   Recorrente,
   RegraCategoria,
   RelatorioMes,
@@ -123,6 +127,7 @@ import {
   ResultadoApagarCategoria,
   ResumoMes,
   SugestaoRecorrente,
+  SugestaoRemanejar,
   Vencimentos,
 } from "./financas.ts";
 import {
@@ -422,6 +427,12 @@ export const METODOS = {
   "financas.criarRegra": metodo(NovaRegraCategoria, RegraCategoria),
   "financas.definirRegra": metodo(MudancaRegraCategoria, RegraCategoria),
   "financas.apagarRegra": metodo(PedidoRegraCategoria, Apagados),
+  /** Tira da lixeira a regra apagada sozinha (a que foi com a categoria volta com ela). */
+  "financas.restaurarRegra": metodo(PedidoRegraCategoria, RegraCategoria),
+  /** As propostas de regra que esperam resposta, da troca mais recente para a mais antiga. */
+  "financas.propostasRegra": metodo(z.undefined(), z.array(PropostaPendente)),
+  /** "Agora não": devolve as que sobraram. */
+  "financas.recusarPropostaRegra": metodo(PedidoRecusarProposta, z.array(PropostaPendente)),
 
   "financas.orcamento": metodo(PedidoMes, OrcamentoMes),
   "financas.definirOrcamento": metodo(DefinicaoOrcamento, Orcamento),
@@ -430,6 +441,10 @@ export const METODOS = {
   "financas.remanejar": metodo(PedidoRemanejar, Remanejamento),
   "financas.desfazerRemanejar": metodo(PedidoDesfazerRemanejar, OrcamentoMes),
   "financas.previaOrcamento": metodo(PedidoPreviaOrcamento, PreviaOrcamento),
+  /** Como a categoria fica com outro limite e alerta, antes de salvar. */
+  "financas.previaLimite": metodo(PedidoPreviaLimite, PreviaLimite),
+  /** A sugestão de remanejar do mês (a mesma na área e no painel), ou nada. */
+  "financas.sugestaoRemanejar": metodo(PedidoMes, SugestaoRemanejar),
 
   "financas.recorrentes": metodo(z.undefined(), z.array(Recorrente)),
   "financas.criarRecorrente": metodo(NovaRecorrente, Recorrente),

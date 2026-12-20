@@ -8,7 +8,7 @@ import { PrivacidadeContexto } from "../../componentes/privacidade.ts";
 import { auditar } from "../../teste/acessibilidade.ts";
 import { Financas } from "./Financas.tsx";
 import { SugestaoRemanejar } from "./Orcamento.tsx";
-import { pedirRemanejar, sugestaoDeRemanejar } from "./orcamento.ts";
+import { pedirRemanejar, type Sugestao } from "./orcamento.ts";
 
 // O serviço é falso: responde pelo `servidor` (valor ou função do pedido) e guarda os ouvintes.
 const falso = vi.hoisted(() => ({
@@ -125,8 +125,49 @@ const GASTOS: Record<string, Record<string, number>> = {
   "2026-11": { transporte: 35_000, educacao: 12_100 },
 };
 
+/** O total de cada mês e a situação, como o serviço calcula: novembro passou mais do que o mês. */
+const TOTAIS: Record<string, unknown> = {
+  "2026-11": {
+    limiteCentavos: 385_000,
+    gastoCentavos: 365_990,
+    percentual: 95,
+    percentualDoMes: 70,
+    situacao: "alerta",
+  },
+  "2026-12": {
+    limiteCentavos: 70_000,
+    gastoCentavos: 0,
+    percentual: 0,
+    percentualDoMes: null,
+    situacao: "ok",
+  },
+};
+
+/** A fala da Tula de novembro, como o serviço sugere: Mercado passou R$ 80, Lazer sobra R$ 140. */
+const SUGESTAO: Sugestao = {
+  pedido: { deCategoriaId: "lazer", paraCategoriaId: "mercado", mes: "2026-11", valorCentavos: 8_000 },
+  passouCentavos: 8_000,
+  sobraCentavos: 14_000,
+};
+
+/** A prévia do "Mudar um limite", pelas contas da linha do orçamento, com o gasto do mês. */
+function previaLimite(d: {
+  categoriaId: string;
+  mes: string;
+  limiteCentavos: number;
+  alertaPercentual: number;
+}) {
+  const gasto = GASTOS[d.mes]?.[d.categoriaId] ?? 0;
+  const percentual =
+    d.limiteCentavos === 0 ? (gasto > 0 ? 100 : 0) : Math.round((gasto * 100) / d.limiteCentavos);
+  const situacao =
+    gasto > d.limiteCentavos ? "estourado" : gasto > 0 && percentual >= d.alertaPercentual ? "alerta" : "ok";
+  return { gastoCentavos: gasto, percentual, situacao };
+}
+
 const resumo = ({ mes }: { mes: string }) => ({
   mes,
+  orcamento: TOTAIS[mes] ?? null,
   totais: {
     moeda: "BRL",
     entradasCentavos: 0,
@@ -150,6 +191,8 @@ function responder() {
     "financas.orcamento": ({ mes }: { mes: string }) =>
       mes === "2026-11" ? NOVEMBRO : mes === "2026-12" ? DEZEMBRO : { ...DEZEMBRO, mes, linhas: [] },
     "financas.resumo": resumo,
+    "financas.sugestaoRemanejar": ({ mes }: { mes: string }) => (mes === "2026-11" ? SUGESTAO : null),
+    "financas.previaLimite": previaLimite,
     "financas.definirOrcamento": (d: {
       categoriaId: string;
       mes: string | null;
@@ -523,7 +566,7 @@ describe("Orçamento · remanejar", () => {
     await act(async () =>
       raizPainel.render(
         <SugestaoRemanejar
-          sugestao={sugestaoDeRemanejar(NOVEMBRO, CATEGORIAS)!}
+          sugestao={SUGESTAO}
           categorias={CATEGORIAS}
           aoRemanejar={(pedido: PedidoRemanejar) => void pedirRemanejar(pedido)}
           aoDeixar={() => undefined}

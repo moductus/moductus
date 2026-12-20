@@ -3,6 +3,7 @@ import {
   type Categoria,
   type Lancamento,
   type OrcamentoMes,
+  type PropostaPendente,
   type RegraCategoria,
   type TipoCategoria,
   type TipoPadrao,
@@ -188,14 +189,16 @@ export function bateComARegra(r: Pick<RegraCategoria, "padrao" | "tipoPadrao">, 
 export interface DadosCategorias {
   categorias: Categoria[];
   regras: RegraCategoria[];
+  /** As propostas de regra que esperam resposta; vazias quando o serviço não respondeu. */
+  propostas: PropostaPendente[];
   orcamento: OrcamentoMes;
   /** Quantos lançamentos cada categoria tem no mês; `null` quando o mês passa do que o canal lista. */
   contagens: Map<string, number> | null;
 }
 
 /**
- * Categorias, regras, o orçamento do mês (o limite que aparece na categoria) e os lançamentos do
- * mês para as contagens; recarrega com `financas.mudou` dessas partes.
+ * Categorias, regras, as propostas de regra, o orçamento do mês (o limite que aparece na categoria)
+ * e os lançamentos do mês para as contagens; recarrega com `financas.mudou` dessas partes.
  */
 export function useCategorias(canal: EstadoConexao, mes: string): Leitura<DadosCategorias> {
   const [dados, setDados] = useState<DadosCategorias | null>(null);
@@ -231,13 +234,15 @@ export function useCategorias(canal: EstadoConexao, mes: string): Leitura<DadosC
       servico.pedir("financas.regras"),
       servico.pedir("financas.orcamento", { mes }),
       servico.pedir("financas.lancamentos", { mes, limite: LIMITE_LISTA }),
+      servico.pedir("financas.propostasRegra").catch((): PropostaPendente[] => []),
     ])
-      .then(([categorias, regras, orcamento, pagina]) => {
+      .then(([categorias, regras, orcamento, pagina, propostas]) => {
         if (!vivo) return;
         setFalhou(false);
         setDados({
           categorias,
           regras,
+          propostas,
           orcamento,
           contagens: pagina.proximo === null ? contagensDoMes(pagina.itens, categorias) : null,
         });

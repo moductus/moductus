@@ -1,11 +1,15 @@
 import {
   MOEDA_PADRAO,
+  type Fatura,
+  type FaturaDaVez,
   type GastoCom,
   type LinhaRelatorio,
   type PedidoGastoCom,
   type PedidoMes,
   type PedidoVencimentos,
   type RelatorioMes,
+  type ResumoMes,
+  type SobraPrevista,
   type Vencimento,
   type Vencimentos,
 } from "@moductus/contrato";
@@ -13,11 +17,13 @@ import { diaNoFuso, somarDias } from "../dia/tempo.ts";
 import type { ServicoCategorias } from "./categorias.ts";
 import type { ServicoContas } from "./contas.ts";
 import { proximaParcela, type ServicoDividas } from "./dividas.ts";
-import type { ServicoLancamentos } from "./lancamentos.ts";
+import { periodoDoMes, type ServicoLancamentos } from "./lancamentos.ts";
+import { totalDoOrcamento, type ServicoOrcamento } from "./orcamento.ts";
 import { DIAS_VENCENDO, type ServicoRecorrencias } from "./recorrencias.ts";
 
 /**
- * Resumo e relatórios da Tula (AGENTS.md §2 "Relatórios", ADR-0046): o mês por categoria contra os
+ * Resumo e relatórios da Tula (AGENTS.md §2 "Relatórios", ADR-0046): o resumo do mês com o saldo das
+ * contas, a fatura da vez, o total do orçamento e a sobra prevista; o mês por categoria contra os
  * três anteriores, "quanto gastei com X" (categoria com as filhas ou texto, num período) e o que
  * vence em até 3 dias (faturas, parcelas de dívida e recorrentes), que é também a contagem
  * `financasVencendo` da barra lateral e do dock. Só lê: os números saem das mesmas funções dos
@@ -46,8 +52,10 @@ export interface DepsRelatorios {
   contas: Pick<ServicoContas, "contas" | "faturas">;
   /** As dívidas em aberto com a próxima parcela (F4-13). */
   dividas: Pick<ServicoDividas, "listar">;
-  /** As datas das recorrentes de saída no período (F4-12). */
-  recorrencias: Pick<ServicoRecorrencias, "vencendo">;
+  /** As datas das recorrentes de saída no período e as previstas no resto do mês (F4-12). */
+  recorrencias: Pick<ServicoRecorrencias, "vencendo" | "previstas">;
+  /** O orçamento do mês, para o total e a situação dele (F4-11). */
+  orcamento: Pick<ServicoOrcamento, "orcamento">;
   /** O fuso de `config`, lido a cada pergunta: "hoje" muda quando o fuso muda. */
   lerFuso: () => string;
 }
@@ -64,6 +72,48 @@ export class ServicoRelatorios {
     opcoes: OpcoesRelatorios = {},
   ) {
     this.agora = opcoes.agora ?? (() => new Date());
+  }
+
+  /**
+   * O resumo do mês (sem mês, o de hoje no fuso): os totais e o gasto por categoria dos lançamentos
+   * e, para a visão do mês, o saldo de hoje de cada conta ativa (ADR-0046) com a soma das em real
+   * fora os cartões, a fatura da vez de cada cartão ativo que cobra alguma coisa (da que vence
+   * primeiro) com a soma das em real, o total do orçamento com a situação e a sobra prevista.
+   */
+  resumo(pedido: PedidoMes = {}): ResumoMes {
+    const hoje = this.hoje();
+    const mes = pedido.mes ?? hoje.slice(0, 7);
+    const base = this.deps.lancamentos.resumo({ mes });
+    const ativas = this.deps.contas.contas();
+    const noSaldo = ativas.filter((c) => c.tipo !== "cartao" && c.moeda === MOEDA_PADRAO);
+    const cartoes = ativas.filter((c) => c.tipo === "cartao");
+    const faturas: FaturaDaVez[] = [];
+    for (const cartao of cartoes) {
+      const fatura = faturaDaVez(this.deps.contas.faturas({ contaId: cartao.id }));
+      if (fatura === null || fatura.totalCentavos >= 0) continue;
+      faturas.push({
+        contaId: cartao.id,
+        moeda: cartao.moeda,
+        fatura,
+        quantiaCentavos: -fatura.totalCentavos,
+      });
+    }
+    faturas.sort(
+      (a, b) => a.fatura.venceEm.localeCompare(b.fatura.venceEm) || a.contaId.localeCompare(b.contaId),
+    );
+    return {
+      ...base,
+      contas: ativas.map((c) => ({ contaId: c.id, moeda: c.moeda, saldoCentavos: c.saldoCentavos })),
+      saldoCentavos: noSaldo.reduce((total, c) => total + c.saldoCentavos, 0),
+      contasNoSaldo: noSaldo.length,
+      cartoes: cartoes.length,
+      faturas,
+      faturaCentavos: faturas
+        .filter((f) => f.moeda === MOEDA_PADRAO)
+        .reduce((total, f) => total + f.quantiaCentavos, 0),
+      orcamento: totalDoOrcamento(this.deps.orcamento.orcamento({ mes }), hoje),
+      sobraPrevista: this.sobraPrevista(mes, hoje, base.totais.sobraCentavos),
+    };
   }
 
   /**
@@ -196,6 +246,33 @@ export class ServicoRelatorios {
 
   // ----- Apoio -----
 
+  /**
+   * A sobra do mês em real e o que ainda vem até o fim dele: as datas das recorrentes no mês que
+   * nenhum lançamento pagou (as que já passaram sem lançamento também) somam, as de entrada, ou
+   * descontam, as de saída; as parcelas das dívidas em aberto de hoje (ou do primeiro dia, num mês
+   * que ainda não chegou) em diante descontam. As parcelas das compras já são lançamentos com data no
+   * mês e estão na sobra. Mês que já acabou não tem previsão.
+   */
+  private sobraPrevista(mes: string, hoje: string, sobraCentavos: number): SobraPrevista {
+    const { inicio, fim } = periodoDoMes(mes);
+    const de = hoje > inicio ? hoje : inicio;
+    let entradas = 0;
+    let aVencer = 0;
+    if (de <= fim) {
+      for (const p of this.deps.recorrencias.previstas(inicio, fim)) {
+        if (p.moeda !== MOEDA_PADRAO) continue;
+        if (p.valorCentavos > 0) entradas += p.valorCentavos;
+        else aVencer -= p.valorCentavos;
+      }
+      for (const p of this.parcelasVencendo(de, fim)) aVencer += p.valorCentavos;
+    }
+    return {
+      sobraCentavos: sobraCentavos + entradas - aVencer,
+      entradasPrevistasCentavos: entradas,
+      aVencerCentavos: aVencer,
+    };
+  }
+
   /** Cartão arquivado ainda deve a fatura dele; a paga (com o pagamento vivo) já saiu. */
   private faturasVencendo(hoje: string, ate: string): Vencimento[] {
     const vencimentos: Vencimento[] = [];
@@ -219,12 +296,14 @@ export class ServicoRelatorios {
   }
 
   /**
-   * Cada parcela das dívidas em aberto no período, a partir da próxima depois do saldo: o pagamento
-   * ainda não registrado de um mês passado não esconde a parcela deste. Cada parcela abate o que
-   * resta do saldo: o valor é a parcela (a última, o que sobrou) e, sem parcela, o saldo todo de uma
-   * vez; acabou o saldo, acabam as parcelas. A dívida não tem conta: em real.
+   * Cada parcela das dívidas em aberto de `de` até `ate`, a partir da próxima depois do saldo e de
+   * hoje: o pagamento ainda não registrado de um mês passado não esconde a parcela deste. Cada
+   * parcela abate o que resta do saldo, também as de antes de `de`: o valor é a parcela (a última, o
+   * que sobrou) e, sem parcela, o saldo todo de uma vez; acabou o saldo, acabam as parcelas. A
+   * dívida não tem conta: em real.
    */
-  private parcelasVencendo(hoje: string, ate: string): Vencimento[] {
+  private parcelasVencendo(de: string, ate: string): Vencimento[] {
+    const hoje = this.hoje();
     const vencimentos: Vencimento[] = [];
     for (const divida of this.deps.dividas.listar()) {
       if (divida.proximaParcelaEm === null || divida.diaVencimento === null) continue;
@@ -234,6 +313,7 @@ export class ServicoRelatorios {
       for (; venceEm <= ate && restante > 0; venceEm = proximaParcela(venceEm, divida.diaVencimento)) {
         const valor = Math.min(divida.parcelaCentavos ?? restante, restante);
         restante -= valor;
+        if (venceEm < de) continue;
         vencimentos.push({
           tipo: "divida",
           itemId: divida.id,
@@ -251,4 +331,17 @@ export class ServicoRelatorios {
   private hoje(): string {
     return diaNoFuso(this.agora(), this.deps.lerFuso());
   }
+}
+
+/**
+ * A fatura da vez de um cartão, como na lista das contas: a fechada mais antiga que ainda cobra ou,
+ * sem ela, a aberta que fecha primeiro.
+ */
+function faturaDaVez(faturas: readonly Fatura[]): Fatura | null {
+  const porFechamento = [...faturas].sort((a, b) => a.fechaEm.localeCompare(b.fechaEm));
+  return (
+    porFechamento.find((f) => f.estado === "fechada" && f.totalCentavos < 0) ??
+    porFechamento.find((f) => f.estado === "aberta") ??
+    null
+  );
 }

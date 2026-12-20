@@ -1,29 +1,25 @@
-import {
-  MOEDA_PADRAO,
-  type Categoria,
-  type Conta,
-  type Divida,
-  type Fatura,
-  type Importacao,
-  type OrcamentoMes,
-  type Plano,
-  type ResumoMes,
-  type Simulacao,
+import type {
+  Categoria,
+  Conta,
+  Divida,
+  Importacao,
+  OrcamentoMes,
+  Plano,
+  ResumoMes,
+  Simulacao,
+  SituacaoOrcamento,
 } from "@moductus/contrato";
 import type { EstadoConexao } from "@moductus/contrato/cliente";
 import { useCallback, useEffect, useState } from "react";
 import { servico } from "../../servico/conexao.ts";
 import { diasEntre, partesDoDia, relogioNoFuso, somarDias } from "../dia.ts";
 import type { Leitura } from "../leitura.ts";
-import { quantiaDaFatura, separarFaturas } from "./contas.ts";
 import { diaEMes, diaEMesCurto, nomeDoMes } from "./lancamentos.ts";
 
 /**
  * A visão do mês como a tela a mostra (AreaFinancas.dc.html): os quatro números do alto, o texto de
- * cada linha e a leitura de tudo que ela junta. As contas (saldo, fatura, orçamento, simulação) são
- * do serviço; aqui só a soma do que já veio e o texto. Provisório: o saldo das contas, a fatura da
- * vez, a situação do total do orçamento e a estratégia recomendada passam a vir do serviço (F4-51),
- * e as funções daqui que os montam saem; até lá ficam isoladas neste arquivo, pelas mesmas regras.
+ * cada linha e a leitura de tudo que ela junta. As contas (saldo, fatura da vez, total do orçamento,
+ * sobra prevista, simulação e a estratégia recomendada) são do serviço; aqui só o texto.
  */
 
 /** O "a mais por mês" da dica da Tula, o mesmo valor que a simulação das Dívidas abre (DividaPlano). */
@@ -67,81 +63,17 @@ export function quandoFoi(instante: string, fuso: string | null, hoje: string): 
   return `em ${diaEMes(dia)}`;
 }
 
-/** Quanto do mês já passou, só no mês de hoje: o dia 8 de 31 é 26%. */
-export function percentualDoMes(mes: string, hoje: string): number | null {
-  if (hoje.slice(0, 7) !== mes) return null;
-  const p = partesDoDia(hoje);
-  const diasNoMes = new Date(Date.UTC(p.ano, p.mes, 0)).getUTCDate();
-  return Math.round((p.dia / diasNoMes) * 100);
-}
-
-const ehCartao = (c: Pick<Conta, "tipo">) => c.tipo === "cartao";
-
-/** O saldo das contas ativas em real, fora os cartões (a dívida da fatura não é saldo). */
-export function saldoNasContas(contas: readonly Conta[]): { centavos: number; contas: number } {
-  const somadas = contas.filter((c) => c.ativa && !ehCartao(c) && c.moeda === MOEDA_PADRAO);
-  return { centavos: somadas.reduce((total, c) => total + c.saldoCentavos, 0), contas: somadas.length };
-}
-
-/**
- * A fatura da vez de um cartão ativo (a mais antiga a pagar ou, sem ela, a aberta que fecha primeiro,
- * como na lista das contas), só quando cobra alguma coisa.
- */
-export interface FaturaDoCartao {
-  cartao: Conta;
-  fatura: Fatura;
-}
-
-/**
- * As faturas da vez dos cartões em real somadas, sem sinal, e a que vence primeiro. `cartoes` é
- * quantos cartões ativos existem, para a nota dizer "nenhum cartão" e não "nenhuma fatura".
- */
-export function faturaAberta(
-  contas: readonly Conta[],
-  faturas: readonly FaturaDoCartao[],
-): { centavos: number; cartoes: number; abertas: number; proxima: FaturaDoCartao | null } {
-  const emReal = faturas.filter((f) => f.cartao.moeda === MOEDA_PADRAO);
-  const proxima = [...emReal].sort((a, b) => a.fatura.venceEm.localeCompare(b.fatura.venceEm))[0] ?? null;
-  return {
-    centavos: emReal.reduce((total, f) => total + quantiaDaFatura(f.fatura), 0),
-    cartoes: contas.filter((c) => c.ativa && ehCartao(c)).length,
-    abertas: emReal.length,
-    proxima,
-  };
-}
-
-type TotalOrcamento = Pick<OrcamentoMes, "linhas" | "limiteCentavos" | "gastoCentavos">;
-
-/**
- * A parte do orçamento do mês que já foi, em percentual inteiro, como o serviço calcula o de cada
- * linha: arredonda a metade para cima, e limite zero com gasto já é 100. Mês sem orçamento, nada.
- */
-export function percentualDoOrcamento(o: TotalOrcamento): number | null {
-  if (o.linhas.length === 0) return null;
-  if (o.limiteCentavos === 0) return o.gastoCentavos > 0 ? 100 : 0;
-  return Math.floor((2 * o.gastoCentavos * 100 + o.limiteCentavos) / (2 * o.limiteCentavos));
-}
-
-/**
- * O tom da nota do gasto, pela regra da situação do serviço: passou do limite pelo centavo é perigo
- * (sem arredondar o percentual); gastou mais do orçamento do que passou do mês, aviso. O texto ao
- * lado diz os dois números, a cor só reforça.
- */
-export function tomDoGasto(o: TotalOrcamento, mes: number | null): "perigo" | "aviso" | null {
-  const percentual = percentualDoOrcamento(o);
-  if (percentual === null) return null;
-  if (o.gastoCentavos > o.limiteCentavos) return "perigo";
-  if (mes !== null && percentual > mes) return "aviso";
-  return null;
-}
+/** O tom da nota do gasto pela situação do total do orçamento, que o serviço dá. */
+export const tomDoGasto = (situacao: SituacaoOrcamento | null): "perigo" | "aviso" | null =>
+  situacao === "estourado" ? "perigo" : situacao === "alerta" ? "aviso" : null;
 
 /** O mês em que a dívida termina só com as parcelas, pela simulação do serviço. */
 export const terminoDaDivida = (simulacao: Simulacao | null, id: string): string | null =>
   simulacao?.semExtra.quitacoes.find((q) => q.id === id)?.mes ?? null;
 
 /**
- * A dica da Tula embaixo das dívidas: com o extra, a melhor das duas estratégias (a de menos juros)
- * contra só as parcelas. Sem ganho, sem dica: a Tula não sugere o que não muda nada.
+ * A dica da Tula embaixo das dívidas: com o extra, a estratégia que o serviço recomenda contra só as
+ * parcelas. Sem ganho, sem dica: a Tula não sugere o que não muda nada.
  */
 export function dicaDaQuitacao(simulacao: Simulacao | null): {
   extraCentavos: number;
@@ -151,8 +83,8 @@ export function dicaDaQuitacao(simulacao: Simulacao | null): {
   dividas: string[];
 } | null {
   if (!simulacao) return null;
-  const { semExtra, maiorJuro, menorSaldo } = simulacao;
-  const melhor = menorSaldo.jurosPagosCentavos < maiorJuro.jurosPagosCentavos ? menorSaldo : maiorJuro;
+  const { semExtra } = simulacao;
+  const melhor = simulacao[simulacao.recomendacao.estrategia];
   const economia = semExtra.jurosPagosCentavos - melhor.jurosPagosCentavos;
   if (economia <= 0 && melhor.terminaEm >= semExtra.terminaEm) return null;
   return {
@@ -183,7 +115,6 @@ export interface DadosVisao {
   categorias: Categoria[];
   resumo: ResumoMes;
   orcamento: OrcamentoMes;
-  faturas: FaturaDoCartao[];
   /** `null`: o serviço não respondeu essa parte, e a seção fica fora em vez de mentir vazio. */
   dividas: Divida[] | null;
   simulacao: Simulacao | null;
@@ -191,9 +122,10 @@ export interface DadosVisao {
   importacoes: Importacao[] | null;
 }
 
-/** Recarrega com tudo, menos com as regras e as recorrentes, que a visão não mostra. */
+/** Recarrega com tudo, menos com as regras, que a visão não mostra; as recorrentes contam na sobra. */
 const PARTES_DA_VISAO = new Set([
   "contas",
+  "recorrentes",
   "faturas",
   "lancamentos",
   "categorias",
@@ -206,8 +138,8 @@ const PARTES_DA_VISAO = new Set([
 const talvez = <T>(pedido: Promise<T>): Promise<T | null> => pedido.catch(() => null);
 
 /**
- * O mês da visão: as contas com as faturas abertas dos cartões, as categorias, o resumo e o orçamento
- * (sem eles a tela não se monta) e, à parte, as dívidas com a simulação, os planos e o último
+ * O mês da visão: as contas, as categorias, o resumo (com o saldo, as faturas da vez e a sobra
+ * prevista) e o orçamento (sem eles a tela não se monta) e, à parte, as dívidas com a simulação, os planos e o último
  * extrato, que podem faltar sem derrubar o resto. Recarrega com `financas.mudou`; os dados de outro
  * mês não passam pelos deste.
  */
@@ -242,20 +174,9 @@ export function useVisaoDoMes(
   useEffect(() => {
     if (canal !== "conectado") return;
     let vivo = true;
-    const principal = servico.pedir("financas.contas", { todas: true }).then(async (contas) => {
-      const cartoes = contas.filter((c) => c.ativa && ehCartao(c));
-      const faturas = await Promise.all(
-        cartoes.map(async (cartao) => {
-          const { daVez } = separarFaturas(await servico.pedir("financas.faturas", { contaId: cartao.id }));
-          // A da vez sem nada a cobrar (sem compra, só estorno) não entra na soma nem na nota.
-          return daVez && quantiaDaFatura(daVez) > 0 ? { cartao, fatura: daVez } : null;
-        }),
-      );
-      return { contas, faturas: faturas.filter((f): f is FaturaDoCartao => f !== null) };
-    });
     const dividas = talvez(servico.pedir("dividas.listar", {}));
     Promise.all([
-      principal,
+      servico.pedir("financas.contas", { todas: true }),
       servico.pedir("financas.categorias"),
       servico.pedir("financas.resumo", { mes }),
       servico.pedir("financas.orcamento", { mes }),
@@ -269,7 +190,7 @@ export function useVisaoDoMes(
       talvez(servico.pedir("planos.listar")),
       talvez(servico.pedir("importacao.listar", { limite: 20 })),
     ])
-      .then(([{ contas, faturas }, categorias, resumo, orcamento, d, simulacao, planos, importacoes]) => {
+      .then(([contas, categorias, resumo, orcamento, d, simulacao, planos, importacoes]) => {
         if (!vivo) return;
         setFalhou(null);
         setLido({
@@ -279,7 +200,6 @@ export function useVisaoDoMes(
             categorias,
             resumo,
             orcamento,
-            faturas,
             dividas: d,
             simulacao,
             planos,

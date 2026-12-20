@@ -523,8 +523,16 @@ const financasMudaram = (mudanca: MudancaFinancas) => {
   servidor?.emitir("financas.mudou", mudanca);
   recontarAreas();
 };
-// Categorias e regras da Tula (F4-10): a categorização por código do ADR-0045.
-const categorias = new ServicoCategorias(new RepositorioCategorias(banco), { mudou: financasMudaram });
+// Até onde os vigias olharam, a pergunta dos ignorados, as sugestões de recorrente respondidas e as
+// propostas de regra esperando resposta (vigias_marcas, deste PC).
+const marcasDosVigias = new RepositorioMarcasDosVigias(banco);
+// Categorias e regras da Tula (F4-10): a categorização por código do ADR-0045 e as propostas de
+// regra que esperam resposta na tela de regras.
+const categorias = new ServicoCategorias(
+  new RepositorioCategorias(banco),
+  { mudou: financasMudaram },
+  { marcas: marcasDosVigias },
+);
 // Contas e cartões (F4-08): saldo derivado, fatura pelo dia de fechamento e "Pagar fatura".
 const contas = new ServicoContas(
   new RepositorioContas(banco),
@@ -555,23 +563,22 @@ const planos = new ServicoPlanos(
   { lerFuso: () => repositorioConfig.ler().dia.fuso },
   { mudou: financasMudaram },
 );
-// Até onde os vigias olharam, a pergunta dos ignorados e as sugestões de recorrente respondidas
-// (vigias_marcas, deste PC).
-const marcasDosVigias = new RepositorioMarcasDosVigias(banco);
 // Recorrentes (F4-12): a próxima data pela regra do relógio do dia e a detecção que só sugere.
 const recorrencias = new ServicoRecorrencias(
   new RepositorioRecorrencias(banco),
   { lerFuso: () => repositorioConfig.ler().dia.fuso, marcas: marcasDosVigias },
   { mudou: financasMudaram },
 );
-// Resumo e relatórios (F4-15): o mês contra os três anteriores, "quanto gastei com X" e o que vence
-// em até 3 dias, que é também a contagem das Finanças.
+// Resumo e relatórios (F4-15): o resumo do mês com o saldo, a fatura da vez, o total do orçamento e
+// a sobra prevista; o mês contra os três anteriores, "quanto gastei com X" e o que vence em até 3
+// dias, que é também a contagem das Finanças.
 const relatorios = new ServicoRelatorios({
   lancamentos,
   categorias,
   contas,
   dividas,
   recorrencias,
+  orcamento,
   lerFuso: () => repositorioConfig.ler().dia.fuso,
 });
 // As ferramentas da Alba sobre as áreas do dia (F3-26); o `tarefas.criar` vale também para o Nuno.

@@ -16,6 +16,7 @@ import {
   type PedidoPagamentoDivida,
   type PedidoQuitar,
   type PedidoSimulacao,
+  type RecomendacaoQuitacao,
   type ResultadoQuitacao,
   type Simulacao,
   type TipoDivida,
@@ -213,6 +214,23 @@ export function simularQuitacao(
     jurosPagosCentavos: jurosPagos,
     quitacoes,
   };
+}
+
+/**
+ * A estratégia que a Tula recomenda: a que paga menos juros; empatadas, a que termina antes e, ainda
+ * empatadas, "maior juro primeiro". A economia são os juros que ela evita contra a outra.
+ */
+export function recomendarEstrategia(
+  maiorJuro: ResultadoQuitacao,
+  menorSaldo: ResultadoQuitacao,
+): RecomendacaoQuitacao {
+  const menorVence =
+    menorSaldo.jurosPagosCentavos < maiorJuro.jurosPagosCentavos ||
+    (menorSaldo.jurosPagosCentavos === maiorJuro.jurosPagosCentavos && menorSaldo.meses < maiorJuro.meses);
+  const [estrategia, recomendada, outra] = menorVence
+    ? (["menorSaldo", menorSaldo, maiorJuro] as const)
+    : (["maiorJuro", maiorJuro, menorSaldo] as const);
+  return { estrategia, economiaCentavos: outra.jurosPagosCentavos - recomendada.jurosPagosCentavos };
 }
 
 /**
@@ -640,7 +658,7 @@ export class ServicoDividas {
 
   /**
    * Simula a quitação na hora, sem gravar nada (ADR-0046): só as parcelas, e com o extra pelas duas
-   * estratégias. Sem a lista, as dívidas em aberto com saldo, taxa e parcela (a sem taxa fica fora);
+   * estratégias, com a recomendada. Sem a lista, as dívidas em aberto com saldo, taxa e parcela (a sem taxa fica fora);
    * com a lista, cada uma precisa ter as três. Cada dívida entra no mês da primeira parcela depois do
    * saldo, nunca antes do mês de hoje. Parcela que não passa dos juros do mês é recusada com o motivo.
    */
@@ -665,12 +683,17 @@ export class ServicoDividas {
       };
     });
     const extra = pedido.extraMensalCentavos;
-    return this.calcular(() => ({
-      extraMensalCentavos: extra,
-      semExtra: simularQuitacao(itens, 0, "semExtra"),
-      maiorJuro: simularQuitacao(itens, extra, "maiorJuro"),
-      menorSaldo: simularQuitacao(itens, extra, "menorSaldo"),
-    }));
+    return this.calcular(() => {
+      const maiorJuro = simularQuitacao(itens, extra, "maiorJuro");
+      const menorSaldo = simularQuitacao(itens, extra, "menorSaldo");
+      return {
+        extraMensalCentavos: extra,
+        semExtra: simularQuitacao(itens, 0, "semExtra"),
+        maiorJuro,
+        menorSaldo,
+        recomendacao: recomendarEstrategia(maiorJuro, menorSaldo),
+      };
+    });
   }
 
   // ----- Apoio -----

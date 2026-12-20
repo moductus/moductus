@@ -3,9 +3,11 @@ import type {
   LinhaOrcamento,
   OrcamentoMes,
   PedidoRemanejar,
+  PreviaLimite,
   Remanejamento,
   ResumoMes,
   SituacaoOrcamento,
+  SugestaoRemanejar,
 } from "@moductus/contrato";
 import type { EstadoConexao } from "@moductus/contrato/cliente";
 import { useCallback, useEffect, useState } from "react";
@@ -17,9 +19,9 @@ import { mesVizinho, nomeDaCategoria } from "./lancamentos.ts";
 
 /**
  * O orçamento como a tela o mostra (OrcamentoEditar.dc.html): as linhas do mês com a mãe somando as
- * filhas, o que está fora do orçamento, a sugestão de remanejar e o pedido de remanejar que o painel
- * e a área mandam igual. O limite, o gasto, o percentual e a situação de cada linha são do serviço
- * (ADR-0046); aqui só o agrupamento e o texto do que já veio.
+ * filhas, o que está fora do orçamento e o pedido de remanejar que o painel e a área mandam igual. O
+ * limite, o gasto, o percentual e a situação de cada linha e do total, a sugestão de remanejar e a
+ * prévia de outro limite são do serviço (ADR-0046); aqui só o agrupamento e o texto do que já veio.
  */
 
 // ---------- Linhas ----------
@@ -167,61 +169,8 @@ export function listaDeNomes(nomes: readonly string[]): string {
 
 // ---------- Remanejar ----------
 
-/**
- * A categoria que pode entrar num remanejamento sem mudar o total do mês: tem limite e a mãe dela
- * não tem (a filha cuja mãe tem limite já conta no limite da mãe). O serviço confere de novo.
- */
-function remanejavel(l: LinhaOrcamento, porId: ReadonlyMap<string, Categoria>, comLimite: Set<string>) {
-  const mae = porId.get(l.categoriaId)?.categoriaPaiId ?? null;
-  return mae === null || !comLimite.has(mae);
-}
-
-const parentes = (a: string, b: string, porId: ReadonlyMap<string, Categoria>) =>
-  porId.get(a)?.categoriaPaiId === b || porId.get(b)?.categoriaPaiId === a;
-
-/** A fala da Tula: quem passou, de onde sai e quanto. */
-export interface Sugestao {
-  pedido: PedidoRemanejar;
-  /** Quanto a que recebe passou do limite. */
-  passouCentavos: number;
-  /** Quanto sobra na de onde sai, antes de remanejar. */
-  sobraCentavos: number;
-}
-
-/**
- * "Mercado passou R$ 80,00 do limite. Lazer tem R$ 140,00 sobrando": a categoria que mais passou do
- * limite recebe o que passou, da que mais sobra, quando a sobra cobre tudo. Sem as duas, nada.
- */
-export function sugestaoDeRemanejar(
-  orcamento: OrcamentoMes,
-  categorias: readonly Categoria[],
-): Sugestao | null {
-  const porId = new Map(categorias.map((c) => [c.id, c]));
-  const comLimite = new Set(orcamento.linhas.map((l) => l.categoriaId));
-  const validas = orcamento.linhas.filter(
-    (l) => remanejavel(l, porId, comLimite) && porId.get(l.categoriaId)?.arquivada !== true,
-  );
-  const para = validas
-    .filter((l) => l.situacao === "estourado")
-    .sort((a, b) => a.sobraCentavos - b.sobraCentavos)[0];
-  if (!para) return null;
-  const passou = -para.sobraCentavos;
-  const de = validas
-    .filter((l) => l.categoriaId !== para.categoriaId && !parentes(l.categoriaId, para.categoriaId, porId))
-    .filter((l) => l.sobraCentavos >= passou)
-    .sort((a, b) => b.sobraCentavos - a.sobraCentavos)[0];
-  if (!de) return null;
-  return {
-    pedido: {
-      deCategoriaId: de.categoriaId,
-      paraCategoriaId: para.categoriaId,
-      mes: orcamento.mes,
-      valorCentavos: passou,
-    },
-    passouCentavos: passou,
-    sobraCentavos: de.sobraCentavos,
-  };
-}
+/** A fala da Tula que o serviço sugere: quem passou, de onde sai e quanto. */
+export type Sugestao = NonNullable<SugestaoRemanejar>;
 
 /**
  * Remanejar, pelo painel ou pela área: o mesmo pedido ao mesmo método do serviço, que move o limite
@@ -270,16 +219,6 @@ export interface Remanejado {
 export const valorDoAlerta = (limite: number, alerta: number): number => Math.round((limite * alerta) / 100);
 
 /**
- * Como a categoria fica com o limite e o alerta novos, para a frase de antes de salvar ("e
- * Transporte sai do aviso"). Só a frase: quem decide a situação gravada é o serviço.
- */
-export function situacaoCom(gasto: number, limite: number, alerta: number): SituacaoOrcamento {
-  if (gasto > limite) return "estourado";
-  const percentual = limite === 0 ? (gasto > 0 ? 100 : 0) : Math.round((gasto * 100) / limite);
-  return gasto > 0 && percentual >= alerta ? "alerta" : "ok";
-}
-
-/**
  * A cor da barra, a mesma na tabela e no "Mudar um limite": o gasto igual ao limite é neutro, como
  * o "no limite" da linha; o resto segue a situação.
  */
@@ -301,24 +240,20 @@ export function diasQueFaltam(hoje: string): number {
   return new Date(Date.UTC(ano, mes, 0)).getUTCDate() - dia;
 }
 
-/** Quanto do mês já foi, em %, contando hoje. */
-export function percentualDoMes(hoje: string): number {
-  const { ano, mes, dia } = partesDoDia(hoje);
-  return Math.round((dia * 100) / new Date(Date.UTC(ano, mes, 0)).getUTCDate());
-}
-
 // ---------- Leitura ----------
 
 export interface DadosOrcamento {
   orcamento: OrcamentoMes;
   categorias: Categoria[];
   resumo: ResumoMes;
+  /** `null` sem o que sugerir ou quando o serviço não respondeu: a fala só some. */
+  sugestao: SugestaoRemanejar;
 }
 
 /**
- * O orçamento do mês, as categorias e o resumo (para o que está fora do orçamento); recarrega com
- * `financas.mudou` do orçamento, dos lançamentos e das categorias. Os dados de outro mês não passam
- * pelos deste.
+ * O orçamento do mês, as categorias, o resumo (o total com a situação e o que está fora do
+ * orçamento) e a sugestão de remanejar; recarrega com `financas.mudou` do orçamento, dos lançamentos
+ * e das categorias. Os dados de outro mês não passam pelos deste.
  */
 export function useOrcamento(canal: EstadoConexao, mes: string): Leitura<DadosOrcamento> {
   const [lido, setLido] = useState<{ mes: string; dados: DadosOrcamento } | null>(null);
@@ -352,11 +287,12 @@ export function useOrcamento(canal: EstadoConexao, mes: string): Leitura<DadosOr
       servico.pedir("financas.orcamento", { mes }),
       servico.pedir("financas.categorias"),
       servico.pedir("financas.resumo", { mes }),
+      servico.pedir("financas.sugestaoRemanejar", { mes }).catch(() => null),
     ])
-      .then(([orcamento, categorias, resumo]) => {
+      .then(([orcamento, categorias, resumo, sugestao]) => {
         if (!vivo) return;
         setFalhou(null);
-        setLido({ mes, dados: { orcamento, categorias, resumo } });
+        setLido({ mes, dados: { orcamento, categorias, resumo, sugestao } });
       })
       .catch(() => {
         if (vivo) setFalhou(mes);
@@ -369,6 +305,36 @@ export function useOrcamento(canal: EstadoConexao, mes: string): Leitura<DadosOr
   if (lido && lido.mes === mes) return { estado: "pronta", dados: lido.dados };
   if (falhou === mes) return { estado: "falhou", tentarDeNovo };
   return { estado: "esperando" };
+}
+
+/**
+ * Como a categoria fica com o limite e o alerta que estão no campo, para a frase de antes de salvar
+ * ("e Transporte sai do aviso"): o serviço calcula com o gasto do mês. `null` sem os três valores,
+ * enquanto chega ou se falhou; a resposta de um valor antigo não passa pela do atual.
+ */
+export function usePreviaDoLimite(
+  canal: EstadoConexao,
+  categoriaId: string | null,
+  mes: string,
+  limiteCentavos: number | null,
+  alertaPercentual: number | null,
+): PreviaLimite | null {
+  const [lido, setLido] = useState<{ chave: string; previa: PreviaLimite } | null>(null);
+  const chave = `${categoriaId ?? ""}|${mes}|${limiteCentavos ?? ""}|${alertaPercentual ?? ""}`;
+  useEffect(() => {
+    if (canal !== "conectado" || !categoriaId || limiteCentavos === null || alertaPercentual === null) return;
+    let vivo = true;
+    servico
+      .pedir("financas.previaLimite", { categoriaId, mes, limiteCentavos, alertaPercentual })
+      .then((previa) => {
+        if (vivo) setLido({ chave: `${categoriaId}|${mes}|${limiteCentavos}|${alertaPercentual}`, previa });
+      })
+      .catch(() => undefined);
+    return () => {
+      vivo = false;
+    };
+  }, [canal, categoriaId, mes, limiteCentavos, alertaPercentual]);
+  return lido?.chave === chave ? lido.previa : null;
 }
 
 export interface ContextoDaCategoria {

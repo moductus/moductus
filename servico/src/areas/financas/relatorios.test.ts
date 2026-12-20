@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
-import { GastoCom, RelatorioMes, Vencimentos, type MudancaFinancas } from "@moductus/contrato";
+import { GastoCom, RelatorioMes, ResumoMes, Vencimentos, type MudancaFinancas } from "@moductus/contrato";
 import { afterEach, describe, expect, test } from "vitest";
 import { RepositorioMarcasDosVigias } from "../../agentes/vigias/marcas.ts";
 import { abrirBanco } from "../../banco/conexao.ts";
@@ -10,6 +10,7 @@ import { RepositorioCategorias, ServicoCategorias } from "./categorias.ts";
 import { RepositorioContas, ServicoContas } from "./contas.ts";
 import { RepositorioDividas, ServicoDividas } from "./dividas.ts";
 import { RepositorioLancamentos, ServicoLancamentos } from "./lancamentos.ts";
+import { RepositorioOrcamento, ServicoOrcamento } from "./orcamento.ts";
 import { RepositorioRecorrencias, ServicoRecorrencias } from "./recorrencias.ts";
 import {
   ErroDosRelatorios,
@@ -66,11 +67,19 @@ function montar(agora = "2026-11-20T15:00:00.000Z") {
     avisos,
     { agora: relogio },
   );
+  const orcamento = new ServicoOrcamento(
+    new RepositorioOrcamento(db),
+    { lancamentos, lerFuso: fuso },
+    avisos,
+    {
+      agora: relogio,
+    },
+  );
   const relatorios = new ServicoRelatorios(
-    { lancamentos, categorias, contas, dividas, recorrencias, lerFuso: fuso },
+    { lancamentos, categorias, contas, dividas, recorrencias, orcamento, lerFuso: fuso },
     { agora: relogio },
   );
-  return { db, relatorios, lancamentos, contas, categorias, dividas, recorrencias, irPara };
+  return { db, relatorios, lancamentos, contas, categorias, dividas, recorrencias, orcamento, irPara };
 }
 
 /**
@@ -128,6 +137,577 @@ function comUmAno() {
 
 /** Mercado no mês `i`: o supermercado, o atacadão, a feira (filha) e o cartão. */
 const mercadoNoMes = (i: number) => 40_000 + i * 1_000 + 15_000 + 8_000 + i * 100 + 20_000;
+
+describe("resumo do mês", () => {
+  test("o saldo de hoje de cada conta ativa; o total em real fica fora dos cartões e da outra moeda", () => {
+    const m = montar();
+    const itau = m.contas.criarConta({ nome: "Itaú", tipo: "corrente", saldoInicialCentavos: 100_000 });
+    const poupanca = m.contas.criarConta({ nome: "Poupança", tipo: "poupanca" });
+    const nubank = m.contas.criarConta({
+      nome: "Nubank",
+      tipo: "cartao",
+      diaFechamento: 15,
+      diaVencimento: 22,
+      contaPagamentoId: itau.id,
+    });
+    const wise = m.contas.criarConta({
+      nome: "Wise",
+      tipo: "corrente",
+      moeda: "USD",
+      saldoInicialCentavos: 1_000,
+    });
+    const antiga = m.contas.criarConta({ nome: "Antiga", tipo: "corrente", saldoInicialCentavos: 50_000 });
+    m.contas.definirConta({ id: antiga.id, ativa: false });
+    m.lancamentos.transferir({
+      deContaId: itau.id,
+      paraContaId: poupanca.id,
+      data: "2026-11-06",
+      valorCentavos: 30_000,
+    });
+    m.lancamentos.lancar({
+      contaId: nubank.id,
+      data: "2026-11-10",
+      descricao: "Farmácia",
+      valorCentavos: -5_000,
+    });
+    const resumo = m.relatorios.resumo({});
+    expect(ResumoMes.safeParse(resumo).success).toBe(true);
+    expect(resumo.contas).toEqual(
+      m.contas.contas().map((c) => ({ contaId: c.id, moeda: c.moeda, saldoCentavos: c.saldoCentavos })),
+    );
+    expect(resumo.contas.map((c) => c.contaId)).toEqual(
+      expect.arrayContaining([itau.id, poupanca.id, nubank.id, wise.id]),
+    );
+    expect(resumo.contas.some((c) => c.contaId === antiga.id)).toBe(false);
+    // A transferência só troca de conta: R$ 700 + R$ 300; o cartão deve e a Wise é em dólar.
+    expect(resumo).toMatchObject({ saldoCentavos: 100_000, contasNoSaldo: 2, cartoes: 1 });
+    // Pagar a fatura sai do Itaú para o cartão: o saldo cai pelo que foi pago.
+    const fatura = m.contas.faturas({ contaId: nubank.id })[0]!;
+    m.contas.pagarFatura({ id: fatura.id, data: "2026-11-20" });
+    expect(m.relatorios.resumo({}).saldoCentavos).toBe(95_000);
+    expect(m.relatorios.resumo({}).contas.find((c) => c.contaId === nubank.id)?.saldoCentavos).toBe(0);
+  });
+
+  test("a fatura da vez é a fechada que ainda cobra; paga, a aberta que fecha primeiro, com a parcela dela", () => {
+    const m = montar();
+    const itau = m.contas.criarConta({ nome: "Itaú", tipo: "corrente" });
+    const nubank = m.contas.criarConta({
+      nome: "Nubank",
+      tipo: "cartao",
+      diaFechamento: 15,
+      diaVencimento: 22,
+      contaPagamentoId: itau.id,
+    });
+    const semCompra = m.contas.criarConta({
+      nome: "Inter",
+      tipo: "cartao",
+      diaFechamento: 5,
+      diaVencimento: 12,
+      contaPagamentoId: itau.id,
+    });
+    // 10/11 cai na fatura que fechou em 15/11 (vence 22/11); a parcelada de 18/11 em 3 vezes, uma por
+    // fatura, com a sobra do centavo na primeira (dezembro, janeiro e fevereiro).
+    m.lancamentos.lancar({
+      contaId: nubank.id,
+      data: "2026-11-10",
+      descricao: "Farmácia",
+      valorCentavos: -5_000,
+    });
+    m.lancamentos.lancar({
+      contaId: nubank.id,
+      data: "2026-11-18",
+      descricao: "Geladeira",
+      valorCentavos: -30_001,
+      parcelas: 3,
+    });
+    const antes = m.relatorios.resumo({});
+    expect(ResumoMes.safeParse(antes).success).toBe(true);
+    expect(antes.cartoes).toBe(2);
+    expect(antes.faturas).toEqual([
+      {
+        contaId: nubank.id,
+        moeda: "BRL",
+        fatura: expect.objectContaining({
+          mesReferencia: "2026-11",
+          estado: "fechada",
+          venceEm: "2026-11-22",
+        }),
+        quantiaCentavos: 5_000,
+      },
+    ]);
+    expect(antes.faturaCentavos).toBe(5_000);
+    const novembro = antes.faturas[0]!.fatura;
+    m.contas.pagarFatura({ id: novembro.id, data: "2026-11-20" });
+    const depois = m.relatorios.resumo({});
+    expect(depois.faturas).toEqual([
+      {
+        contaId: nubank.id,
+        moeda: "BRL",
+        fatura: expect.objectContaining({
+          mesReferencia: "2026-12",
+          estado: "aberta",
+          venceEm: "2026-12-22",
+        }),
+        quantiaCentavos: 10_001,
+      },
+    ]);
+    // O cartão sem compra não tem fatura da vez, mas conta como cartão.
+    expect(depois.faturas.some((f) => f.contaId === semCompra.id)).toBe(false);
+    expect(depois.faturaCentavos).toBe(10_001);
+  });
+
+  test("o total do orçamento com a situação: gastou mais do que passou do mês é alerta; sem orçamento, nada", () => {
+    const m = montar();
+    const itau = m.contas.criarConta({ nome: "Itaú", tipo: "corrente" });
+    expect(m.relatorios.resumo({}).orcamento).toBeNull();
+    m.orcamento.definirOrcamento({ categoriaId: "mercado", mes: null, limiteCentavos: 120_000 });
+    m.lancamentos.lancar({
+      contaId: itau.id,
+      data: "2026-11-10",
+      descricao: "Atacadão",
+      valorCentavos: -100_000,
+      categoriaId: "mercado",
+    });
+    // R$ 1.000 de R$ 1.200 (83%) com 20 dos 30 dias (67%).
+    expect(m.relatorios.resumo({}).orcamento).toEqual({
+      limiteCentavos: 120_000,
+      gastoCentavos: 100_000,
+      percentual: 83,
+      percentualDoMes: 67,
+      situacao: "alerta",
+    });
+    expect(m.relatorios.resumo({ mes: "2026-10" }).orcamento).toMatchObject({
+      gastoCentavos: 0,
+      percentualDoMes: null,
+      situacao: "ok",
+    });
+  });
+
+  /**
+   * Hoje é 20/11. Novembro: salário de R$ 5.000, mercado de R$ 1.000 e a parcela de 25/11 de uma
+   * compra de outubro em 3 vezes (R$ 100), que já é lançamento do mês.
+   */
+  function comOResto() {
+    const m = montar();
+    const itau = m.contas.criarConta({ nome: "Itaú", tipo: "corrente" });
+    const wise = m.contas.criarConta({ nome: "Wise", tipo: "corrente", moeda: "USD" });
+    m.lancamentos.lancar({
+      contaId: itau.id,
+      data: "2026-11-05",
+      descricao: "Salário",
+      valorCentavos: 500_000,
+    });
+    m.lancamentos.lancar({
+      contaId: itau.id,
+      data: "2026-11-10",
+      descricao: "Mercado",
+      valorCentavos: -100_000,
+    });
+    m.lancamentos.lancar({
+      contaId: itau.id,
+      data: "2026-10-25",
+      descricao: "Sofá",
+      valorCentavos: -30_000,
+      parcelas: 3,
+    });
+    const recorrente = (descricao: string, valorCentavos: number, regra: string, contaId?: string) =>
+      m.recorrencias.criar({ descricao, valorCentavos, regra, ...(contaId ? { contaId } : {}) });
+    recorrente("Aluguel", -250_000, "FREQ=MONTHLY;BYMONTHDAY=25");
+    recorrente("Internet", -12_000, "FREQ=MONTHLY;BYMONTHDAY=10");
+    recorrente("Gasolina", -14_860, "FREQ=MONTHLY;BYMONTHDAY=20");
+    recorrente("Feira", -5_000, "FREQ=WEEKLY;BYDAY=SA");
+    recorrente("Freela", 80_000, "FREQ=MONTHLY;BYMONTHDAY=28");
+    recorrente("Academia", -5_000, "FREQ=MONTHLY;BYMONTHDAY=26", wise.id);
+    const spotify = recorrente("Spotify", -1_990, "FREQ=MONTHLY;BYMONTHDAY=27");
+    m.recorrencias.definir({ id: spotify.id, ativa: false });
+    // A parcela de 21/11 do empréstimo ainda vence; o acordo de R$ 100 acaba na de 23/11.
+    m.dividas.criar({
+      nome: "Empréstimo pessoal",
+      tipo: "emprestimo",
+      saldoCentavos: 640_000,
+      saldoEm: "2026-10-20",
+      jurosMensalBp: 210,
+      parcelaCentavos: 45_210,
+      diaVencimento: 21,
+    });
+    m.dividas.criar({
+      nome: "Acordo da loja",
+      tipo: "emprestimo",
+      saldoCentavos: 10_000,
+      saldoEm: "2026-11-01",
+      parcelaCentavos: 45_210,
+      diaVencimento: 23,
+    });
+    m.dividas.criar({ nome: "Sem dia", tipo: "pessoal", saldoCentavos: 50_000, saldoEm: "2026-11-01" });
+    return m;
+  }
+
+  test("sobra prevista: as recorrentes de hoje ao fim do mês e as parcelas de dívida que ainda vencem", () => {
+    const { relatorios } = comOResto();
+    const resumo = relatorios.resumo({});
+    expect(ResumoMes.safeParse(resumo).success).toBe(true);
+    // A parcela do sofá já está na sobra: R$ 5.000 − R$ 1.000 − R$ 100.
+    expect(resumo.totais.sobraCentavos).toBe(390_000);
+    // Saem: gasolina (hoje), aluguel, duas feiras (21 e 28), a parcela do empréstimo e o acordo inteiro.
+    // Fora: a internet (dia 10, já foi), o Spotify pausado, a academia em dólar e a dívida sem dia.
+    const aVencer = 14_860 + 250_000 + 2 * 5_000 + 45_210 + 10_000;
+    expect(resumo.sobraPrevista).toEqual({
+      sobraCentavos: 390_000 + 80_000 - aVencer,
+      entradasPrevistasCentavos: 80_000,
+      aVencerCentavos: aVencer,
+    });
+  });
+
+  test("mês que vem prevê o mês inteiro, com a dívida que já acabou fora; mês que passou é a sobra", () => {
+    const { relatorios } = comOResto();
+    const dezembro = relatorios.resumo({ mes: "2026-12" });
+    // Dezembro: a parcela do sofá de 25/12 é o único lançamento; o acordo acabou em novembro.
+    expect(dezembro.totais.sobraCentavos).toBe(-10_000);
+    const aVencer = 250_000 + 12_000 + 14_860 + 4 * 5_000 + 45_210;
+    expect(dezembro.sobraPrevista).toEqual({
+      sobraCentavos: -10_000 + 80_000 - aVencer,
+      entradasPrevistasCentavos: 80_000,
+      aVencerCentavos: aVencer,
+    });
+    const outubro = relatorios.resumo({ mes: "2026-10" });
+    expect(outubro.sobraPrevista).toEqual({
+      sobraCentavos: outubro.totais.sobraCentavos,
+      entradasPrevistasCentavos: 0,
+      aVencerCentavos: 0,
+    });
+  });
+
+  test("sem recorrente nem dívida, a sobra prevista é a sobra", () => {
+    const m = montar();
+    const itau = m.contas.criarConta({ nome: "Itaú", tipo: "corrente" });
+    m.lancamentos.lancar({
+      contaId: itau.id,
+      data: "2026-11-05",
+      descricao: "Salário",
+      valorCentavos: 500_000,
+    });
+    m.lancamentos.lancar({
+      contaId: itau.id,
+      data: "2026-11-25",
+      descricao: "Mercado",
+      valorCentavos: -80_000,
+    });
+    expect(m.relatorios.resumo({}).sobraPrevista).toEqual({
+      sobraCentavos: 420_000,
+      entradasPrevistasCentavos: 0,
+      aVencerCentavos: 0,
+    });
+  });
+});
+
+describe("sobra prevista conciliada com os lançamentos", () => {
+  const OUTUBRO = "2026-10-01T15:00:00.000Z";
+  const HOJE = "2026-11-20T15:00:00.000Z";
+
+  /** Hoje é 20/11; a recorrente criada em 1º/10 (`irPara(OUTUBRO)`) já tem as datas de outubro e novembro. */
+  function comItau() {
+    const m = montar();
+    const itau = m.contas.criarConta({ nome: "Itaú", tipo: "corrente" });
+    const apartamento = m.categorias.criarCategoria({ nome: "Apartamento", tipo: "gasto" });
+    const corpo = m.categorias.criarCategoria({ nome: "Corpo", tipo: "gasto" });
+    const recorrente = (descricao: string, valorCentavos: number, regra: string, categoriaId?: string) =>
+      m.recorrencias.criar({
+        descricao,
+        valorCentavos,
+        regra,
+        contaId: itau.id,
+        ...(categoriaId ? { categoriaId } : {}),
+      });
+    const lancar = (data: string, descricao: string, valorCentavos: number, categoriaId?: string) =>
+      m.lancamentos.lancar({
+        contaId: itau.id,
+        data,
+        descricao,
+        valorCentavos,
+        ...(categoriaId ? { categoriaId } : {}),
+      });
+    return { ...m, apartamento, corpo, recorrente, lancar };
+  }
+
+  test("a recorrente lançada hoje não conta de novo (o caso do aluguel do dia 20 pago no dia 20)", () => {
+    const m = montar();
+    const itau = m.contas.criarConta({ nome: "Itaú", tipo: "corrente" });
+    m.lancamentos.lancar({
+      contaId: itau.id,
+      data: "2026-11-05",
+      descricao: "Salário",
+      valorCentavos: 500_000,
+    });
+    m.recorrencias.criar({
+      descricao: "Aluguel",
+      valorCentavos: -250_000,
+      regra: "FREQ=MONTHLY;BYMONTHDAY=20",
+      contaId: itau.id,
+    });
+    expect(m.relatorios.resumo({}).sobraPrevista).toEqual({
+      sobraCentavos: 250_000,
+      entradasPrevistasCentavos: 0,
+      aVencerCentavos: 250_000,
+    });
+    m.lancamentos.lancar({
+      contaId: itau.id,
+      data: "2026-11-20",
+      descricao: "Aluguel",
+      valorCentavos: -250_000,
+    });
+    const resumo = m.relatorios.resumo({});
+    expect(resumo.totais.sobraCentavos).toBe(250_000);
+    expect(resumo.sobraPrevista).toEqual({
+      sobraCentavos: 250_000,
+      entradasPrevistasCentavos: 0,
+      aVencerCentavos: 0,
+    });
+  });
+
+  test("paga antes do dia, pela descrição ou pela categoria com o valor perto; a vencida sem lançamento continua", () => {
+    const m = comItau();
+    m.irPara(OUTUBRO);
+    m.recorrente("Condomínio", -80_000, "FREQ=MONTHLY;BYMONTHDAY=25");
+    m.recorrente("Aluguel", -250_000, "FREQ=MONTHLY;BYMONTHDAY=28", m.apartamento.id);
+    m.recorrente("Internet", -12_000, "FREQ=MONTHLY;BYMONTHDAY=10");
+    m.irPara(HOJE);
+    // O condomínio do dia 25 foi pago no dia 18, com a descrição do extrato (sem o número, a mesma); o aluguel do dia 28, no
+    // dia 19, por um PIX na categoria dele e R$ 50 abaixo (2%). A internet do dia 10 não veio.
+    m.lancar("2026-11-18", "CONDOMINIO 4471", -80_000);
+    m.lancar("2026-11-19", "PIX JOAO PROPRIETARIO", -245_000, m.apartamento.id);
+    // Na mesma categoria, mas longe do valor: não paga nada.
+    m.lancar("2026-11-19", "IPTU", -60_000, m.apartamento.id);
+    const sobra = -80_000 - 245_000 - 60_000;
+    expect(m.relatorios.resumo({}).sobraPrevista).toEqual({
+      sobraCentavos: sobra - 12_000,
+      entradasPrevistasCentavos: 0,
+      aVencerCentavos: 12_000,
+    });
+  });
+
+  test("a entrada adiantada (salário do dia 5 no dia 4) já é a do mês; cada lançamento paga uma data só", () => {
+    const m = comItau();
+    m.irPara(OUTUBRO);
+    m.recorrente("Salário", 500_000, "FREQ=MONTHLY;BYMONTHDAY=5");
+    m.recorrente("Academia", -10_000, "FREQ=MONTHLY;BYMONTHDAY=15", m.corpo.id);
+    m.recorrente("Pilates", -10_000, "FREQ=MONTHLY;BYMONTHDAY=15", m.corpo.id);
+    m.irPara(HOJE);
+    m.lancar("2026-11-04", "Salário", 500_000);
+    // Um pagamento na categoria e no valor das duas: paga uma, e a outra segue a vencer.
+    m.lancar("2026-11-15", "DEBITO AUTOMATICO", -10_000, m.corpo.id);
+    expect(m.relatorios.resumo({}).sobraPrevista).toEqual({
+      sobraCentavos: 500_000 - 10_000 - 10_000,
+      entradasPrevistasCentavos: 0,
+      aVencerCentavos: 10_000,
+    });
+    // O salário de outubro, pago no dia 5 de outubro, não paga o de novembro.
+    const outra = comItau();
+    outra.irPara(OUTUBRO);
+    outra.recorrente("Salário", 500_000, "FREQ=MONTHLY;BYMONTHDAY=5");
+    outra.irPara(HOJE);
+    outra.lancar("2026-10-05", "Salário", 500_000);
+    expect(outra.relatorios.resumo({}).sobraPrevista).toEqual({
+      sobraCentavos: 500_000,
+      entradasPrevistasCentavos: 500_000,
+      aVencerCentavos: 0,
+    });
+  });
+
+  test("o atrasado até 5 dias paga a data que venceu; com 6 dias, não paga", () => {
+    const m = comItau();
+    m.irPara(OUTUBRO);
+    m.recorrente("Aluguel", -250_000, "FREQ=MONTHLY;BYMONTHDAY=20");
+    m.irPara("2026-11-22T15:00:00.000Z");
+    // O de outubro, pago no dia 21/10, e o de novembro, no dia 21/11: um dia de atraso cada.
+    m.lancar("2026-10-21", "Aluguel", -250_000);
+    m.lancar("2026-11-21", "Aluguel", -250_000);
+    expect(m.relatorios.resumo({}).sobraPrevista).toEqual({
+      sobraCentavos: -250_000,
+      entradasPrevistasCentavos: 0,
+      aVencerCentavos: 0,
+    });
+
+    const tarde = comItau();
+    tarde.irPara(OUTUBRO);
+    tarde.recorrente("Aluguel", -250_000, "FREQ=MONTHLY;BYMONTHDAY=20");
+    tarde.irPara("2026-11-27T15:00:00.000Z");
+    tarde.lancar("2026-11-26", "Aluguel", -250_000);
+    expect(tarde.relatorios.resumo({}).sobraPrevista).toEqual({
+      sobraCentavos: -500_000,
+      entradasPrevistasCentavos: 0,
+      aVencerCentavos: 250_000,
+    });
+  });
+
+  test("o pagamento na janela da data de antes do mês não paga a do mês, mesmo mais perto dela", () => {
+    const m = comItau();
+    m.irPara(OUTUBRO);
+    m.recorrente("Feira", -5_000, "FREQ=WEEKLY;BYDAY=SA");
+    m.irPara(HOJE);
+    // 5/11 está na janela de 31/10 (até 5/11), não na de 7/11, que é mais perto: as quatro de
+    // novembro (7, 14, 21 e 28) seguem previstas.
+    m.lancar("2026-11-05", "Feira", -5_000);
+    expect(m.relatorios.resumo({}).sobraPrevista).toEqual({
+      sobraCentavos: -5_000 - 4 * 5_000,
+      entradasPrevistasCentavos: 0,
+      aVencerCentavos: 4 * 5_000,
+    });
+  });
+});
+
+describe("sobra prevista: janelas que não se cruzam", () => {
+  /** O aluguel de R$ 2.500 no dia 20, na conta do Itaú. */
+  const ALUGUEL = { descricao: "Aluguel", valorCentavos: -250_000, regra: "FREQ=MONTHLY;BYMONTHDAY=20" };
+
+  function noDia(agora: string) {
+    const m = montar(agora);
+    const itau = m.contas.criarConta({ nome: "Itaú", tipo: "corrente" });
+    const lancar = (data: string, descricao: string, valorCentavos: number, extra: object = {}) =>
+      m.lancamentos.lancar({ contaId: itau.id, data, descricao, valorCentavos, ...extra });
+    const aVencer = () => m.relatorios.resumo({}).sobraPrevista.aVencerCentavos;
+    return { ...m, itau, lancar, aVencer };
+  }
+
+  test("criada depois do mês passado: o aluguel de 20/11 não paga o de 20/12", () => {
+    const m = noDia("2026-12-05T15:00:00.000Z");
+    m.lancar("2026-11-20", "Aluguel", -250_000);
+    m.recorrencias.criar({ ...ALUGUEL, contaId: m.itau.id });
+    expect(m.aVencer()).toBe(250_000);
+  });
+
+  test("a sugestão aceita da série de setembro a novembro prevê dezembro", () => {
+    const m = noDia("2026-12-05T15:00:00.000Z");
+    for (const d of ["2026-09-20", "2026-10-20", "2026-11-20"]) m.lancar(d, "Aluguel", -250_000);
+    const [sugestao] = m.recorrencias.sugestoes();
+    m.recorrencias.aceitar({ chave: sugestao!.chave });
+    expect(m.aVencer()).toBe(250_000);
+  });
+
+  test("pago com um dia de atraso em outubro e novembro: dezembro continua previsto", () => {
+    const m = noDia("2026-11-05T15:00:00.000Z");
+    m.recorrencias.criar({ ...ALUGUEL, contaId: m.itau.id });
+    m.lancar("2026-10-21", "Aluguel", -250_000);
+    m.irPara("2026-12-05T15:00:00.000Z");
+    m.lancar("2026-11-21", "Aluguel", -250_000);
+    expect(m.aVencer()).toBe(250_000);
+  });
+
+  test("em março, o de 20/02 (fevereiro de 28 dias) não paga o de 20/03", () => {
+    const m = noDia("2027-03-05T15:00:00.000Z");
+    m.lancar("2027-02-20", "Aluguel", -250_000);
+    m.recorrencias.criar({ ...ALUGUEL, contaId: m.itau.id });
+    expect(m.aVencer()).toBe(250_000);
+  });
+
+  test("a data que caiu na pausa não vira vencida ao retomar; o COUNT desconta o que passou", () => {
+    const m = noDia("2026-10-01T15:00:00.000Z");
+    const academia = m.recorrencias.criar({
+      descricao: "Academia",
+      valorCentavos: -10_000,
+      regra: "FREQ=MONTHLY;BYMONTHDAY=10;COUNT=6",
+      contaId: m.itau.id,
+    });
+    m.irPara("2026-11-01T15:00:00.000Z");
+    m.recorrencias.definir({ id: academia.id, ativa: false });
+    m.irPara("2026-11-15T15:00:00.000Z");
+    const retomada = m.recorrencias.definir({ id: academia.id, ativa: true });
+    // Ficaram para trás 10/10 e 10/11: a próxima é 10/12, e das 6 vezes faltam 4.
+    expect(retomada.proximaEm).toBe("2026-12-10");
+    expect(retomada.regra).toBe("FREQ=MONTHLY;BYMONTHDAY=10;COUNT=4");
+    m.irPara("2026-11-20T15:00:00.000Z");
+    expect(m.aVencer()).toBe(0);
+  });
+
+  test("duas da mesma categoria e valor, uma presa à conta: cada lançamento paga a da descrição dele", () => {
+    const m = noDia("2026-10-01T15:00:00.000Z");
+    const nubank = m.contas.criarConta({ nome: "Nubank", tipo: "corrente" });
+    const corpo = m.categorias.criarCategoria({ nome: "Corpo", tipo: "gasto" });
+    const comum = { valorCentavos: -10_000, regra: "FREQ=MONTHLY;BYMONTHDAY=10", categoriaId: corpo.id };
+    m.recorrencias.criar({ descricao: "Academia", ...comum });
+    m.recorrencias.criar({ descricao: "Pilates", ...comum, contaId: nubank.id });
+    m.irPara("2026-11-20T15:00:00.000Z");
+    m.lancamentos.lancar({
+      contaId: nubank.id,
+      data: "2026-11-10",
+      descricao: "Pilates",
+      valorCentavos: -10_000,
+      categoriaId: corpo.id,
+    });
+    m.lancar("2026-11-10", "Academia", -10_000, { categoriaId: corpo.id });
+    expect(m.aVencer()).toBe(0);
+  });
+
+  test("anual: um gasto qualquer do ano na categoria não paga o seguro", () => {
+    const m = noDia("2026-03-01T15:00:00.000Z");
+    const carro = m.categorias.criarCategoria({ nome: "Carro", tipo: "gasto" });
+    m.recorrencias.criar({
+      descricao: "Seguro do carro",
+      valorCentavos: -120_000,
+      regra: "FREQ=YEARLY",
+      comecaEm: "2026-03-10",
+      categoriaId: carro.id,
+      contaId: m.itau.id,
+    });
+    m.lancar("2026-03-10", "Seguro do carro", -120_000, { categoriaId: carro.id });
+    m.irPara("2027-03-01T15:00:00.000Z");
+    m.lancar("2026-09-14", "Oficina", -115_000, { categoriaId: carro.id });
+    expect(m.aVencer()).toBe(120_000);
+  });
+
+  test("semanal pago dois dias depois, toda semana: só a última do mês fica prevista", () => {
+    const m = noDia("2026-10-01T15:00:00.000Z");
+    m.recorrencias.criar({
+      descricao: "Diarista",
+      valorCentavos: -15_000,
+      regra: "FREQ=WEEKLY;BYDAY=WE",
+      contaId: m.itau.id,
+    });
+    m.irPara("2026-11-20T15:00:00.000Z");
+    const sextas = [
+      "2026-10-09",
+      "2026-10-16",
+      "2026-10-23",
+      "2026-10-30",
+      "2026-11-06",
+      "2026-11-13",
+      "2026-11-20",
+    ];
+    for (const d of sextas) m.lancar(d, "Diarista", -15_000);
+    // Quartas de novembro: 4, 11 e 18 pagas na sexta; falta a de 25.
+    expect(m.aVencer()).toBe(15_000);
+  });
+
+  test("último dia do mês: novembro pago em 02/12 não paga o de dezembro", () => {
+    const m = noDia("2026-09-01T15:00:00.000Z");
+    m.recorrencias.criar({
+      descricao: "Energia",
+      valorCentavos: -30_000,
+      regra: "FREQ=MONTHLY;BYMONTHDAY=-1",
+      contaId: m.itau.id,
+    });
+    m.lancar("2026-09-30", "Energia", -30_000);
+    m.lancar("2026-10-31", "Energia", -30_000);
+    m.irPara("2026-12-10T15:00:00.000Z");
+    m.lancar("2026-12-02", "Energia", -30_000);
+    expect(m.aVencer()).toBe(30_000);
+  });
+
+  test("pago sempre dois dias depois, de julho a novembro: o atraso não anda até dezembro", () => {
+    const m = noDia("2026-07-01T15:00:00.000Z");
+    m.recorrencias.criar({ ...ALUGUEL, contaId: m.itau.id });
+    for (const d of ["2026-07-22", "2026-08-22", "2026-09-22", "2026-10-22", "2026-11-22"]) {
+      m.lancar(d, "Aluguel", -250_000);
+    }
+    m.irPara("2026-12-05T15:00:00.000Z");
+    expect(m.aVencer()).toBe(250_000);
+
+    const sem = noDia("2026-07-01T15:00:00.000Z");
+    sem.recorrencias.criar({ ...ALUGUEL, contaId: sem.itau.id });
+    for (const d of ["2026-10-22", "2026-11-22"]) sem.lancar(d, "Aluguel", -250_000);
+    sem.irPara("2026-12-05T15:00:00.000Z");
+    expect(sem.aVencer()).toBe(250_000);
+  });
+});
 
 describe("quanto gastei com X", () => {
   test("mercado em outubro soma a categoria e as filhas, no débito e no cartão; dólar e lixeira ficam fora", () => {

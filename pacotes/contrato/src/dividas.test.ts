@@ -53,7 +53,7 @@ describe("dívidas", () => {
     expect(PedidoPagamentoDivida.safeParse({ ...pagamento, valorCentavos: 0 }).success).toBe(false);
   });
 
-  test("a simulação traz só as parcelas e as duas estratégias, lado a lado", () => {
+  test("a simulação traz só as parcelas, as duas estratégias lado a lado e a recomendada", () => {
     const resultado = (meses: number, terminaEm: string, juros: number) => ({
       meses,
       terminaEm,
@@ -65,8 +65,18 @@ describe("dívidas", () => {
       semExtra: resultado(17, "2028-02", 128_570),
       maiorJuro: resultado(12, "2027-09", 77_330),
       menorSaldo: resultado(12, "2027-09", 77_330),
+      recomendacao: { estrategia: "maiorJuro", economiaCentavos: 0 },
     };
     expect(Simulacao.parse(simulacao)).toEqual(simulacao);
+    // A recomendação é uma das duas estratégias com o extra, e a economia não é negativa.
+    expect(
+      Simulacao.safeParse({ ...simulacao, recomendacao: { estrategia: "semExtra", economiaCentavos: 0 } })
+        .success,
+    ).toBe(false);
+    expect(
+      Simulacao.safeParse({ ...simulacao, recomendacao: { estrategia: "menorSaldo", economiaCentavos: -1 } })
+        .success,
+    ).toBe(false);
     expect(PedidoSimulacao.safeParse({ extraMensalCentavos: -1 }).success).toBe(false);
     expect(PedidoSimulacao.safeParse({ extraMensalCentavos: 0, ids: [] }).success).toBe(false);
     expect(METODOS["dividas.simular"].saida).toBe(Simulacao);

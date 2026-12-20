@@ -17,6 +17,7 @@ import { RepositorioCategorias, ServicoCategorias } from "./categorias.ts";
 import { RepositorioContas, ServicoContas } from "./contas.ts";
 import { RepositorioDividas, ServicoDividas } from "./dividas.ts";
 import { RepositorioLancamentos, ServicoLancamentos } from "./lancamentos.ts";
+import { RepositorioOrcamento, ServicoOrcamento } from "./orcamento.ts";
 import { RepositorioRecorrencias, ServicoRecorrencias } from "./recorrencias.ts";
 import { MENSAGEM_CATEGORIA_NAO_ENCONTRADA, ServicoRelatorios } from "./relatorios.ts";
 
@@ -70,8 +71,16 @@ async function montar() {
     avisos,
     { agora: relogio },
   );
+  const orcamento = new ServicoOrcamento(
+    new RepositorioOrcamento(db),
+    { lancamentos, lerFuso: fuso },
+    avisos,
+    {
+      agora: relogio,
+    },
+  );
   const relatorios = new ServicoRelatorios(
-    { lancamentos, categorias, contas, dividas, recorrencias, lerFuso: fuso },
+    { lancamentos, categorias, contas, dividas, recorrencias, orcamento, lerFuso: fuso },
     { agora: relogio },
   );
   const contagens = new ServicoContagens(

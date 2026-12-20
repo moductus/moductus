@@ -12,11 +12,15 @@ import {
   type PedidoDesfazerRemanejar,
   type PedidoMes,
   type PedidoOrcamento,
+  type PedidoPreviaLimite,
   type PedidoPreviaOrcamento,
   type PedidoRemanejar,
+  type PreviaLimite,
   type PreviaOrcamento,
   type Remanejamento,
   type SituacaoOrcamento,
+  type SugestaoRemanejar,
+  type TotalOrcamento,
 } from "@moductus/contrato";
 import { colunasDeOrigem, DO_USUARIO, type Carimbo } from "../../banco/tabela.ts";
 import { novoId } from "../../banco/ulid.ts";
@@ -29,8 +33,8 @@ import { periodoDoMes, type ServicoLancamentos } from "./lancamentos.ts";
  * mês (a linha do mês vence a de todo mês), o gasto do mês contra ele com a mãe somando as filhas
  * (o de `gastoPorCategoria` dos lançamentos, sem conta própria), o percentual e o que sobra; a
  * semana de hoje como a parte do limite do mês proporcional aos dias dela dentro do mês ("previsto");
- * e remanejar entre categorias só naquele mês, com desfazer. Mês sem orçamento volta vazio: nenhum
- * limite é inventado.
+ * e remanejar entre categorias só naquele mês, com desfazer, com a sugestão da Tula de onde tirar.
+ * Mês sem orçamento volta vazio: nenhum limite é inventado.
  */
 
 /** Erro com texto para quem usa; o que não for daqui sai pelo canal como erro genérico. */
@@ -78,6 +82,7 @@ interface LinhaBanco {
 
 interface LinhaVigente extends LinhaBanco {
   categoria_nome: string;
+  categoria_arquivada: number;
   categoria_pai_id: string | null;
   pai_nome: string | null;
 }
@@ -104,6 +109,8 @@ export interface Vigente {
   nome: string;
   categoriaPaiId: string | null;
   nomePai: string | null;
+  /** A linha de um mês de categoria arquivada ainda vale naquele mês, mas não se remaneja. */
+  arquivada: boolean;
 }
 
 export class RepositorioOrcamento {
@@ -131,7 +138,8 @@ export class RepositorioOrcamento {
   vigentes(mes: string): Vigente[] {
     const linhas = this.db
       .prepare(
-        `SELECT ${COLUNAS}, c.nome AS categoria_nome, c.categoria_pai_id, p.nome AS pai_nome
+        `SELECT ${COLUNAS}, c.nome AS categoria_nome, c.arquivada AS categoria_arquivada, c.categoria_pai_id,
+                p.nome AS pai_nome
            FROM orcamentos o
            JOIN categorias c ON c.id = o.categoria_id AND c.apagado_em IS NULL AND c.tipo = 'gasto'
            LEFT JOIN categorias p ON p.id = c.categoria_pai_id
@@ -145,6 +153,7 @@ export class RepositorioOrcamento {
       nome: l.categoria_nome,
       categoriaPaiId: l.categoria_pai_id,
       nomePai: l.pai_nome,
+      arquivada: l.categoria_arquivada === 1,
     }));
   }
 
@@ -460,6 +469,67 @@ export class ServicoOrcamento {
     };
   }
 
+  /**
+   * Como a categoria fica no mês com outro limite e outro alerta, antes de salvar ("e Transporte sai
+   * do aviso"): o gasto do mês (a mãe somando as filhas), o percentual e a situação pelas mesmas
+   * contas da linha do orçamento.
+   */
+  previaLimite(pedido: PedidoPreviaLimite): PreviaLimite {
+    this.exigirCategoria(pedido.categoriaId);
+    const periodo = periodoDoMes(pedido.mes);
+    const gasto = this.gastos(periodo.inicio, periodo.fim).get(pedido.categoriaId) ?? 0;
+    const percentual = percentualDo(gasto, pedido.limiteCentavos);
+    return {
+      gastoCentavos: gasto,
+      percentual,
+      situacao: situacaoDo(gasto, pedido.limiteCentavos, percentual, pedido.alertaPercentual),
+    };
+  }
+
+  /**
+   * A sugestão da Tula ("Mercado passou R$ 80,00 do limite. Lazer tem R$ 140,00 sobrando"): a
+   * categoria que mais passou do limite recebe o que passou, da que mais sobra, quando a sobra cobre
+   * tudo. Só entre as que `remanejar` aceita: fora as arquivadas, a filha cuja mãe tem limite (ela
+   * já conta no da mãe) e mãe e filha entre si. Nada passou, ou nenhuma sobra cobre: vazia.
+   */
+  sugestaoRemanejar(pedido: PedidoMes = {}): SugestaoRemanejar {
+    const mes = pedido.mes ?? this.hoje().slice(0, 7);
+    const { linhas } = this.orcamento({ mes });
+    const vigentes = new Map(this.repo.vigentes(mes).map((v) => [v.orcamento.categoriaId, v]));
+    const paiDe = (id: string) => vigentes.get(id)?.categoriaPaiId ?? null;
+    const validas = linhas.filter((l) => {
+      const v = vigentes.get(l.categoriaId);
+      return (
+        v !== undefined && !v.arquivada && (v.categoriaPaiId === null || !vigentes.has(v.categoriaPaiId))
+      );
+    });
+    const para = validas
+      .filter((l) => l.situacao === "estourado")
+      .sort((a, b) => a.sobraCentavos - b.sobraCentavos)[0];
+    if (!para) return null;
+    const passou = -para.sobraCentavos;
+    const de = validas
+      .filter(
+        (l) =>
+          l.categoriaId !== para.categoriaId &&
+          paiDe(l.categoriaId) !== para.categoriaId &&
+          paiDe(para.categoriaId) !== l.categoriaId &&
+          l.sobraCentavos >= passou,
+      )
+      .sort((a, b) => b.sobraCentavos - a.sobraCentavos)[0];
+    if (!de) return null;
+    return {
+      pedido: {
+        deCategoriaId: de.categoriaId,
+        paraCategoriaId: para.categoriaId,
+        mes,
+        valorCentavos: passou,
+      },
+      passouCentavos: passou,
+      sobraCentavos: de.sobraCentavos,
+    };
+  }
+
   /** Tira o limite: a categoria volta a não ter orçamento (no mês, ou em todo mês). */
   removerOrcamento(pedido: PedidoOrcamento): Apagados {
     this.exigirOrcamento(pedido.id);
@@ -625,6 +695,29 @@ export class ServicoOrcamento {
   private instante(): string {
     return this.agora().toISOString();
   }
+}
+
+/**
+ * O total do orçamento no mês (a soma das linhas) com a situação que a visão do mês e o orçamento
+ * mostram: passou do limite pelo centavo é `estourado`; no mês de hoje, gastou mais do orçamento do
+ * que passou do mês (contando hoje) é `alerta`. Mês sem orçamento, nada.
+ */
+export function totalDoOrcamento(orcamento: OrcamentoMes, hoje: string): TotalOrcamento | null {
+  if (orcamento.linhas.length === 0) return null;
+  const { limiteCentavos, gastoCentavos } = orcamento;
+  const percentual = percentualDo(gastoCentavos, limiteCentavos);
+  const periodo = periodoDoMes(orcamento.mes);
+  const percentualDoMes =
+    hoje.slice(0, 7) === orcamento.mes
+      ? proporcional(diasEntre(periodo.inicio, hoje) + 1, 100, diasEntre(periodo.inicio, periodo.fim) + 1)
+      : null;
+  const situacao: SituacaoOrcamento =
+    gastoCentavos > limiteCentavos
+      ? "estourado"
+      : percentualDoMes !== null && percentual > percentualDoMes
+        ? "alerta"
+        : "ok";
+  return { limiteCentavos, gastoCentavos, percentual, percentualDoMes, situacao };
 }
 
 /**

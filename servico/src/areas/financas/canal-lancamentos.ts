@@ -11,13 +11,12 @@ type MetodosDosLancamentos =
   | "financas.definirLancamento"
   | "financas.apagarLancamento"
   | "financas.restaurarLancamento"
-  | "financas.previaParcelas"
-  | "financas.resumo";
+  | "financas.previaParcelas";
 
 /**
- * Os métodos de lançamentos e do resumo do mês do canal sobre a área. Erro da regra (lançamento que
- * não existe, conta arquivada, fatura do cartão) vai à janela como veio; o resto vira um texto só,
- * sem o detalhe do banco.
+ * Os métodos de lançamentos do canal sobre a área (o resumo do mês está nos relatórios). Erro da
+ * regra (lançamento que não existe, conta arquivada, fatura do cartão) vai à janela como veio; o
+ * resto vira um texto só, sem o detalhe do banco.
  */
 export function atendentesDosLancamentos(
   lancamentos: ServicoLancamentos,
@@ -31,7 +30,6 @@ export function atendentesDosLancamentos(
     "financas.apagarLancamento": protegido((pedido) => lancamentos.apagarLancamento(pedido)),
     "financas.restaurarLancamento": protegido((pedido) => lancamentos.restaurarLancamento(pedido)),
     "financas.previaParcelas": protegido((pedido) => lancamentos.previaParcelas(pedido)),
-    "financas.resumo": protegido((pedido) => lancamentos.resumo(pedido)),
   };
 }
 
