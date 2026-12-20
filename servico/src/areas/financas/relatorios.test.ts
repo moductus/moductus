@@ -512,6 +512,47 @@ describe("sobra prevista conciliada com os lançamentos", () => {
       aVencerCentavos: 0,
     });
   });
+
+  test("o atrasado até 5 dias paga a data que venceu; com 6 dias, não paga", () => {
+    const m = comItau();
+    m.irPara(OUTUBRO);
+    m.recorrente("Aluguel", -250_000, "FREQ=MONTHLY;BYMONTHDAY=20");
+    m.irPara("2026-11-22T15:00:00.000Z");
+    // O de outubro, pago no dia 21/10, e o de novembro, no dia 21/11: um dia de atraso cada.
+    m.lancar("2026-10-21", "Aluguel", -250_000);
+    m.lancar("2026-11-21", "Aluguel", -250_000);
+    expect(m.relatorios.resumo({}).sobraPrevista).toEqual({
+      sobraCentavos: -250_000,
+      entradasPrevistasCentavos: 0,
+      aVencerCentavos: 0,
+    });
+
+    const tarde = comItau();
+    tarde.irPara(OUTUBRO);
+    tarde.recorrente("Aluguel", -250_000, "FREQ=MONTHLY;BYMONTHDAY=20");
+    tarde.irPara("2026-11-27T15:00:00.000Z");
+    tarde.lancar("2026-11-26", "Aluguel", -250_000);
+    expect(tarde.relatorios.resumo({}).sobraPrevista).toEqual({
+      sobraCentavos: -500_000,
+      entradasPrevistasCentavos: 0,
+      aVencerCentavos: 250_000,
+    });
+  });
+
+  test("com duas datas em aberto na janela, o pagamento quita a mais antiga, não a mais perto", () => {
+    const m = comItau();
+    m.irPara(OUTUBRO);
+    m.recorrente("Feira", -5_000, "FREQ=WEEKLY;BYDAY=SA");
+    m.irPara(HOJE);
+    // 5/11 cabe na de 31/10 (até 5/11) e na de 7/11 (mais perto): quita a de 31/10, e as quatro
+    // de novembro (7, 14, 21 e 28) seguem previstas.
+    m.lancar("2026-11-05", "Feira", -5_000);
+    expect(m.relatorios.resumo({}).sobraPrevista).toEqual({
+      sobraCentavos: -5_000 - 4 * 5_000,
+      entradasPrevistasCentavos: 0,
+      aVencerCentavos: 4 * 5_000,
+    });
+  });
 });
 
 describe("quanto gastei com X", () => {

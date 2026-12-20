@@ -66,6 +66,13 @@ export const SERIE_PARADA_DIAS = 62;
 export const JANELA_SEM_ANTERIOR_DIAS = INTERVALO_MAXIMO;
 /** Até onde se procura a data anterior da regra: um ano, para a anual. */
 const BUSCA_ANTERIOR_DIAS = 366;
+/** O pagamento atrasado até este tanto de dias ainda paga a data que venceu. */
+export const TOLERANCIA_ATRASO_DIAS = 5;
+/**
+ * Quantas datas antes do mês entram na conciliação: o pagamento atrasado da de antes não paga a
+ * primeira do mês.
+ */
+const DATAS_ANTES_DO_MES = 2;
 /** As sugestões já respondidas, aceitas ou recusadas, em `vigias_marcas`: uma vez por descrição. */
 export const MARCA_RESPONDIDAS = "tula.recorrencias_respondidas";
 
@@ -453,6 +460,17 @@ export class RepositorioRecorrencias {
 
 // ---------- Conciliação da previsão ----------
 
+/** Uma data da recorrente com a janela em que um lançamento a paga, `(desde, ate]`. */
+interface DataParaConciliar {
+  linha: LinhaRecorrencia;
+  moeda: string;
+  dia: string;
+  desde: string;
+  ate: string;
+  doMes: boolean;
+  paga: boolean;
+}
+
 /**
  * O lançamento paga uma data da recorrente: o ligado a ela paga; o ligado a outra, não. Fora isso, na
  * mesma moeda, no mesmo sentido e na mesma conta (quando a recorrente tem conta), com a descrição
@@ -698,59 +716,62 @@ export class ServicoRecorrencias {
   /**
    * Cada data das recorrentes ativas de `inicio` a `fim`, inclusive, que nenhum lançamento pagou,
    * com o valor estimado com sinal (a de entrada, positivo) e a moeda da conta (real, sem conta): a
-   * previsão do mês. A data conta como paga pelo lançamento vivo da janela dela (da data anterior da
-   * regra, exclusive, até ela; sem anterior, 31 dias) que bate com a recorrente (`pagaPor`), o mais
-   * perto da data; cada lançamento paga no máximo uma data. A data que já passou sem lançamento
-   * continua prevista.
+   * previsão do mês. A janela de cada data vai da data anterior da regra, exclusive (sem anterior, 31
+   * dias antes), até 5 dias depois dela, sem chegar à data seguinte. Os lançamentos que batem com a
+   * recorrente (`pagaPor`), do mais antigo ao mais novo, pagam cada um a data em aberto mais antiga
+   * em cuja janela caem; as duas datas antes do mês também entram, para o atraso delas não pagar a do
+   * mês. A data que já passou sem lançamento continua prevista.
    */
   previstas(inicio: string, fim: string): RecorrentePrevista[] {
     if (fim < inicio) return [];
     const hoje = this.hoje();
-    const recorrentes: { linha: LinhaRecorrencia; datas: { dia: string; desde: string }[] }[] = [];
-    let desdeTodas = inicio;
+    const datas: DataParaConciliar[] = [];
     for (const l of this.repo.listar()) {
       if (l.ativa === 0) continue;
       const ancora = l.proxima_em ?? primeiraOcorrencia(l.regra, hoje);
       if (ancora === null) continue;
       const maximo = diasEntre(inicio, fim) + 1;
-      const dias = diasNoIntervalo(l.regra, ancora, inicio, fim, maximo).ocorrencias;
-      if (dias.length === 0) continue;
+      const doMes = diasNoIntervalo(l.regra, ancora, inicio, fim, maximo).ocorrencias;
+      if (doMes.length === 0) continue;
       const antes = diasNoIntervalo(
         l.regra,
         ancora,
-        somarDias(dias[0]!, -BUSCA_ANTERIOR_DIAS),
-        somarDias(dias[0]!, -1),
-      ).ocorrencias.at(-1);
-      let anterior = antes ?? somarDias(dias[0]!, -JANELA_SEM_ANTERIOR_DIAS);
-      const datas = dias.map((dia) => {
-        const data = { dia, desde: anterior };
+        somarDias(doMes[0]!, -BUSCA_ANTERIOR_DIAS),
+        somarDias(doMes[0]!, -1),
+      ).ocorrencias.slice(-(DATAS_ANTES_DO_MES + 1));
+      // A mais antiga das de antes só marca onde começa a janela da seguinte.
+      const comeco = antes.length > DATAS_ANTES_DO_MES ? antes.shift()! : null;
+      const todas = [...antes, ...doMes];
+      let anterior = comeco ?? somarDias(todas[0]!, -JANELA_SEM_ANTERIOR_DIAS);
+      const moeda = l.moeda ?? MOEDA_PADRAO;
+      for (const [i, dia] of todas.entries()) {
+        const seguinte = todas[i + 1] ?? proximoDia(l.regra, ancora, dia);
+        const tolerada = somarDias(dia, TOLERANCIA_ATRASO_DIAS);
+        const ate =
+          seguinte !== null && somarDias(seguinte, -1) < tolerada ? somarDias(seguinte, -1) : tolerada;
+        datas.push({ linha: l, moeda, dia, desde: anterior, ate, doMes: dia >= inicio, paga: false });
         anterior = dia;
-        return data;
-      });
-      if (datas[0]!.desde < desdeTodas) desdeTodas = datas[0]!.desde;
-      recorrentes.push({ linha: l, datas });
-    }
-    if (recorrentes.length === 0) return [];
-
-    const lancamentos = this.repo.paraConciliar(somarDias(desdeTodas, 1), fim);
-    const usados = new Set<string>();
-    const previstas: RecorrentePrevista[] = [];
-    for (const { linha, datas } of recorrentes) {
-      const moeda = linha.moeda ?? MOEDA_PADRAO;
-      for (const { dia, desde } of datas) {
-        const pago = lancamentos
-          .filter((x) => !usados.has(x.id) && x.data > desde && x.data <= dia && pagaPor(linha, moeda, x))
-          .sort((a, b) => diasEntre(a.data, dia) - diasEntre(b.data, dia) || a.id.localeCompare(b.id))[0];
-        if (pago) {
-          usados.add(pago.id);
-          continue;
-        }
-        previstas.push({ recorrenteId: linha.id, dia, valorCentavos: linha.valor_centavos, moeda });
       }
     }
-    return previstas.sort(
-      (a, b) => a.dia.localeCompare(b.dia) || a.recorrenteId.localeCompare(b.recorrenteId),
-    );
+    if (datas.length === 0) return [];
+
+    const desde = datas.reduce((menor, d) => (d.desde < menor ? d.desde : menor), datas[0]!.desde);
+    const ate = datas.reduce((maior, d) => (d.ate > maior ? d.ate : maior), datas[0]!.ate);
+    datas.sort((a, b) => a.dia.localeCompare(b.dia) || a.linha.id.localeCompare(b.linha.id));
+    for (const x of this.repo.paraConciliar(somarDias(desde, 1), ate)) {
+      const paga = datas.find(
+        (d) => !d.paga && x.data > d.desde && x.data <= d.ate && pagaPor(d.linha, d.moeda, x),
+      );
+      if (paga) paga.paga = true;
+    }
+    return datas
+      .filter((d) => d.doMes && !d.paga)
+      .map((d) => ({
+        recorrenteId: d.linha.id,
+        dia: d.dia,
+        valorCentavos: d.linha.valor_centavos,
+        moeda: d.moeda,
+      }));
   }
 
   // ----- Apoio -----
