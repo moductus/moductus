@@ -436,6 +436,17 @@
   --largura-texto-lido: 340px;
   --altura-imagem-ilegivel: 150px;
   --desfoque-imagem-ilegivel: blur(2.5px);
+  /* Finanças · recorrentes e relatórios (Recorrentes.dc.html, RelatorioMes.dc.html): a linha da
+     recorrente de 50 com a próxima data em 84 e o valor em 104; a tabela do mês por categoria com o
+     "do mês" em 112, os valores em 92, a média em 100 e a linha de 34; o gráfico das saídas de 136 */
+  --altura-linha-rec: 50px;
+  --largura-col-proxima-rec: 84px;
+  --largura-col-valor-rec: 104px;
+  --largura-col-parte-rel: 112px;
+  --largura-col-valor-rel: 92px;
+  --largura-col-media-rel: 100px;
+  --altura-linha-rel: 34px;
+  --altura-grafico-rel: 136px;
 }
 
 /* Menos animação no Windows: pela mídia do WebView ou pelo "Efeitos de animação" que a casca

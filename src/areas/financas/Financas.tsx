@@ -7,6 +7,8 @@ import { Comprovante } from "./Comprovante.tsx";
 import { Contas } from "./Contas.tsx";
 import { Lancamentos } from "./Lancamentos.tsx";
 import { Orcamento } from "./Orcamento.tsx";
+import { Recorrentes } from "./Recorrentes.tsx";
+import { Relatorios } from "./Relatorios.tsx";
 import {
   eIdSecaoFinancas,
   nomeDaSecao,
@@ -56,6 +58,10 @@ export function Financas({ secao, ir }: PropsFinancas) {
         <Contas ir={ir} />
       ) : ativa === "comprovante" ? (
         <Comprovante />
+      ) : ativa === "recorrentes" ? (
+        <Recorrentes />
+      ) : ativa === "relatorios" ? (
+        <Relatorios ir={ir} />
       ) : (
         <div className="financas-conteudo">
           <Pagina titulo={nomeDaSecao(ativa)} rotulo="Finanças">
