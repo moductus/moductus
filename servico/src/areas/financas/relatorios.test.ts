@@ -527,3 +527,30 @@ describe("o que vence em até 3 dias", () => {
     expect(relatorios.contarVencendo()).toBe(1);
   });
 });
+
+describe("a tela de relatórios e a ferramenta da Tula", () => {
+  test("os quatro meses da pergunta na tela devolvem, mês a mês, os números da linha do relatório", () => {
+    const { relatorios } = comUmAno();
+    const relatorio = relatorios.relatorio({ mes: "2026-10" });
+    const mercado = relatorio.linhas.find((l) => l.categoriaId === "mercado")!;
+    // O período "Jul a out 2026" da tela: do dia 1 do mais antigo ao último dia do mês do relatório.
+    const pergunta = relatorios.gastoCom({ categoriaId: "mercado", inicio: "2026-07-01", fim: "2026-10-31" });
+    const porMes = [...relatorio.anteriores].reverse().map((mes, i) => ({
+      mes,
+      gastoCentavos: [...mercado.anterioresCentavos].reverse()[i],
+    }));
+    porMes.push({ mes: relatorio.mes, gastoCentavos: mercado.gastoCentavos });
+    expect(pergunta.porMes).toEqual(porMes);
+    expect(pergunta.gastoCentavos).toBe(
+      mercado.gastoCentavos + mercado.anterioresCentavos.reduce((a, b) => a + b, 0),
+    );
+  });
+
+  test("o total do mês na tela é o das saídas do resumo, sem transferência e sem outra moeda", () => {
+    const { relatorios, lancamentos } = comUmAno();
+    const relatorio = relatorios.relatorio({ mes: "2026-10" });
+    const semFiltro = relatorios.gastoCom({ texto: "", inicio: "2026-10-01", fim: "2026-10-31" });
+    expect(relatorio.totais).toEqual(lancamentos.resumo({ mes: "2026-10" }).totais);
+    expect(semFiltro.gastoCentavos).toBe(relatorio.totais.saidasCentavos);
+  });
+});

@@ -39,6 +39,8 @@
   .lanc[data-aberta] .lanc-abrir,
   .contas-linha[data-aberta] .contas-abrir,
   .orc-linha[data-aberta] .orc-abrir,
+  .rec-linha[data-aberta] .rec-abrir,
+  .rel-linha[data-aberta] .rel-abrir,
   li[data-aberta] > .cat-linha,
   .cat-regra[data-aberta],
   .fatura-item[aria-pressed="true"],
@@ -58,6 +60,8 @@
   /* O lançamento aberto e o "Sem categoria" ligado: o que está dentro segue o HighlightText. */
   .lanc[data-aberta] .lanc-abrir *,
   .contas-linha[data-aberta] .contas-abrir *,
+  .rec-linha[data-aberta] .rec-abrir *,
+  .rel-linha[data-aberta] .rel-abrir *,
   li[data-aberta] > .cat-linha *,
   .cat-regra[data-aberta] *,
   .fatura-item[aria-pressed="true"] *,
@@ -150,9 +154,15 @@
   .contas-ponto-apagado,
   .fatura-ponto,
   .lanc-parcelas-segmento[data-estado="antes"],
+  .rel-coluna-barra,
   .comp-ilegivel > span {
     forced-color-adjust: none;
     background: CanvasText;
+  }
+
+  /* As saídas do mês do relatório, entre as dos três anteriores. */
+  .rel-coluna[data-atual] .rel-coluna-barra {
+    background: Highlight;
   }
 
   .busca-atalho,
@@ -174,6 +184,8 @@
   /* ---------- cores de categoria: ficam como são, com contorno; a marcada ganha o anel ---------- */
   .cat-cor,
   .orc-cor,
+  .rec-cor,
+  .rel-cor,
   .cat-amostra {
     forced-color-adjust: none;
     border: var(--espessura-borda) solid CanvasText;
