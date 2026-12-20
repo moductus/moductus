@@ -12,12 +12,14 @@ import {
 import { useEffect, useId, useState, type FormEvent } from "react";
 import { Botao } from "../../componentes/Botao.tsx";
 import { Interruptor } from "../../componentes/Interruptor.tsx";
+import { usePrivacidade } from "../../componentes/privacidade.ts";
 import { Progresso, type TomProgresso } from "../../componentes/Progresso.tsx";
 import { Seletor } from "../../componentes/Seletor.tsx";
 import { Valor } from "../../componentes/Valor.tsx";
 import { servico } from "../../servico/conexao.ts";
 import { ListaSuspensa, PainelDetalhe, useGravacao } from "../tarefas/PecasDetalhe.tsx";
 import { CampoValorNovo } from "./CampoValor.tsx";
+import { SoLeitura } from "./DetalheLancamento.tsx";
 import {
   diaEMesCurto,
   mesDoDia,
@@ -25,6 +27,7 @@ import {
   nomeDoMes,
   opcoesDeCategoria,
   opcoesDeConta,
+  type Opcao,
 } from "./lancamentos.ts";
 
 type Tipo = "gasto" | "receita" | "transferencia";
@@ -215,8 +218,8 @@ export function NovoLancamento({ contas, categorias, hoje, contaPadrao, aoLancar
         <div className="tarefas-detalhe-grade lanc-detalhe-grade">
           {tipo === "transferencia" ? (
             <>
-              <ListaSuspensa rotulo="Sai de" valor={contaId} opcoes={contasDe} aoMudar={setContaId} />
-              <ListaSuspensa
+              <ListaDeConta rotulo="Sai de" valor={contaId} opcoes={contasDe} aoMudar={setContaId} />
+              <ListaDeConta
                 rotulo="Entra em"
                 valor={paraContaId}
                 opcoes={contasDe}
@@ -235,7 +238,7 @@ export function NovoLancamento({ contas, categorias, hoje, contaPadrao, aoLancar
                 aoMudar={setDescricao}
               />
               <CampoDoNovo rotulo="Data" tipo="date" valor={data} aoMudar={setData} />
-              <ListaSuspensa rotulo="Conta" valor={contaId} opcoes={contasDe} aoMudar={setContaId} />
+              <ListaDeConta rotulo="Conta" valor={contaId} opcoes={contasDe} aoMudar={setContaId} />
               <ListaSuspensa
                 rotulo="Categoria"
                 className="lanc-campo-inteiro"
@@ -350,6 +353,26 @@ function CampoDoNovo({
         onChange={(e) => aoMudar(e.target.value)}
       />
     </div>
+  );
+}
+
+/**
+ * A conta do novo lançamento. Com o modo privacidade ligado (ADR-0047), a lista aberta mostraria os
+ * nomes das contas: fica a que veio escolhida, mascarada e só para ler, como no detalhe.
+ */
+function ListaDeConta(props: {
+  rotulo: string;
+  valor: string;
+  opcoes: readonly Opcao[];
+  aoMudar: (v: string) => void;
+}) {
+  const mascarado = usePrivacidade();
+  if (!mascarado) return <ListaSuspensa {...props} />;
+  return (
+    <SoLeitura
+      rotulo={props.rotulo}
+      texto={props.opcoes.find((o) => o.valor === props.valor)?.rotulo ?? ""}
+    />
   );
 }
 

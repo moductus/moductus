@@ -218,7 +218,7 @@
   height: var(--altura-selo-privacidade);
   margin-top: var(--esp-4);
   border: var(--espessura-selo-privacidade) solid var(--destaque);
-  background: var(--fundo-selo-privacidade, var(--fundo-ativo));
+  background: var(--fundo-selo-privacidade);
   color: var(--texto);
 }
 

@@ -471,6 +471,7 @@
   --fundo-campo: #0f1012;
   --fundo-chip: rgba(255, 255, 255, 0.06);
   --fundo-ativo: rgba(255, 255, 255, 0.08);
+  --fundo-selo-privacidade: var(--fundo-ativo);
   --fundo-trilho: rgba(255, 255, 255, 0.08);
   --borda: rgba(255, 255, 255, 0.07);
   --borda-forte: rgba(255, 255, 255, 0.14);
@@ -529,6 +530,7 @@
   --fundo-campo: #ffffff;
   --fundo-chip: #efeeea;
   --fundo-ativo: #eae8e3;
+  --fundo-selo-privacidade: var(--fundo-ativo);
   --fundo-trilho: #e6e4df;
   --borda: rgba(20, 20, 19, 0.08);
   --borda-forte: rgba(20, 20, 19, 0.16);
@@ -587,7 +589,7 @@
   --fundo-campo: rgba(0, 0, 0, 0.18);
   --fundo-chip: rgba(255, 255, 255, 0.08);
   --fundo-ativo: rgba(255, 255, 255, 0.1);
-  /* O selo do modo privacidade no dock (Dock.dc.html); nos outros temas, o fundo-ativo */
+  /* O selo do modo privacidade no dock (Dock.dc.html): no Vidro, um tom acima do fundo-ativo */
   --fundo-selo-privacidade: rgba(255, 255, 255, 0.12);
   --fundo-trilho: rgba(255, 255, 255, 0.1);
   --borda: rgba(255, 255, 255, 0.09);

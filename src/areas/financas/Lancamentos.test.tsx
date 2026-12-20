@@ -810,6 +810,33 @@ describe("Lançamentos · novo", () => {
     expect(por(".lanc-orcamento", painel)).toBeNull();
   });
 
+  it("com o modo privacidade, a conta, a de saída e a de entrada só se leem, mascaradas", async () => {
+    await montar("lancamentos", true);
+    await clicar(botao("Novo lançamento")!);
+    const painel = detalhe()!;
+    const contas = /Nubank|Poupança/;
+    // Nenhuma lista com os nomes das contas, nem o nome da escolhida à vista.
+    expect(
+      todos("option", painel)
+        .map((o) => o.textContent)
+        .join(" "),
+    ).not.toMatch(contas);
+    expect(todos("label", painel).map((l) => l.textContent)).not.toContain("Conta");
+    expect(semMascarado(painel)).not.toMatch(contas);
+    expect(todos(".lanc-detalhe-fixo [data-mascarado]", painel)).toHaveLength(1);
+    await clicar(todos('[role="radio"]', painel).find((r) => r.textContent === "Transferência")!);
+    expect(
+      todos("option", painel)
+        .map((o) => o.textContent)
+        .join(" "),
+    ).not.toMatch(contas);
+    expect(todos("label", painel).map((l) => l.textContent)).not.toContain("Sai de");
+    expect(todos("label", painel).map((l) => l.textContent)).not.toContain("Entra em");
+    expect(semMascarado(painel)).not.toMatch(contas);
+    expect(todos(".lanc-detalhe-fixo [data-mascarado]", painel)).toHaveLength(2);
+    expect(auditar(recipiente)).toEqual([]);
+  });
+
   it("a transferência sai e entra em contas comuns; sem valor ou sem data, a tela diz o que falta", async () => {
     falso.servidor["financas.transferir"] = () => [SAI, ENTRA];
     await montar();

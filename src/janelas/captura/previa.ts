@@ -197,6 +197,8 @@ export function formatarCampo(campo: CampoCaptura, campos: CamposCaptura, contex
 }
 
 export const AVISO_CONTA_COM_TAB = "Qual conta? Escolha com Tab.";
+export const AVISO_CONTA_COM_PRIVACIDADE =
+  "Qual conta? Com o modo privacidade ligado, a conta não se escolhe aqui: diga-a na frase.";
 export const AVISO_VALOR_COM_TAB = "O gasto precisa de um valor: preencha com Tab.";
 export const AVISO_VALOR_COM_PRIVACIDADE =
   "O gasto precisa de um valor. Com o modo privacidade ligado, o valor não se edita aqui: escreva-o na frase.";
@@ -216,6 +218,8 @@ export function avisoDoGastoNaJanela(
     const doServico = previa.campos.contaId === null ? previa.aviso : null;
     // Sem conta cadastrada não há o que escolher: vale o "cadastre uma conta" do serviço.
     if (contexto.contas.length === 0) return doServico;
+    // Com o modo privacidade a conta não se escolhe com Tab: só a frase a diz.
+    if (mascarado) return doServico ?? AVISO_CONTA_COM_PRIVACIDADE;
     return doServico === null ? AVISO_CONTA_COM_TAB : `${doServico} Ou escolha com Tab.`;
   }
   if (campos.valorCentavos === null) return mascarado ? AVISO_VALOR_COM_PRIVACIDADE : AVISO_VALOR_COM_TAB;

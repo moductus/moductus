@@ -8,6 +8,7 @@ import {
   ERRO_HORA,
   ERRO_TITULO,
   ERRO_VALOR,
+  AVISO_CONTA_COM_PRIVACIDADE,
   AVISO_CONTA_COM_TAB,
   AVISO_VALOR_COM_PRIVACIDADE,
   AVISO_VALOR_COM_TAB,
@@ -184,6 +185,9 @@ describe("os campos de cada tipo", () => {
     expect(aviso(pronta, { contaId: null })).toBe(AVISO_CONTA_COM_TAB);
     expect(aviso(pronta, { valorCentavos: null })).toBe(AVISO_VALOR_COM_TAB);
     expect(aviso(pronta, { valorCentavos: null }, true)).toBe(AVISO_VALOR_COM_PRIVACIDADE);
+    // Com o modo privacidade a conta não se escolhe com Tab: o aviso manda dizê-la na frase.
+    expect(aviso(semConta, {}, true)).toBe(pedeConta);
+    expect(aviso(pronta, { contaId: null }, true)).toBe(AVISO_CONTA_COM_PRIVACIDADE);
     // O da moeda vale enquanto a conta for a da prévia.
     const moeda = { ...pronta, aviso: "O valor está em reais, e Conta em dólar é em USD: confira a conta." };
     expect(aviso(moeda, {})).toBe(moeda.aviso);

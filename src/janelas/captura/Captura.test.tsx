@@ -628,6 +628,39 @@ describe("gasto", () => {
       "Outubro fica em R$ ••• de R$ ••• · Mercado chega a 93% do orçamento",
     );
   });
+
+  it("com o modo privacidade, a conta aparece mascarada e não vira lista com os nomes", async () => {
+    await montar(true);
+    await digitar(frase(), "45 de mercado no débito");
+    await passar(100);
+    // Nem lista com as contas, nem o nome à vista: só a máscara, e o leitor de tela não lê o nome.
+    expect(recipiente.querySelector('label[for$="contaId"]')).toBeNull();
+    const opcoes = () => [...recipiente.querySelectorAll("option")].map((o) => o.textContent).join(" ");
+    expect(opcoes()).not.toMatch(/Nubank|Carteira/);
+    const conta = [...recipiente.querySelectorAll(".captura-campo")].find(
+      (c) => c.querySelector(".captura-campo-rotulo")?.textContent === "Conta",
+    )!;
+    expect(naTela(conta)).toBe("Conta•••••");
+    expect(conta.querySelector(".so-leitor")?.textContent).toBe("texto escondido");
+    expect(naTela(recipiente.querySelector(".captura-corpo"))).not.toMatch(/Nubank|Carteira/);
+    await enter();
+    expect((pedidosDe("captura.lancar")[0] as { campos: CamposCaptura }).campos.contaId).toBe("01NUBANK");
+  });
+
+  it("com o modo privacidade e sem a conta, o aviso manda dizer a conta na frase", async () => {
+    await montar(true);
+    await digitar(frase(), "45 de mercado");
+    await passar(100);
+    expect(recipiente.querySelector('label[for$="contaId"]')).toBeNull();
+    const conta = [...recipiente.querySelectorAll(".captura-campo")].find(
+      (c) => c.querySelector(".captura-campo-rotulo")?.textContent === "Conta",
+    )!;
+    expect(naTela(conta)).toBe("Conta—");
+    expect([...recipiente.querySelectorAll("option")].map((o) => o.textContent).join(" ")).not.toMatch(
+      /Nubank|Carteira/,
+    );
+    expect(texto(".captura-corpo .captura-linha")).toBe("Qual conta? Diga na frase (no débito, no Nubank).");
+  });
 });
 
 describe("abrir e fechar", () => {

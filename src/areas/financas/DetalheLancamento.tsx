@@ -152,7 +152,15 @@ function useDefinir(lancamento: Lancamento, receber: (l: Lancamento) => void) {
 }
 
 /** O campo que, com o modo privacidade ligado, vira texto mascarado só para ler. */
-function SoLeitura({ rotulo, texto, className }: { rotulo: string; texto: string; className?: string }) {
+export function SoLeitura({
+  rotulo,
+  texto,
+  className,
+}: {
+  rotulo: string;
+  texto: string;
+  className?: string;
+}) {
   return (
     <div className={["tarefas-detalhe-campo", className].filter(Boolean).join(" ")}>
       <span className="tarefas-detalhe-rot">{rotulo}</span>

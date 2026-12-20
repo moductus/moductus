@@ -8,6 +8,7 @@ import { Botao } from "../../componentes/Botao.tsx";
 import { textoDoAtalho } from "../../componentes/CampoAtalho.tsx";
 import { Icone } from "../../componentes/Icone.tsx";
 import { usePrivacidade } from "../../componentes/privacidade.ts";
+import { TextoSensivel } from "../../componentes/TextoSensivel.tsx";
 import { Valor } from "../../componentes/Valor.tsx";
 import { useServico } from "../../nativo/eventos.ts";
 import { atalhoQueVale } from "../../servico/atalhos.ts";
@@ -462,6 +463,22 @@ function Campo({
           <span className={classeValor}>—</span>
         ) : (
           <Valor centavos={c.campos!.valorCentavos} className={classeValor} />
+        )}
+      </div>
+    );
+  }
+
+  // Com o modo privacidade, a conta aparece mascarada e não se escolhe: a lista aberta mostraria os
+  // nomes das contas (ADR-0047). A conta se diz na frase.
+  if (editado === "contaId" && mascarado) {
+    const conta = formatarCampo(campo, c.campos!, contexto);
+    return (
+      <div className={classe}>
+        <span className="captura-campo-rotulo">{rotulo}</span>
+        {conta === "" ? (
+          <span className={classeValor}>—</span>
+        ) : (
+          <TextoSensivel className={classeValor}>{conta}</TextoSensivel>
         )}
       </div>
     );
