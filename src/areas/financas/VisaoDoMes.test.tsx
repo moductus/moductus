@@ -15,6 +15,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PrivacidadeContexto } from "../../componentes/privacidade.ts";
 import { auditar } from "../../teste/acessibilidade.ts";
 import { Financas } from "./Financas.tsx";
+import { tomarExtratoPendente } from "./importar.ts";
 import { EXTRA_SIMULADO_CENTAVOS } from "./visao.ts";
 
 // O serviço é falso: responde pelo `servidor` (valor ou função do pedido) e guarda os ouvintes.
@@ -49,6 +50,12 @@ vi.mock("../../nativo/eventos.ts", () => ({
 // O alvo de soltar ouve a janela; aqui nada é solto.
 vi.mock("@tauri-apps/api/webview", () => ({
   getCurrentWebview: () => ({ onDragDropEvent: () => Promise.resolve(() => undefined) }),
+}));
+// O diálogo é do Windows; a finalidade pela extensão é a de verdade.
+const dialogo = vi.hoisted(() => ({ escolher: vi.fn<(primeiro?: string) => Promise<string | null>>() }));
+vi.mock("../../nativo/arquivos.ts", async (original) => ({
+  ...(await original<typeof import("../../nativo/arquivos.ts")>()),
+  escolherArquivoDoUsuario: dialogo.escolher,
 }));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -654,5 +661,35 @@ describe("Finanças · visão do mês", () => {
     // A cor da sobra diria se ela é positiva: com o modo, a nota fica sem tom.
     expect(por(".visao-numero-nota", secao("Sobra prevista")!)?.dataset.tom).toBeUndefined();
     expect(auditar(recipiente)).toEqual([]);
+  });
+});
+
+describe("Finanças · visão do mês · extrato escolhido aqui", () => {
+  it("o extrato autorizado segue para a importação, que o lê ao abrir; o comprovante fica", async () => {
+    const extrato = {
+      id: "5f0c9a52-7d1e-4c43-9b8e-2a6f0d1c3b47",
+      finalidade: "extrato" as const,
+      nome: "extrato.ofx",
+      bytes: 23_552,
+      valeAte: "2026-11-21T15:10:00.000Z",
+    };
+    falso.servidor["arquivos.autorizar"] = ({ finalidade }: { finalidade: string }) => ({
+      ...extrato,
+      finalidade,
+    });
+    await montar();
+    const alvo = secao("Extrato ou comprovante")!;
+
+    dialogo.escolher.mockResolvedValueOnce("C:\\Users\\eu\\pix.png");
+    await clicar(botao("Escolher arquivo", alvo)!);
+    await act(async () => undefined);
+    expect(ir).not.toHaveBeenCalled();
+    expect(tomarExtratoPendente()).toBeNull();
+
+    dialogo.escolher.mockResolvedValueOnce("C:\\Users\\eu\\extrato.ofx");
+    await clicar(botao("Escolher arquivo", alvo)!);
+    await act(async () => undefined);
+    expect(ir).toHaveBeenLastCalledWith({ area: "financas", secao: "importar" });
+    expect(tomarExtratoPendente()).toEqual(extrato);
   });
 });

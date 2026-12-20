@@ -379,8 +379,8 @@ async function escolher(el: HTMLSelectElement, valor: string) {
 }
 
 describe("Finanças · sub-navegação", () => {
-  it("mostra as seções do quadro e leva à escolhida; a que ainda não chegou leva aos Lançamentos", async () => {
-    await montar("importar");
+  it("mostra as seções do quadro e leva à escolhida", async () => {
+    await montar("lancamentos");
     expect(todos(".financas-lateral .navegacao-item").map((b) => b.textContent)).toEqual([
       "Visão do mês",
       "Lançamentos",
@@ -393,10 +393,7 @@ describe("Finanças · sub-navegação", () => {
       "Importar extrato",
       "Comprovante",
     ]);
-    expect(por('.financas-lateral [aria-current="page"]')?.textContent).toBe("Importar extrato");
-    expect(por(".estado-vazio-titulo")?.textContent).toBe("Importar extrato chega em seguida");
-    await clicar(botao("Abrir Lançamentos")!);
-    expect(ir).toHaveBeenCalledWith({ area: "financas", secao: "lancamentos" });
+    expect(por('.financas-lateral [aria-current="page"]')?.textContent).toBe("Lançamentos");
     await clicar(todos(".financas-lateral .navegacao-item").find((b) => b.textContent === "Recorrentes")!);
     expect(ir).toHaveBeenLastCalledWith({ area: "financas", secao: "recorrentes" });
     expect(auditar(recipiente)).toEqual([]);
