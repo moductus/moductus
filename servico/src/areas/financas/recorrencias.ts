@@ -257,6 +257,14 @@ interface LinhaRecorrencia {
   moeda: string | null;
 }
 
+/** Uma data em que a recorrente deve cair, com o valor estimado com sinal. */
+export interface RecorrentePrevista {
+  recorrenteId: string;
+  dia: string;
+  valorCentavos: number;
+  moeda: string;
+}
+
 /** O que a recorrente guarda e o serviço grava inteiro, na criação e em cada mudança. */
 export interface CamposRecorrencia {
   descricao: string;
@@ -617,6 +625,31 @@ export class ServicoRecorrencias {
         a.descricao.localeCompare(b.descricao, "pt-BR") ||
         a.itemId.localeCompare(b.itemId),
     );
+  }
+
+  /**
+   * Cada data das recorrentes ativas de `inicio` a `fim`, inclusive, com o valor estimado com sinal
+   * (a de entrada, positivo) e a moeda da conta (real, sem conta): a previsão do resto do mês.
+   */
+  previstas(inicio: string, fim: string): RecorrentePrevista[] {
+    if (fim < inicio) return [];
+    const hoje = this.hoje();
+    const previstas: RecorrentePrevista[] = [];
+    for (const l of this.repo.listar()) {
+      if (l.ativa === 0) continue;
+      const ancora = l.proxima_em ?? primeiraOcorrencia(l.regra, hoje);
+      if (ancora === null) continue;
+      const maximo = diasEntre(inicio, fim) + 1;
+      for (const dia of diasNoIntervalo(l.regra, ancora, inicio, fim, maximo).ocorrencias) {
+        previstas.push({
+          recorrenteId: l.id,
+          dia,
+          valorCentavos: l.valor_centavos,
+          moeda: l.moeda ?? MOEDA_PADRAO,
+        });
+      }
+    }
+    return previstas;
   }
 
   // ----- Apoio -----

@@ -267,6 +267,21 @@ export type PedidoRegraCategoria = z.infer<typeof PedidoRegraCategoria>;
 export const PropostaRegra = NovaRegraCategoria;
 export type PropostaRegra = z.infer<typeof PropostaRegra>;
 
+/**
+ * A proposta que ficou esperando resposta (quadro `CategoriasRegras`: "Você trocou FARMACIA CENTRO
+ * para Saúde 2 vezes"): quantas vezes você fez essa troca e quando foi a última. Sai da lista quando
+ * a regra existe ou quando você diz "Agora não".
+ */
+export const PropostaPendente = PropostaRegra.extend({
+  vezes: z.number().int().positive(),
+  ultimaEm: Instante,
+});
+export type PropostaPendente = z.infer<typeof PropostaPendente>;
+
+/** "Agora não": a proposta daquele padrão para aquela categoria sai da lista. */
+export const PedidoRecusarProposta = PropostaRegra.pick({ padrao: true, categoriaId: true });
+export type PedidoRecusarProposta = z.infer<typeof PedidoRecusarProposta>;
+
 // ---------- Lançamentos ----------
 
 /**
@@ -475,15 +490,73 @@ export type GastoCategoria = z.infer<typeof GastoCategoria>;
 export const PedidoMes = z.object({ mes: Mes.optional() });
 export type PedidoMes = z.infer<typeof PedidoMes>;
 
+/** Abaixo do alerta, no alerta, ou passou do limite. */
+export const SituacaoOrcamento = z.enum(["ok", "alerta", "estourado"]);
+export type SituacaoOrcamento = z.infer<typeof SituacaoOrcamento>;
+
+/** O saldo de hoje de uma conta ativa, na moeda dela (ADR-0046); no cartão, o que se deve. */
+export const SaldoDaConta = z.object({ contaId: Id, moeda: Moeda, saldoCentavos: Centavos });
+export type SaldoDaConta = z.infer<typeof SaldoDaConta>;
+
+/**
+ * A fatura da vez de um cartão ativo: a fechada mais antiga a pagar ou, sem ela, a aberta que fecha
+ * primeiro, só quando cobra alguma coisa. `quantiaCentavos` é o total sem sinal.
+ */
+export const FaturaDaVez = z.object({
+  contaId: Id,
+  moeda: Moeda,
+  fatura: Fatura,
+  quantiaCentavos: Centavos.positive(),
+});
+export type FaturaDaVez = z.infer<typeof FaturaDaVez>;
+
+/**
+ * O total do orçamento no mês (a soma das linhas): o percentual inteiro, quanto do mês já passou
+ * (só no mês de hoje) e a situação. Passou do limite pelo centavo é `estourado`; gastou mais do
+ * orçamento do que passou do mês é `alerta`.
+ */
+export const TotalOrcamento = z.object({
+  limiteCentavos: Quantia,
+  gastoCentavos: Quantia,
+  percentual: z.number().int().nonnegative(),
+  percentualDoMes: z.number().int().min(0).max(100).nullable(),
+  situacao: SituacaoOrcamento,
+});
+export type TotalOrcamento = z.infer<typeof TotalOrcamento>;
+
+/**
+ * A sobra prevista do mês em real: a sobra (entradas menos saídas, que já têm as parcelas de compra
+ * com data no mês), mais as recorrentes de entrada e menos as de saída e as parcelas de dívida que
+ * vencem de hoje até o fim do mês. Mês que já acabou não tem previsão: é a sobra.
+ */
+export const SobraPrevista = z.object({
+  sobraCentavos: Centavos,
+  entradasPrevistasCentavos: Quantia,
+  aVencerCentavos: Quantia,
+});
+export type SobraPrevista = z.infer<typeof SobraPrevista>;
+
 /**
  * O resumo do mês: os totais em real e, à parte, os de cada conta em outra moeda (sem total
- * misturado); o gasto por categoria é o do real, a pai somando as filhas.
+ * misturado); o gasto por categoria é o do real, a pai somando as filhas. Junto, o que a visão do
+ * mês mostra e só o serviço calcula: o saldo de hoje de cada conta ativa e o das contas em real fora
+ * os cartões (`saldoCentavos`, de `contasNoSaldo` contas), a fatura da vez de cada cartão ativo (da
+ * que vence primeiro) com a soma das em real, o total do orçamento (vazio sem orçamento no mês) e a
+ * sobra prevista.
  */
 export const ResumoMes = z.object({
   mes: Mes,
   totais: Totais,
   outrasMoedas: z.array(Totais),
   porCategoria: z.array(GastoCategoria),
+  contas: z.array(SaldoDaConta),
+  saldoCentavos: Centavos,
+  contasNoSaldo: z.number().int().nonnegative(),
+  cartoes: z.number().int().nonnegative(),
+  faturas: z.array(FaturaDaVez),
+  faturaCentavos: Quantia,
+  orcamento: TotalOrcamento.nullable(),
+  sobraPrevista: SobraPrevista,
 });
 export type ResumoMes = z.infer<typeof ResumoMes>;
 
@@ -580,10 +653,6 @@ export const Orcamento = z.object({
 });
 export type Orcamento = z.infer<typeof Orcamento>;
 
-/** Abaixo do alerta, no alerta, ou passou do limite. */
-export const SituacaoOrcamento = z.enum(["ok", "alerta", "estourado"]);
-export type SituacaoOrcamento = z.infer<typeof SituacaoOrcamento>;
-
 /**
  * Uma categoria contra o limite no mês (ADR-0046): o gasto sem sinal, a pai somando as filhas, o
  * percentual inteiro e o que sobra (negativo quando passou). A semana é o limite do mês
@@ -673,6 +742,41 @@ export const PedidoRemanejar = z
     message: "remanejar é entre categorias diferentes",
   });
 export type PedidoRemanejar = z.infer<typeof PedidoRemanejar>;
+
+/**
+ * A fala da Tula com o "Remanejar R$ 80" (quadros `OrcamentoEditar` e `PainelFinancas`): a categoria
+ * que mais passou do limite recebe o que passou, da que mais sobra, quando a sobra cobre tudo. O
+ * pedido vai como veio a `financas.remanejar`. Vazia quando nada passou ou nenhuma sobra cobre.
+ */
+export const SugestaoRemanejar = z
+  .object({
+    pedido: PedidoRemanejar,
+    /** Quanto a que recebe passou do limite. */
+    passouCentavos: Centavos.positive(),
+    /** Quanto sobra na de onde sai, antes de remanejar. */
+    sobraCentavos: Centavos.positive(),
+  })
+  .nullable();
+export type SugestaoRemanejar = z.infer<typeof SugestaoRemanejar>;
+
+/**
+ * "Mudar um limite" antes de salvar: como a categoria fica no mês com outro limite e outro alerta
+ * ("e Transporte sai do aviso"). O gasto é o do mês, a mãe somando as filhas.
+ */
+export const PedidoPreviaLimite = z.object({
+  categoriaId: Id,
+  mes: Mes,
+  limiteCentavos: Quantia,
+  alertaPercentual: z.number().int().min(1).max(100),
+});
+export type PedidoPreviaLimite = z.infer<typeof PedidoPreviaLimite>;
+
+export const PreviaLimite = z.object({
+  gastoCentavos: Quantia,
+  percentual: z.number().int().nonnegative(),
+  situacao: SituacaoOrcamento,
+});
+export type PreviaLimite = z.infer<typeof PreviaLimite>;
 
 /** O orçamento do mês depois de remanejar, e o id que o desfaz. */
 export const Remanejamento = z.object({ id: Id, orcamento: OrcamentoMes });

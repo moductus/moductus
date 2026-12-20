@@ -19,11 +19,15 @@ import {
   OrcamentoMes,
   PedidoGastoCom,
   PedidoLancamentos,
+  PedidoPreviaLimite,
+  PedidoRecusarProposta,
   PedidoRemanejar,
+  PropostaPendente,
   RelatorioMes,
   ResultadoApagarCategoria,
   ResumoMes,
   SugestaoRecorrente,
+  SugestaoRemanejar,
   Vencimentos,
 } from "./financas.ts";
 import { METODOS } from "./metodos.ts";
@@ -231,6 +235,24 @@ describe("categorias", () => {
       METODOS["financas.apagarCategoria"].entrada.safeParse({ id: "lazer", confirmado: true }).success,
     ).toBe(true);
   });
+
+  test("a proposta pendente diz quantas vezes você trocou e quando; recusar é pelo padrão e a categoria", () => {
+    const proposta = {
+      padrao: "FARMACIA CENTRO",
+      tipoPadrao: "contem",
+      categoriaId: "saude",
+      vezes: 2,
+      ultimaEm: "2026-10-08T12:00:00.000Z",
+    };
+    expect(PropostaPendente.parse(proposta)).toEqual(proposta);
+    expect(PropostaPendente.safeParse({ ...proposta, vezes: 0 }).success).toBe(false);
+    expect(PedidoRecusarProposta.parse({ padrao: "FARMACIA CENTRO", categoriaId: "saude" })).toEqual({
+      padrao: "FARMACIA CENTRO",
+      categoriaId: "saude",
+    });
+    expect(METODOS["financas.restaurarRegra"].entrada.safeParse({ id: "ifood" }).success).toBe(true);
+    expect(METODOS["financas.propostasRegra"].entrada.safeParse(undefined).success).toBe(true);
+  });
 });
 
 describe("resumo, relatórios e vencimentos", () => {
@@ -258,6 +280,14 @@ describe("resumo, relatórios e vencimentos", () => {
         },
       ],
       porCategoria: [{ categoriaId: null, gastoCentavos: 4500, lancamentos: 1 }],
+      contas: [{ contaId: corrente.id, moeda: "BRL", saldoCentavos: 145_500 }],
+      saldoCentavos: 145_500,
+      contasNoSaldo: 1,
+      cartoes: 0,
+      faturas: [],
+      faturaCentavos: 0,
+      orcamento: null,
+      sobraPrevista: { sobraCentavos: 164_523, entradasPrevistasCentavos: 0, aVencerCentavos: 0 },
     };
     expect(ResumoMes.parse(resumo)).toEqual(resumo);
     expect(ResumoMes.safeParse({ ...resumo, totais: { ...totais, saidasCentavos: -321_477 } }).success).toBe(
@@ -266,6 +296,52 @@ describe("resumo, relatórios e vencimentos", () => {
     expect(ResumoMes.safeParse({ ...resumo, totais: { ...totais, lancamentosSaida: -1 } }).success).toBe(
       false,
     );
+  });
+
+  test("o resumo traz a fatura da vez que cobra, o total do orçamento e a sobra prevista", () => {
+    const fatura = {
+      id: "01KA0000000000000000000F01",
+      contaId: cartao.id,
+      mesReferencia: "2026-10",
+      fechaEm: "2026-10-03",
+      venceEm: "2026-10-10",
+      totalCentavos: -32_090,
+      estado: "aberta",
+      pagamentoLancamentoId: null,
+      criadoEm: carimbo.criadoEm,
+      atualizadoEm: carimbo.atualizadoEm,
+    };
+    const resumo = {
+      mes: "2026-10",
+      totais,
+      outrasMoedas: [],
+      porCategoria: [],
+      contas: [
+        { contaId: corrente.id, moeda: "BRL", saldoCentavos: 145_500 },
+        { contaId: cartao.id, moeda: "BRL", saldoCentavos: -32_090 },
+      ],
+      saldoCentavos: 145_500,
+      contasNoSaldo: 1,
+      cartoes: 1,
+      faturas: [{ contaId: cartao.id, moeda: "BRL", fatura, quantiaCentavos: 32_090 }],
+      faturaCentavos: 32_090,
+      orcamento: {
+        limiteCentavos: 420_000,
+        gastoCentavos: 321_477,
+        percentual: 77,
+        percentualDoMes: 26,
+        situacao: "alerta",
+      },
+      sobraPrevista: { sobraCentavos: 112_000, entradasPrevistasCentavos: 0, aVencerCentavos: 52_523 },
+    };
+    expect(ResumoMes.parse(resumo)).toEqual(resumo);
+    // A fatura que não cobra nada não é a da vez.
+    const semCobrar = { ...resumo, faturas: [{ ...resumo.faturas[0], quantiaCentavos: 0 }] };
+    expect(ResumoMes.safeParse(semCobrar).success).toBe(false);
+    const foraDoMes = { ...resumo, orcamento: { ...resumo.orcamento, percentualDoMes: 101 } };
+    expect(ResumoMes.safeParse(foraDoMes).success).toBe(false);
+    const previstaNegativa = { ...resumo, sobraPrevista: { ...resumo.sobraPrevista, aVencerCentavos: -1 } };
+    expect(ResumoMes.safeParse(previstaNegativa).success).toBe(false);
   });
 
   test("o relatório compara com exatamente três meses anteriores", () => {
@@ -377,6 +453,32 @@ describe("orçamento", () => {
     expect(PedidoRemanejar.safeParse(remanejar).success).toBe(true);
     expect(PedidoRemanejar.safeParse({ ...remanejar, paraCategoriaId: "lazer" }).success).toBe(false);
     expect(PedidoRemanejar.safeParse({ ...remanejar, valorCentavos: 0 }).success).toBe(false);
+  });
+
+  test("a sugestão de remanejar leva o pedido pronto, ou vem vazia", () => {
+    const sugestao = {
+      pedido: { deCategoriaId: "lazer", paraCategoriaId: "mercado", mes: "2026-10", valorCentavos: 8000 },
+      passouCentavos: 8000,
+      sobraCentavos: 14_000,
+    };
+    expect(SugestaoRemanejar.parse(sugestao)).toEqual(sugestao);
+    expect(SugestaoRemanejar.parse(null)).toBeNull();
+    expect(
+      SugestaoRemanejar.safeParse({ ...sugestao, pedido: { ...sugestao.pedido, deCategoriaId: "mercado" } })
+        .success,
+    ).toBe(false);
+    expect(METODOS["financas.sugestaoRemanejar"].saida).toBe(SugestaoRemanejar);
+  });
+
+  test("a prévia do limite pede limite sem sinal e alerta de 1% a 100%", () => {
+    const pedido = { categoriaId: "mercado", mes: "2026-10", limiteCentavos: 45_000, alertaPercentual: 80 };
+    expect(PedidoPreviaLimite.safeParse(pedido).success).toBe(true);
+    expect(PedidoPreviaLimite.safeParse({ ...pedido, limiteCentavos: -1 }).success).toBe(false);
+    expect(PedidoPreviaLimite.safeParse({ ...pedido, alertaPercentual: 0 }).success).toBe(false);
+    expect(
+      METODOS["financas.previaLimite"].saida.safeParse({ gastoCentavos: 0, percentual: 0, situacao: "ok" })
+        .success,
+    ).toBe(true);
   });
 });
 

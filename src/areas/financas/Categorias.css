@@ -211,6 +211,35 @@ li[data-aberta] > .cat-linha {
   text-wrap: pretty;
 }
 
+/* A proposta de regra de uma troca de categoria, acima das regras, com o "Criar a regra". */
+.cat-proposta {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-10);
+  padding: var(--esp-12) var(--esp-14);
+  border: var(--espessura-borda) solid var(--borda);
+  border-radius: var(--raio-cartao);
+  background: var(--fundo-cartao);
+}
+
+.cat-proposta-texto {
+  margin: 0;
+  font-size: var(--tipo-13);
+  text-wrap: pretty;
+}
+
+.cat-proposta-acoes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--esp-8);
+}
+
+.cat-proposta-nota {
+  flex: 1;
+  min-width: 0;
+}
+
 /* ---------- Detalhe ---------- */
 .cat-form {
   display: flex;

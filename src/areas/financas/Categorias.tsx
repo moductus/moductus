@@ -2,6 +2,7 @@ import type {
   Categoria,
   MudancaCategoria,
   MudancaRegraCategoria,
+  PropostaPendente,
   RegraCategoria,
   TipoCategoria,
   TipoPadrao,
@@ -21,6 +22,7 @@ import { Personagem } from "../../componentes/personagem/Personagem.tsx";
 import { Seletor } from "../../componentes/Seletor.tsx";
 import { TextoSensivel } from "../../componentes/TextoSensivel.tsx";
 import { Valor } from "../../componentes/Valor.tsx";
+import { chaveDoAviso, LinhaDesfazer, useAvisoDesfazer } from "../../janelas/painel/Dia.tsx";
 import { useServico } from "../../nativo/eventos.ts";
 import { servico, useCanal } from "../../servico/conexao.ts";
 import type { Destino } from "../areas.ts";
@@ -120,7 +122,16 @@ export function Categorias({ ir }: { ir: (destino: Destino) => void }) {
   };
 
   const dados = leitura.estado === "pronta" ? leitura.dados : null;
-  const regras = dados ? dados.regras.filter((r) => r.id !== apagar.pendente?.regra.id) : [];
+  const regras = dados ? dados.regras.filter((r) => !apagar.saindo.has(r.id)) : [];
+  // A regra restaurada volta com a releitura: o foco vai ao "Editar" dela assim que aparece.
+  const { focar, focou } = apagar;
+  useEffect(() => {
+    if (focar === null) return;
+    const alvo = document.querySelector<HTMLElement>(`[data-regra="${CSS.escape(focar)}"] .cat-regra-editar`);
+    if (!alvo) return;
+    alvo.focus();
+    focou();
+  });
   const categoriaAberta =
     dados && aberto?.tipo === "categoria" ? dados.categorias.find((c) => c.id === aberto.id) : undefined;
   const regraAberta = dados && aberto?.tipo === "regra" ? regras.find((r) => r.id === aberto.id) : undefined;
@@ -169,15 +180,12 @@ export function Categorias({ ir }: { ir: (destino: Destino) => void }) {
         aberta={aberto?.tipo === "regra" ? abertaId : null}
         aviso={
           <>
-            {apagar.pendente && (
-              <div className="dia-desfazer" role="status">
-                <span className="dia-desfazer-texto">
-                  A regra {apagar.pendente.regra.padrao} saiu. Os lançamentos continuam onde estão.
-                </span>
-                <button type="button" className="dia-link" onClick={apagar.desfazer}>
-                  Desfazer
-                </button>
-              </div>
+            {apagar.aviso && (
+              <LinhaDesfazer
+                key={chaveDoAviso(apagar.aviso)}
+                aviso={apagar.aviso}
+                aoAcabar={apagar.fecharAviso}
+              />
             )}
             {apagar.falha && (
               <p className="tarefas-erro" role="alert">
@@ -187,11 +195,7 @@ export function Categorias({ ir }: { ir: (destino: Destino) => void }) {
           </>
         }
         aoAbrir={(id) => abrir({ tipo: "regra", id })}
-        aoApagar={(r) => {
-          apagar.apagar(r);
-          // A linha some: o foco vai ao "Desfazer", que aparece no lugar.
-          setTimeout(() => document.querySelector<HTMLElement>(DESFAZER)?.focus(), 0);
-        }}
+        aoApagar={apagar.apagar}
       />
     </div>
   ) : (
@@ -244,7 +248,7 @@ export function Categorias({ ir }: { ir: (destino: Destino) => void }) {
           agora={agora}
           aoApagar={() => {
             apagar.apagar(regraAberta);
-            fechar(DESFAZER);
+            fechar();
           }}
           aoFechar={() => fechar()}
         />
@@ -262,52 +266,52 @@ export function Categorias({ ir }: { ir: (destino: Destino) => void }) {
 }
 
 /**
- * Apagar a regra com "Desfazer": o canal não restaura regra, então ela sai da tela na hora e só vai
- * à Lixeira quando o prazo do desfazer acaba (ou quando a área fecha, ou outra regra é apagada).
- * Desfazer antes disso é não mandar nada: a regra fica como estava, com quem criou e as vezes.
- * Fechar o app no meio do prazo deixa a regra onde estava. Se o serviço recusar, a regra volta à
+ * Apagar a regra com "Desfazer", como as outras lixeiras: ela vai à Lixeira na hora e some da lista
+ * sem esperar a releitura; o "Desfazer" (com o foco) a restaura pelo canal, com quem criou e as
+ * vezes, e o foco volta ao "Editar" dela quando ela reaparece. Se o serviço recusar, a regra volta à
  * lista (no serviço ela nunca saiu) e a recusa aparece.
  */
 function useApagarRegra() {
-  const [pendente, setPendente] = useState<{ regra: RegraCategoria; ate: number } | null>(null);
+  const [aviso, setAviso] = useAvisoDesfazer();
+  const [saindo, setSaindo] = useState<ReadonlySet<string>>(new Set());
   const [falha, setFalha] = useState<{ padrao: string; mensagem: string } | null>(null);
-  const atual = useRef<RegraCategoria | null>(null);
-  const enviar = (regra: RegraCategoria) => {
-    servico
-      .pedir("financas.apagarRegra", { id: regra.id })
-      .catch((e: unknown) => setFalha({ padrao: regra.padrao, mensagem: mensagemDaRecusa(e) }));
-  };
-  useEffect(() => {
-    if (!pendente) return;
-    const prazo = setTimeout(
-      () => {
-        atual.current = null;
-        enviar(pendente.regra);
-        setPendente(null);
-      },
-      Math.max(0, pendente.ate - Date.now()),
-    );
-    return () => clearTimeout(prazo);
-  }, [pendente]);
-  // Saiu da área com uma regra esperando: ela vai agora.
-  useEffect(
-    () => () => {
-      if (atual.current) enviar(atual.current);
-    },
-    [],
-  );
+  const [focar, setFocar] = useState<string | null>(null);
+  const mudar = (id: string, sai: boolean) =>
+    setSaindo((atual) => {
+      const novo = new Set(atual);
+      if (sai) novo.add(id);
+      else novo.delete(id);
+      return novo;
+    });
   return {
-    pendente,
+    aviso,
     falha,
+    saindo,
+    focar,
+    focou: () => setFocar(null),
+    fecharAviso: () => setAviso(null),
     apagar: (regra: RegraCategoria) => {
       setFalha(null);
-      if (atual.current && atual.current.id !== regra.id) enviar(atual.current);
-      atual.current = regra;
-      setPendente({ regra, ate: Date.now() + DESFAZER_APAGAR_MS });
-    },
-    desfazer: () => {
-      atual.current = null;
-      setPendente(null);
+      mudar(regra.id, true);
+      servico
+        .pedir("financas.apagarRegra", { id: regra.id })
+        .then(() => {
+          setAviso({
+            texto: `A regra ${regra.padrao} saiu. Os lançamentos continuam onde estão.`,
+            desfazer: () =>
+              servico.pedir("financas.restaurarRegra", { id: regra.id }).then(() => {
+                mudar(regra.id, false);
+                setFocar(regra.id);
+              }),
+            ate: Date.now() + DESFAZER_APAGAR_MS,
+          });
+          // A linha sumiu: o foco vai ao "Desfazer", que aparece no lugar.
+          setTimeout(() => document.querySelector<HTMLElement>(DESFAZER)?.focus(), 0);
+        })
+        .catch((e: unknown) => {
+          mudar(regra.id, false);
+          setFalha({ padrao: regra.padrao, mensagem: mensagemDaRecusa(e) });
+        });
     },
   };
 }
@@ -803,6 +807,7 @@ function ColunaRegras({
         )}
       </div>
       {aviso}
+      <PropostasDeRegra propostas={dados.propostas} categorias={dados.categorias} />
       {regras.length === 0 ? (
         <EstadoVazio
           nivel={3}
@@ -871,6 +876,100 @@ function ColunaRegras({
         para a Tula sugerir.
       </p>
     </section>
+  );
+}
+
+const chaveDaProposta = (p: PropostaPendente) => `${p.tipoPadrao}|${p.padrao}|${p.categoriaId}|${p.ultimaEm}`;
+
+/**
+ * As propostas de regra que esperam resposta, das trocas de categoria (CategoriasRegras.dc.html):
+ * "Criar a regra" manda a proposta como veio; "Agora não" a tira da lista. A respondida some na hora
+ * e o foco vai à próxima proposta ou, sem ela, ao "Nova regra".
+ */
+function PropostasDeRegra({
+  propostas,
+  categorias,
+}: {
+  propostas: readonly PropostaPendente[];
+  categorias: readonly Categoria[];
+}) {
+  const [respondidas, setRespondidas] = useState<ReadonlySet<string>>(new Set());
+  const [ocupada, setOcupada] = useState<string | null>(null);
+  const [falha, setFalha] = useState<{ chave: string; mensagem: string } | null>(null);
+  const visiveis = propostas.filter((p) => !respondidas.has(chaveDaProposta(p)));
+  if (visiveis.length === 0) return null;
+
+  const responder = (p: PropostaPendente, pedido: Promise<unknown>) => {
+    const chave = chaveDaProposta(p);
+    setOcupada(chave);
+    setFalha(null);
+    pedido
+      .then(() => {
+        setRespondidas((atual) => new Set(atual).add(chave));
+        setTimeout(() => {
+          const proxima = document.querySelector<HTMLElement>(".cat-proposta .botao--primario");
+          (proxima ?? document.querySelector<HTMLElement>(".lanc-acoes .botao"))?.focus();
+        }, 0);
+      })
+      .catch((e: unknown) => setFalha({ chave, mensagem: mensagemDaRecusa(e) }))
+      .finally(() => setOcupada(null));
+  };
+
+  return (
+    <>
+      {visiveis.map((p) => {
+        const chave = chaveDaProposta(p);
+        const destino = nomeDoDestino(categorias, p.categoriaId);
+        return (
+          <div key={chave} className="cat-proposta">
+            <p className="cat-proposta-texto">
+              Você trocou <code className="lanc-codigo">{p.padrao}</code> para {destino}{" "}
+              {plural(p.vezes, "vez", "vezes")}. Daqui em diante, ela é sempre {destino}?
+            </p>
+            <div className="cat-proposta-acoes">
+              <span className="lanc-rot cat-proposta-nota">
+                Vale para os próximos lançamentos e extratos.
+              </span>
+              <Botao
+                disabled={ocupada !== null}
+                onClick={() =>
+                  responder(
+                    p,
+                    servico.pedir("financas.recusarPropostaRegra", {
+                      padrao: p.padrao,
+                      categoriaId: p.categoriaId,
+                    }),
+                  )
+                }
+              >
+                Agora não
+              </Botao>
+              <Botao
+                variante="primario"
+                disabled={ocupada !== null}
+                onClick={() =>
+                  responder(
+                    p,
+                    servico.pedir("financas.criarRegra", {
+                      padrao: p.padrao,
+                      tipoPadrao: p.tipoPadrao,
+                      categoriaId: p.categoriaId,
+                    }),
+                  )
+                }
+              >
+                Criar a regra
+              </Botao>
+            </div>
+            {falha?.chave === chave && (
+              <p className="tarefas-erro" role="alert">
+                {falha.mensagem}
+              </p>
+            )}
+          </div>
+        );
+      })}
+    </>
   );
 }
 

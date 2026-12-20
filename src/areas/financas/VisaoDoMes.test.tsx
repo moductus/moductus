@@ -1,5 +1,14 @@
 // @vitest-environment happy-dom
-import type { Conta, Divida, Fatura, Importacao, OrcamentoMes, Plano, Simulacao } from "@moductus/contrato";
+import type {
+  Conta,
+  Divida,
+  Fatura,
+  Importacao,
+  OrcamentoMes,
+  Plano,
+  ResumoMes,
+  Simulacao,
+} from "@moductus/contrato";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -97,20 +106,6 @@ const CATEGORIAS = [
   atualizadoEm: INSTANTE,
 }));
 
-const RESUMO = {
-  mes: "2026-11",
-  totais: {
-    moeda: "BRL",
-    entradasCentavos: 685_000,
-    saidasCentavos: 321_477,
-    sobraCentavos: 363_523,
-    lancamentosEntrada: 2,
-    lancamentosSaida: 71,
-  },
-  outrasMoedas: [],
-  porCategoria: [],
-};
-
 const linhaOrcamento = (
   categoriaId: string,
   gastoCentavos: number,
@@ -152,18 +147,46 @@ const FATURA_ABERTA: Fatura = {
   criadoEm: INSTANTE,
   atualizadoEm: INSTANTE,
 };
-const FATURA_PAGA: Fatura = { ...FATURA_ABERTA, id: "fat-nov", mesReferencia: "2026-11", estado: "paga" };
-// A compra parcelada já marca a fatura de janeiro: duas abertas, e a da vez é a que fecha primeiro.
-const FATURA_JANEIRO: Fatura = {
-  ...FATURA_ABERTA,
-  id: "fat-jan",
-  mesReferencia: "2027-01",
-  fechaEm: "2027-01-03",
-  venceEm: "2027-01-10",
-  totalCentavos: -28_990,
+
+// O saldo, a fatura da vez, o total do orçamento e a sobra prevista vêm do serviço, já calculados.
+const RESUMO: ResumoMes = {
+  mes: "2026-11",
+  totais: {
+    moeda: "BRL",
+    entradasCentavos: 685_000,
+    saidasCentavos: 321_477,
+    sobraCentavos: 363_523,
+    lancamentosEntrada: 2,
+    lancamentosSaida: 71,
+  },
+  outrasMoedas: [],
+  porCategoria: [],
+  contas: CONTAS.filter((c) => c.ativa).map((c) => ({
+    contaId: c.id,
+    moeda: c.moeda,
+    saldoCentavos: c.saldoCentavos,
+  })),
+  saldoCentavos: 821_450,
+  contasNoSaldo: 3,
+  cartoes: 1,
+  faturas: [{ contaId: "cartao", moeda: "BRL", fatura: FATURA_ABERTA, quantiaCentavos: 131_240 }],
+  faturaCentavos: 131_240,
+  orcamento: {
+    limiteCentavos: 420_000,
+    gastoCentavos: 321_400,
+    percentual: 77,
+    percentualDoMes: 70,
+    situacao: "alerta",
+  },
+  // O aluguel de R$ 2.500 ainda vence este mês.
+  sobraPrevista: { sobraCentavos: 113_523, entradasPrevistasCentavos: 0, aVencerCentavos: 250_000 },
 };
-// Como o serviço devolve: do mês de referência mais novo para o mais antigo.
-const FATURAS = [FATURA_JANEIRO, FATURA_ABERTA, FATURA_PAGA];
+
+/** O resumo de outro mês: sem quanto do mês passou, e o gasto no ritmo fica "ok". */
+const resumoDe = (mes: string): ResumoMes =>
+  mes === RESUMO.mes
+    ? RESUMO
+    : { ...RESUMO, mes, orcamento: { ...RESUMO.orcamento!, percentualDoMes: null, situacao: "ok" } };
 
 const DIVIDA: Divida = {
   id: "emprestimo",
@@ -204,6 +227,7 @@ const SIMULACAO: Simulacao = {
     jurosPagosCentavos: 78_583,
     quitacoes: [{ id: "emprestimo", mes: "2027-10" }],
   },
+  recomendacao: { estrategia: "maiorJuro", economiaCentavos: 0 },
 };
 
 const plano = (id: string, nome: string, extra: Partial<Plano>): Plano => ({
@@ -270,9 +294,8 @@ function responder() {
     "config.obter": { config: { dia: { fuso: "America/Sao_Paulo" } }, portable: false, falhasAtalhos: {} },
     "financas.contas": CONTAS,
     "financas.categorias": CATEGORIAS,
-    "financas.resumo": ({ mes }: { mes: string }) => ({ ...RESUMO, mes }),
+    "financas.resumo": ({ mes }: { mes: string }) => resumoDe(mes),
     "financas.orcamento": ({ mes }: { mes: string }) => ({ ...ORCAMENTO, mes }),
-    "financas.faturas": FATURAS,
     "dividas.listar": [DIVIDA],
     "dividas.simular": SIMULACAO,
     "planos.listar": PLANOS,
@@ -360,8 +383,9 @@ describe("Finanças · visão do mês", () => {
     // Gastou mais do orçamento do que passou do mês: a nota fica no tom de aviso.
     expect(por(".visao-numero-nota", secao("Gasto no mês")!)?.dataset.tom).toBe("aviso");
     expect(texto(secao("Fatura aberta"))).toBe("Fatura aberta R$ 1.312,40 Cartão Nubank · vence 10 dez");
-    expect(texto(secao("Sobra"))).toBe("Sobra R$ 3.635,23 R$ 6.850,00 de entradas, até hoje");
-    expect(por(".visao-numero-nota", secao("Sobra")!)?.dataset.tom).toBe("sucesso");
+    // No mês de hoje, a sobra é a prevista: a do mês menos o que ainda vence até o fim dele.
+    expect(texto(secao("Sobra prevista"))).toBe("Sobra prevista R$ 1.135,23 depois das contas fixas");
+    expect(por(".visao-numero-nota", secao("Sobra prevista")!)?.dataset.tom).toBe("sucesso");
 
     const orcamento = secao("Orçamento por categoria")!;
     expect(texto(por(".visao-secao-cabeca", orcamento))).toBe("Orçamento por categoria R$ 3.214 de R$ 4.200");
@@ -395,7 +419,8 @@ describe("Finanças · visão do mês", () => {
     ]);
     expect(texto(por(".visao-rodape .visao-rot", contas))).toBe("Último extrato: Nubank, ontem");
     expect(pedidosDe("financas.resumo")).toEqual([{ mes: "2026-11" }]);
-    expect(pedidosDe("financas.faturas")).toEqual([{ contaId: "cartao" }]);
+    // A fatura da vez vem no resumo: a visão não pede as faturas de cada cartão.
+    expect(pedidosDe("financas.faturas")).toEqual([]);
     // O progresso do plano é o percentual guardado, não os centavos.
     const barra = por('[role="progressbar"][aria-label="Plano Reserva de emergência"]')!;
     expect(barra.getAttribute("aria-valuenow")).toBe("33");
@@ -403,7 +428,7 @@ describe("Finanças · visão do mês", () => {
     expect(auditar(recipiente)).toEqual([]);
   });
 
-  it("a fatura é a da vez: a fechada a pagar antes da aberta, e a que não cobra fica fora", async () => {
+  it("a fatura é a da vez que o serviço dá: a fechada diz a pagar; sem nenhuma, a nota diz isso", async () => {
     const fechada: Fatura = {
       ...FATURA_ABERTA,
       id: "fat-nov-fechada",
@@ -413,16 +438,19 @@ describe("Finanças · visão do mês", () => {
       totalCentavos: -50_000,
       estado: "fechada",
     };
-    falso.servidor["financas.faturas"] = [FATURA_JANEIRO, FATURA_ABERTA, fechada];
+    const com = (faturas: ResumoMes["faturas"]) => () => ({
+      ...RESUMO,
+      faturas,
+      faturaCentavos: faturas.reduce((t, f) => t + f.quantiaCentavos, 0),
+    });
+    falso.servidor["financas.resumo"] = com([
+      { contaId: "cartao", moeda: "BRL", fatura: fechada, quantiaCentavos: 50_000 },
+    ]);
     await montar();
     expect(texto(secao("Fatura a pagar"))).toBe("Fatura a pagar R$ 500,00 Cartão Nubank · vence quarta");
     act(() => raiz!.unmount());
     recipiente.remove();
-    // A fechada sem nada a pagar não é a da vez; a aberta só com estorno não cobra.
-    falso.servidor["financas.faturas"] = [
-      { ...FATURA_ABERTA, totalCentavos: 1_500 },
-      { ...fechada, totalCentavos: 0 },
-    ];
+    falso.servidor["financas.resumo"] = com([]);
     await montar();
     expect(texto(secao("Fatura aberta"))).toBe("Fatura aberta R$ 0,00 nenhuma fatura em aberto");
   });
@@ -470,6 +498,7 @@ describe("Finanças · visão do mês", () => {
     expect(texto(secao("Saldo nas contas"))).toBe("Saldo nas contas R$ 8.214,50 3 contas, hoje");
     // Fora do mês de hoje não há quanto do mês passou, nem "até hoje".
     expect(texto(secao("Gasto no mês"))).toBe("Gasto no mês R$ 3.214,77 77% do orçamento");
+    // Num mês que passou, a sobra é a que ficou.
     expect(texto(secao("Sobra"))).toBe("Sobra R$ 3.635,23 R$ 6.850,00 de entradas");
     expect(todos(".visao-acoes button").map((b) => b.textContent)).toEqual([
       "‹ Setembro",
@@ -507,6 +536,16 @@ describe("Finanças · visão do mês", () => {
 
   it("sem orçamento, dívida, plano, cartão nem extrato, cada parte diz isso e o caminho para começar", async () => {
     falso.servidor["financas.contas"] = [CONTAS[0]!];
+    falso.servidor["financas.resumo"] = {
+      ...RESUMO,
+      contas: RESUMO.contas.slice(0, 1),
+      saldoCentavos: 311_230,
+      contasNoSaldo: 1,
+      cartoes: 0,
+      faturas: [],
+      faturaCentavos: 0,
+      orcamento: null,
+    };
     falso.servidor["financas.orcamento"] = { ...ORCAMENTO, linhas: [], limiteCentavos: 0, gastoCentavos: 0 };
     falso.servidor["dividas.listar"] = [];
     falso.servidor["planos.listar"] = [];
@@ -552,23 +591,26 @@ describe("Finanças · visão do mês", () => {
     expect(por(".estado-vazio-titulo")?.textContent).toBe("O serviço não respondeu");
     responder();
     await clicar(botao("Tentar de novo")!);
-    expect(texto(secao("Sobra"))).toBe("Sobra R$ 3.635,23 R$ 6.850,00 de entradas, até hoje");
+    expect(texto(secao("Sobra prevista"))).toBe("Sobra prevista R$ 1.135,23 depois das contas fixas");
   });
 
-  it("recarrega quando o dinheiro muda, menos com as regras e as recorrentes", async () => {
+  it("recarrega quando o dinheiro muda, menos com as regras; as recorrentes mudam a sobra prevista", async () => {
     await montar();
     expect(pedidosDe("financas.resumo")).toHaveLength(1);
     falso.servidor["financas.resumo"] = {
       ...RESUMO,
       totais: { ...RESUMO.totais, saidasCentavos: 331_477, sobraCentavos: 353_523 },
+      sobraPrevista: { ...RESUMO.sobraPrevista, sobraCentavos: 103_523 },
     };
-    await avisar(["regras", "recorrentes"]);
+    await avisar(["regras"]);
     expect(pedidosDe("financas.resumo")).toHaveLength(1);
     await avisar(["lancamentos", "contas"]);
     expect(pedidosDe("financas.resumo")).toHaveLength(2);
-    expect(texto(secao("Sobra"))).toBe("Sobra R$ 3.535,23 R$ 6.850,00 de entradas, até hoje");
+    expect(texto(secao("Sobra prevista"))).toBe("Sobra prevista R$ 1.035,23 depois das contas fixas");
+    await avisar(["recorrentes"]);
+    expect(pedidosDe("financas.resumo")).toHaveLength(3);
     await avisar(["planos"]);
-    expect(pedidosDe("planos.listar")).toHaveLength(3);
+    expect(pedidosDe("planos.listar")).toHaveLength(4);
   });
 
   it("o novo lançamento abre ao lado; fechar devolve o foco ao botão", async () => {
@@ -610,7 +652,7 @@ describe("Finanças · visão do mês", () => {
     expect(visivel(secao("Contas e cartões")!)).not.toContain("Nubank");
     expect(visivel(secao("Fatura aberta")!)).toBe("Fatura aberta · vence 10 dez");
     // A cor da sobra diria se ela é positiva: com o modo, a nota fica sem tom.
-    expect(por(".visao-numero-nota", secao("Sobra")!)?.dataset.tom).toBeUndefined();
+    expect(por(".visao-numero-nota", secao("Sobra prevista")!)?.dataset.tom).toBeUndefined();
     expect(auditar(recipiente)).toEqual([]);
   });
 });

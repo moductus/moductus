@@ -28,16 +28,12 @@ import {
 import { NovoLancamento } from "./NovoLancamento.tsx";
 import {
   dicaDaQuitacao,
-  faturaAberta,
   jurosAoMes,
   mesCurto,
-  percentualDoMes,
-  percentualDoOrcamento,
   planosDoMes,
   prazoDoPlano,
   quandoFoi,
   quandoVence,
-  saldoNasContas,
   terminoDaDivida,
   tituloDaVisao,
   tomDoGasto,
@@ -196,70 +192,67 @@ export function VisaoDoMes({ ir }: { ir: Ir }) {
 // ---------- Os quatro números ----------
 
 function Numeros({ dados, mes, hoje }: { dados: DadosVisao; mes: string; hoje: string }) {
-  const { totais } = dados.resumo;
+  const { totais, orcamento, faturas, sobraPrevista } = dados.resumo;
   const deHoje = mesDoDia(hoje) === mes;
-  const saldo = saldoNasContas(dados.contas);
-  const fatura = faturaAberta(dados.contas, dados.faturas);
-  const doOrcamento = percentualDoOrcamento(dados.orcamento);
-  const doMes = percentualDoMes(mes, hoje);
   // Com o modo privacidade, a cor da sobra contaria se ela é positiva ou negativa.
   const mascarado = usePrivacidade();
-  const aPagar = dados.faturas.some((f) => f.fatura.estado === "fechada");
+  const emReal = faturas.filter((f) => f.moeda === totais.moeda);
+  const proxima = emReal[0] ?? null;
+  const aPagar = emReal.some((f) => f.fatura.estado === "fechada");
+  const nomeDoCartao = (id: string) => dados.contas.find((c) => c.id === id)?.nome ?? "Cartão";
 
   let notaFatura: ReactNode;
-  if (fatura.cartoes === 0) notaFatura = "nenhum cartão";
-  else if (!fatura.proxima) notaFatura = "nenhuma fatura em aberto";
-  else if (fatura.abertas === 1)
+  if (dados.resumo.cartoes === 0) notaFatura = "nenhum cartão";
+  else if (!proxima) notaFatura = "nenhuma fatura em aberto";
+  else if (emReal.length === 1)
     notaFatura = comPontos([
-      <TextoSensivel key="cartao">{fatura.proxima.cartao.nome}</TextoSensivel>,
-      `vence ${quandoVence(fatura.proxima.fatura.venceEm, hoje)}`,
+      <TextoSensivel key="cartao">{nomeDoCartao(proxima.contaId)}</TextoSensivel>,
+      `vence ${quandoVence(proxima.fatura.venceEm, hoje)}`,
     ]);
   else
     notaFatura = comPontos([
-      plural(fatura.abertas, "cartão", "cartões"),
-      `a primeira vence ${quandoVence(fatura.proxima.fatura.venceEm, hoje)}`,
+      plural(emReal.length, "cartão", "cartões"),
+      `a primeira vence ${quandoVence(proxima.fatura.venceEm, hoje)}`,
     ]);
 
+  // No mês de hoje, a sobra é a prevista: o que ainda entra e vence até o fim do mês; num mês que
+  // passou, é a que ficou.
+  const sobra = deHoje ? sobraPrevista.sobraCentavos : totais.sobraCentavos;
   const numeros: { rotulo: string; valor: ReactNode; nota: ReactNode; tom?: string | null }[] = [
     {
       rotulo: "Saldo nas contas",
-      valor: <Valor centavos={saldo.centavos} />,
+      valor: <Valor centavos={dados.resumo.saldoCentavos} />,
       // Saldo é o de hoje; num mês que já passou, a nota diz isso.
-      nota: `${plural(saldo.contas, "conta", "contas")}${deHoje ? "" : ", hoje"}`,
+      nota: `${plural(dados.resumo.contasNoSaldo, "conta", "contas")}${deHoje ? "" : ", hoje"}`,
     },
     {
       rotulo: "Gasto no mês",
       valor: <Valor centavos={totais.saidasCentavos} moeda={totais.moeda} />,
       nota:
-        doOrcamento === null
+        orcamento === null
           ? `${plural(totais.lancamentosSaida, "lançamento", "lançamentos")}, sem transferências`
-          : doMes === null
-            ? `${doOrcamento}% do orçamento`
-            : `${doOrcamento}% do orçamento, com ${doMes}% do mês`,
-      tom: tomDoGasto(dados.orcamento, doMes),
+          : orcamento.percentualDoMes === null
+            ? `${orcamento.percentual}% do orçamento`
+            : `${orcamento.percentual}% do orçamento, com ${orcamento.percentualDoMes}% do mês`,
+      tom: tomDoGasto(orcamento?.situacao ?? null),
     },
     {
       // A da vez pode ser a fechada que ainda não foi paga: aí o número diz "a pagar".
       rotulo: aPagar ? "Fatura a pagar" : "Fatura aberta",
-      valor: <Valor centavos={fatura.centavos} />,
+      valor: <Valor centavos={dados.resumo.faturaCentavos} />,
       nota: notaFatura,
     },
     {
-      rotulo: "Sobra",
-      valor: <Valor centavos={totais.sobraCentavos} moeda={totais.moeda} />,
-      nota: (
+      rotulo: deHoje ? "Sobra prevista" : "Sobra",
+      valor: <Valor centavos={sobra} moeda={totais.moeda} />,
+      nota: deHoje ? (
+        "depois das contas fixas"
+      ) : (
         <>
           <Valor centavos={totais.entradasCentavos} moeda={totais.moeda} /> de entradas
-          {deHoje ? ", até hoje" : ""}
         </>
       ),
-      tom: mascarado
-        ? null
-        : totais.sobraCentavos > 0
-          ? "sucesso"
-          : totais.sobraCentavos < 0
-            ? "perigo"
-            : null,
+      tom: mascarado ? null : sobra > 0 ? "sucesso" : sobra < 0 ? "perigo" : null,
     },
   ];
 

@@ -118,14 +118,29 @@ export const ResultadoQuitacao = z.object({
 });
 export type ResultadoQuitacao = z.infer<typeof ResultadoQuitacao>;
 
+export const EstrategiaQuitacao = z.enum(["maiorJuro", "menorSaldo"]);
+export type EstrategiaQuitacao = z.infer<typeof EstrategiaQuitacao>;
+
+/**
+ * A estratégia que a Tula recomenda com o extra: a que paga menos juros; empatadas, a que termina
+ * antes e, ainda empatadas, "maior juro primeiro". `economiaCentavos` são os juros que ela evita
+ * contra a outra estratégia (zero no empate).
+ */
+export const RecomendacaoQuitacao = z.object({
+  estrategia: EstrategiaQuitacao,
+  economiaCentavos: Centavos.nonnegative(),
+});
+export type RecomendacaoQuitacao = z.infer<typeof RecomendacaoQuitacao>;
+
 /**
  * A simulação mês a mês (ADR-0046): só as parcelas, e com o extra pela estratégia "maior juro
- * primeiro" e "menor saldo primeiro", lado a lado. Nada é guardado.
+ * primeiro" e "menor saldo primeiro", lado a lado, com a recomendada. Nada é guardado.
  */
 export const Simulacao = z.object({
   extraMensalCentavos: Centavos.nonnegative(),
   semExtra: ResultadoQuitacao,
   maiorJuro: ResultadoQuitacao,
   menorSaldo: ResultadoQuitacao,
+  recomendacao: RecomendacaoQuitacao,
 });
 export type Simulacao = z.infer<typeof Simulacao>;

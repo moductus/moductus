@@ -12,7 +12,10 @@ type MetodosDasCategorias =
   | "financas.regras"
   | "financas.criarRegra"
   | "financas.definirRegra"
-  | "financas.apagarRegra";
+  | "financas.apagarRegra"
+  | "financas.restaurarRegra"
+  | "financas.propostasRegra"
+  | "financas.recusarPropostaRegra";
 
 /**
  * Os métodos de categorias e regras do canal sobre a área. Erro da regra (categoria que não existe,
@@ -30,6 +33,9 @@ export function atendentesDasCategorias(
     "financas.criarRegra": protegido((nova) => categorias.criarRegra(nova)),
     "financas.definirRegra": protegido((mudanca) => categorias.definirRegra(mudanca)),
     "financas.apagarRegra": protegido((pedido) => categorias.apagarRegra(pedido)),
+    "financas.restaurarRegra": protegido((pedido) => categorias.restaurarRegra(pedido)),
+    "financas.propostasRegra": protegido(() => categorias.propostasRegra()),
+    "financas.recusarPropostaRegra": protegido((pedido) => categorias.recusarPropostaRegra(pedido)),
   };
 }
 
