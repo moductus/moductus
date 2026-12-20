@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
@@ -622,18 +622,18 @@ describe("confirmar e desfazer", () => {
     expect(pelaVez.frase).toBe("Nada novo: tudo deste extrato já estava aqui.");
 
     expect(m.importacao.apagarPerfil({ id: perfil!.id })).toEqual({ ids: [perfil!.id] });
-    expect(m.importacao.perfis()).toEqual([]);
+    expect(m.importacao.perfis().filter((p) => !p.deFabrica)).toEqual([]);
   });
 
   test("o perfil de fábrica não se apaga", () => {
     const m = montar();
-    m.db
-      .prepare(
-        "INSERT INTO perfis_importacao (id, banco, tipo_conta, formato, de_fabrica) VALUES ('f1', 'Nubank', 'conta', 'ofx', 1)",
-      )
-      .run();
-    expect(m.importacao.perfis()).toMatchObject([{ id: "f1", mapeamento: null, deFabrica: true }]);
-    expect(() => m.importacao.apagarPerfil({ id: "f1" })).toThrow(MENSAGEM_PERFIL_DE_FABRICA);
+    expect(m.importacao.perfis().find((p) => p.id === "nubank-conta-ofx")).toMatchObject({
+      banco: "Nubank",
+      formato: "ofx",
+      mapeamento: null,
+      deFabrica: true,
+    });
+    expect(() => m.importacao.apagarPerfil({ id: "nubank-conta-ofx" })).toThrow(MENSAGEM_PERFIL_DE_FABRICA);
   });
 
   test("cancelar larga a prévia e a leitura", async () => {
@@ -820,6 +820,96 @@ describe("o que mudou entre a prévia e o confirmar", () => {
     expect(
       m.db.prepare("SELECT conciliado, descricao_original FROM lancamentos WHERE id = ?").get(manual!.id),
     ).toEqual({ conciliado: 1, descricao_original: "MERCADO" });
+  });
+});
+
+/**
+ * Exportações reais, anonimizadas (`fixtures/`): as sobrepostas, uma depois da outra, em OFX e em
+ * CSV, não entram duas vezes (ADR-0042). O CSV entra pelo perfil de fábrica, sem mapear coluna.
+ */
+describe("extratos reais", () => {
+  const fixture = (nome: string) =>
+    new Uint8Array(readFileSync(new URL(`./fixtures/${nome}`, import.meta.url)));
+
+  async function importarArquivo(m: Montado, nome: string, contaId: string) {
+    const leitura = m.importacao.ler({ autorizacaoId: m.escolher(fixture(nome), nome) });
+    const previa = await m.importacao.previa({ leituraId: leitura.leituraId, contaId });
+    m.importacao.confirmar({ importacaoId: previa.importacaoId, linhas: [] });
+    return { leitura, previa };
+  }
+  const contagem = (p: PreviaImportacao) => ({
+    novas: p.novas,
+    repetidas: p.repetidas,
+    possiveis: p.possiveisRepetidas,
+  });
+  const perfilDoCsv = (l: LeituraExtrato) => (l.leitor === "csv" ? l.perfis : null);
+
+  test("Inter: novembro e dezembro, em OFX e em CSV, entram uma vez", async () => {
+    const m = montar();
+    const conta = m.corrente.id;
+    const novembro = "inter-conta-2026-11-25-Extrato-27-10-2026-a-25-11-2026";
+    const dezembro = "inter-conta-2026-12-01-Extrato-01-11-2026-a-01-12-2026";
+
+    const a = await importarArquivo(m, `${novembro}-OFX.ofx`, conta);
+    expect(contagem(a.previa)).toEqual({ novas: 90, repetidas: 0, possiveis: 0 });
+    const b = await importarArquivo(m, `${dezembro}-CSV.csv`, conta);
+    expect(perfilDoCsv(b.leitura)).toEqual({ conta: "inter-conta-csv", cartao: null });
+    expect(contagem(b.previa)).toEqual({ novas: 24, repetidas: 79, possiveis: 0 });
+    for (const nome of [`${dezembro}-OFX.ofx`, `${novembro}-CSV.csv`]) {
+      const { previa } = await importarArquivo(m, nome, conta);
+      expect(contagem(previa), nome).toEqual({ novas: 0, repetidas: previa.linhas.length, possiveis: 0 });
+    }
+    expect(m.vivos(conta)).toHaveLength(114);
+  });
+
+  test("Nubank conta: o CSV e o OFX das duas exportações entram uma vez", async () => {
+    const m = montar();
+    const conta = m.corrente.id;
+    const dia18 = "nubank-conta-2026-11-18-NU_842130796_01NOV2026_17NOV2026";
+    const dia25 = "nubank-conta-2026-11-25-NU_842130796_01NOV2026_24NOV2026";
+
+    expect(contagem((await importarArquivo(m, `${dia18}.ofx`, conta)).previa)).toMatchObject({ novas: 3 });
+    const csv = await importarArquivo(m, `${dia25}.csv`, conta);
+    expect(perfilDoCsv(csv.leitura)).toEqual({ conta: "nubank-conta-csv", cartao: null });
+    expect(contagem(csv.previa)).toEqual({ novas: 3, repetidas: 3, possiveis: 0 });
+    expect(contagem((await importarArquivo(m, `${dia25}.ofx`, conta)).previa)).toEqual({
+      novas: 0,
+      repetidas: 6,
+      possiveis: 0,
+    });
+    expect(contagem((await importarArquivo(m, `${dia18}.csv`, conta)).previa)).toMatchObject({ novas: 0 });
+    expect(m.vivos(conta)).toHaveLength(6);
+  });
+
+  test("Nubank cartão: FITID da compra repetido nas parcelas, data que muda e estorno com outro texto", async () => {
+    const m = montar();
+    const cartao = m.cartao.id;
+    const passos: [string, ReturnType<typeof contagem>][] = [
+      ["nubank-cartao-2026-11-18-Nubank_2026-12-19.ofx", { novas: 12, repetidas: 0, possiveis: 0 }],
+      ["nubank-cartao-2026-11-25-Nubank_2026-12-19.ofx", { novas: 5, repetidas: 12, possiveis: 0 }],
+      // A parcela do mês seguinte traz o FITID da compra, um mês depois: é nova.
+      ["nubank-cartao-2026-11-25-Nubank_2027-01-19.ofx", { novas: 3, repetidas: 0, possiveis: 0 }],
+      ["nubank-cartao-2026-11-25-Nubank_2027-02-19.csv", { novas: 3, repetidas: 0, possiveis: 0 }],
+      ["nubank-cartao-2026-11-25-Nubank_2027-03-19.ofx", { novas: 2, repetidas: 0, possiveis: 0 }],
+      // Google One e a conveniência mudaram de data; o estorno tem o FITID da parcela e é novo.
+      ["nubank-cartao-2026-12-01-Nubank_2026-12-19.ofx", { novas: 3, repetidas: 17, possiveis: 0 }],
+      // O Kindle passou de 1º para 2/12 e o estorno mudou de texto: nada de novo duas vezes.
+      ["nubank-cartao-2026-12-14-Nubank_2026-12-19.ofx", { novas: 5, repetidas: 20, possiveis: 0 }],
+    ];
+    for (const [nome, esperado] of passos) {
+      const { leitura, previa } = await importarArquivo(m, nome, cartao);
+      expect(contagem(previa), nome).toEqual(esperado);
+      if (leitura.leitor === "csv")
+        expect(leitura.perfis).toEqual({ conta: null, cartao: "nubank-cartao-csv" });
+    }
+    const vivos = m.vivos(cartao);
+    expect(vivos).toHaveLength(33);
+    expect(vivos.filter((l) => l.descricao.includes("Tiktok Sh - Parcela")).map((l) => l.descricao)).toEqual([
+      "Ebn*Tiktok Sh - Parcela 1/3",
+      "Ebn*Tiktok Sh - Parcela 2/3",
+      "Ebn*Tiktok Sh - Parcela 3/3",
+    ]);
+    expect(vivos.filter((l) => l.descricao.endsWith("(rotativo)"))).toHaveLength(3);
   });
 });
 
