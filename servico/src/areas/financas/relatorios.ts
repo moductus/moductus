@@ -337,7 +337,7 @@ export class ServicoRelatorios {
  * A fatura da vez de um cartão, como na lista das contas: a fechada mais antiga que ainda cobra ou,
  * sem ela, a aberta que fecha primeiro.
  */
-function faturaDaVez(faturas: readonly Fatura[]): Fatura | null {
+export function faturaDaVez(faturas: readonly Fatura[]): Fatura | null {
   const porFechamento = [...faturas].sort((a, b) => a.fechaEm.localeCompare(b.fechaEm));
   return (
     porFechamento.find((f) => f.estado === "fechada" && f.totalCentavos < 0) ??

@@ -84,6 +84,7 @@ import { executorGh } from "./conexoes/github/gh.ts";
 import { RepositorioGithub, ServicoGithub } from "./conexoes/github/github.ts";
 import { ferramentasAgenda } from "./ferramentas/agenda/agenda.ts";
 import { Catalogo } from "./ferramentas/catalogo.ts";
+import { ferramentasLeituraDaTula } from "./ferramentas/financas/leitura.ts";
 import { ferramentasFoco } from "./ferramentas/foco/foco.ts";
 import { ferramentasGithub } from "./ferramentas/github/github.ts";
 import { ferramentasLembretes } from "./ferramentas/lembretes/lembretes.ts";
@@ -581,6 +582,14 @@ const relatorios = new ServicoRelatorios({
   orcamento,
   lerFuso: () => repositorioConfig.ler().dia.fuso,
 });
+// As ferramentas de leitura da Tula (F4-23): o número que ela diz é o do relatório, pelas mesmas
+// funções das telas; só ela tem `financas.*`, `dividas.*` e `planos.*`.
+catalogo.registrar(
+  ...ferramentasLeituraDaTula(
+    { contas, categorias, lancamentos, relatorios, orcamento, dividas, planos },
+    tempoDoDia,
+  ),
+);
 // As ferramentas da Alba sobre as áreas do dia (F3-26); o `tarefas.criar` vale também para o Nuno.
 catalogo.registrar(
   ...ferramentasTarefas(tarefas, tempoDoDia),

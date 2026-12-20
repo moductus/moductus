@@ -10,6 +10,7 @@ import type { EventoAgente, PedidoDoAgente } from "../provedores/provedor.ts";
 import { ferramentasAgenda } from "./agenda/agenda.ts";
 import { Catalogo, campoDeArquivo, cobre, type Autorizar } from "./catalogo.ts";
 import { ferramenta, type ContextoFerramenta } from "./ferramenta.ts";
+import { ferramentasLeituraDaTula } from "./financas/leitura.ts";
 import { ferramentasFoco } from "./foco/foco.ts";
 import { ferramentasGithub } from "./github/github.ts";
 import { ferramentasLembretes } from "./lembretes/lembretes.ts";
@@ -406,6 +407,7 @@ describe("arquivo do usuário fora do catálogo (ADR-0044)", () => {
       ...ferramentasLembretes(area, area),
       ...ferramentasFoco(area, area),
       ...ferramentasNotas(area),
+      ...ferramentasLeituraDaTula(area, area),
     ]);
   }
 
