@@ -29,6 +29,11 @@ const categorias = (db: DatabaseSync) =>
 
 const ids = (db: DatabaseSync, tabela: string) =>
   (db.prepare(`SELECT id FROM ${tabela} ORDER BY id`).all() as { id: string }[]).map((l) => l.id);
+/** Os perfis que o usuário salvou; os de fábrica chegam pela migração 034. */
+const perfisDoUsuario = (db: DatabaseSync) =>
+  (
+    db.prepare("SELECT id FROM perfis_importacao WHERE de_fabrica = 0 ORDER BY id").all() as { id: string }[]
+  ).map((l) => l.id);
 
 function bancoNovo(): DatabaseSync {
   const db = new DatabaseSync(":memory:");
@@ -86,10 +91,10 @@ describe("migração financas-cadastro", () => {
     expect(new Set(padroes.map((c) => c.tipo))).toEqual(new Set(["gasto", "receita", "transferencia"]));
     expect(padroes.filter((c) => c.tipo === "transferencia").map((c) => c.id)).toEqual(["transferencia"]);
     expect(padroes.map((c) => c.id)).toEqual(expect.arrayContaining(["mercado", "restaurantes", "salario"]));
-    // Contas, regras e perfis nascem vazios: os perfis de fábrica chegam com arquivo conferido.
+    // Contas, regras e perfis nascem vazios: os perfis de fábrica chegam com arquivo conferido (034).
     expect(ids(db, "contas")).toEqual([]);
     expect(ids(db, "regras_categoria")).toEqual([]);
-    expect(ids(db, "perfis_importacao")).toEqual([]);
+    expect(perfisDoUsuario(db)).toEqual([]);
     expect(db.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
   });
 
@@ -255,6 +260,6 @@ describe("migração financas-cadastro", () => {
     }
     expect(ids(db, "regras_categoria")).toEqual(["regra-viva"]);
     expect(ids(db, "contas")).toEqual(["conta-recente"]);
-    expect(ids(db, "perfis_importacao")).toEqual([]);
+    expect(perfisDoUsuario(db)).toEqual([]);
   });
 });

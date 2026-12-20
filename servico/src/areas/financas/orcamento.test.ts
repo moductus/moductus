@@ -29,6 +29,7 @@ import {
   RepositorioOrcamento,
   semanaNoMes,
   ServicoOrcamento,
+  totalDoOrcamento,
 } from "./orcamento.ts";
 
 const pastas: string[] = [];
@@ -766,5 +767,154 @@ describe("orçamento no canal", () => {
       throw new Error("SQLITE_BUSY");
     });
     expect(() => atendentes["financas.orcamento"]({})).toThrow(MENSAGEM_ERRO_INTERNO);
+  });
+});
+
+describe("sugestão de remanejar", () => {
+  /**
+   * Os casos da heurística que a tela usava (F4-33): Casa com Supermercado e Contas de filhas, Lazer
+   * e Saúde, em fevereiro.
+   */
+  function comACasa() {
+    const m = montar();
+    const supermercado = m.categorias.criarCategoria({
+      nome: "Supermercado",
+      tipo: "gasto",
+      categoriaPaiId: "casa",
+    });
+    const contas = m.categorias.criarCategoria({ nome: "Contas", tipo: "gasto", categoriaPaiId: "casa" });
+    const limite = (categoriaId: string, limiteCentavos: number) =>
+      m.servico.definirOrcamento({ categoriaId, mes: null, limiteCentavos });
+    return { ...m, supermercado, contas, limite };
+  }
+
+  test("a que mais passou recebe o que passou, da que mais sobra quando a sobra cobre", () => {
+    const m = comACasa();
+    m.limite(m.supermercado.id, 60_000);
+    m.limite(m.contas.id, 70_000);
+    m.limite("lazer", 30_000);
+    m.limite("saude", 25_000);
+    m.gasto("2027-02-02", 68_000, m.supermercado.id);
+    m.gasto("2027-02-03", 64_000, m.contas.id);
+    m.gasto("2027-02-04", 16_000, "lazer");
+    m.gasto("2027-02-05", 14_100, "saude");
+    const sugestao = m.servico.sugestaoRemanejar({});
+    confere("financas.sugestaoRemanejar", sugestao);
+    expect(sugestao).toEqual({
+      pedido: {
+        deCategoriaId: "lazer",
+        paraCategoriaId: m.supermercado.id,
+        mes: "2027-02",
+        valorCentavos: 8_000,
+      },
+      passouCentavos: 8_000,
+      sobraCentavos: 14_000,
+    });
+    // O pedido vai como veio ao remanejar.
+    expect(
+      m.servico.remanejar(sugestao!.pedido).orcamento.linhas.find((l) => l.categoriaId === "lazer"),
+    ).toMatchObject({
+      limiteCentavos: 22_000,
+    });
+    expect(m.servico.sugestaoRemanejar({ mes: "2027-02" })).toBeNull();
+  });
+
+  test("nada quando nenhuma sobra cobre, e nunca entre mãe e filha nem com a filha cuja mãe tem limite", () => {
+    const m = comACasa();
+    m.limite(m.supermercado.id, 60_000);
+    m.limite("lazer", 30_000);
+    m.gasto("2027-02-02", 68_000, m.supermercado.id);
+    m.gasto("2027-02-03", 25_000, "lazer");
+    expect(m.servico.sugestaoRemanejar({ mes: "2027-02" })).toBeNull();
+
+    // Casa tem limite: Supermercado já conta nele e não entra; e Casa não recebe da própria filha.
+    const n = comACasa();
+    n.limite("casa", 100_000);
+    n.limite(n.supermercado.id, 60_000);
+    n.limite("lazer", 30_000);
+    n.gasto("2027-02-02", 100_000, "casa");
+    n.gasto("2027-02-03", 10_000, n.supermercado.id);
+    n.gasto("2027-02-04", 29_000, "lazer");
+    expect(n.servico.sugestaoRemanejar({ mes: "2027-02" })).toBeNull();
+  });
+
+  test("a categoria arquivada não entra; mês sem orçamento não sugere", () => {
+    const m = comACasa();
+    m.servico.definirOrcamento({ categoriaId: "lazer", mes: "2027-02", limiteCentavos: 30_000 });
+    m.limite(m.supermercado.id, 60_000);
+    m.gasto("2027-02-02", 68_000, m.supermercado.id);
+    m.gasto("2027-02-03", 1_000, "lazer");
+    expect(m.servico.sugestaoRemanejar({ mes: "2027-02" })?.pedido.deCategoriaId).toBe("lazer");
+    m.categorias.definirCategoria({ id: "lazer", arquivada: true });
+    expect(m.servico.sugestaoRemanejar({ mes: "2027-02" })).toBeNull();
+    expect(montar().servico.sugestaoRemanejar({})).toBeNull();
+  });
+});
+
+describe("prévia de outro limite", () => {
+  test("a situação com o limite e o alerta novos, pelo gasto do mês com as filhas", () => {
+    const m = comOQuadro();
+    m.gasto("2027-02-12", 33_800, "transporte");
+    // Transporte: R$ 20 + R$ 338 = R$ 358 em fevereiro.
+    const previa = (limiteCentavos: number, alertaPercentual = 80) =>
+      m.servico.previaLimite({ categoriaId: "transporte", mes: "2027-02", limiteCentavos, alertaPercentual });
+    confere("financas.previaLimite", previa(45_000));
+    expect(previa(45_000)).toEqual({ gastoCentavos: 35_800, percentual: 80, situacao: "alerta" });
+    expect(previa(45_000, 81).situacao).toBe("ok");
+    expect(previa(40_000).situacao).toBe("alerta");
+    expect(previa(30_000)).toEqual({ gastoCentavos: 35_800, percentual: 119, situacao: "estourado" });
+    // A mãe soma a filha: Mercado com Hortifruti, R$ 1.280.
+    expect(
+      m.servico.previaLimite({
+        categoriaId: "mercado",
+        mes: "2027-02",
+        limiteCentavos: 200_000,
+        alertaPercentual: 80,
+      }),
+    ).toEqual({ gastoCentavos: 128_000, percentual: 64, situacao: "ok" });
+    expect(() =>
+      m.servico.previaLimite({
+        categoriaId: "salario",
+        mes: "2027-02",
+        limiteCentavos: 1,
+        alertaPercentual: 80,
+      }),
+    ).toThrow(MENSAGEM_SO_GASTO);
+  });
+});
+
+describe("total do orçamento no mês", () => {
+  test("no mês de hoje, gastar mais do orçamento do que passou do mês é alerta; outro mês não tem ritmo", () => {
+    const m = comOQuadro();
+    // R$ 1.420 de R$ 2.400 (59%) com 11 dos 28 dias (39%).
+    expect(totalDoOrcamento(m.servico.orcamento({}), "2027-02-11")).toEqual({
+      limiteCentavos: 240_000,
+      gastoCentavos: 142_000,
+      percentual: 59,
+      percentualDoMes: 39,
+      situacao: "alerta",
+    });
+    expect(totalDoOrcamento(m.servico.orcamento({}), "2027-02-28")).toMatchObject({
+      percentualDoMes: 100,
+      situacao: "ok",
+    });
+    expect(totalDoOrcamento(m.servico.orcamento({ mes: "2027-01" }), "2027-02-11")).toEqual({
+      limiteCentavos: 240_000,
+      gastoCentavos: 50_000,
+      percentual: 21,
+      percentualDoMes: null,
+      situacao: "ok",
+    });
+    expect(totalDoOrcamento(montar().servico.orcamento({}), "2027-02-11")).toBeNull();
+  });
+
+  test("passou do limite pelo centavo é estourado, sem arredondar", () => {
+    const m = montar();
+    m.servico.definirOrcamento({ categoriaId: "lazer", mes: null, limiteCentavos: 420_000 });
+    m.gasto("2027-02-01", 420_001, "lazer");
+    expect(totalDoOrcamento(m.servico.orcamento({}), "2027-02-11")).toMatchObject({
+      percentual: 100,
+      situacao: "estourado",
+    });
   });
 });

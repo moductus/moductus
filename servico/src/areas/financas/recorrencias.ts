@@ -59,6 +59,11 @@ export const INTERVALO_MAXIMO = 31;
  * ainda não chegou. A assinatura cancelada há mais tempo não vira sugestão.
  */
 export const SERIE_PARADA_DIAS = 62;
+/**
+ * O pagamento atrasado até este tanto de dias ainda paga a data que venceu. Com as datas a até 5
+ * dias uma da outra, a tolerância é metade da distância, para as janelas não se cruzarem.
+ */
+export const TOLERANCIA_ATRASO_DIAS = 5;
 /** As sugestões já respondidas, aceitas ou recusadas, em `vigias_marcas`: uma vez por descrição. */
 export const MARCA_RESPONDIDAS = "tula.recorrencias_respondidas";
 
@@ -257,6 +262,14 @@ interface LinhaRecorrencia {
   moeda: string | null;
 }
 
+/** Uma data em que a recorrente deve cair e que nenhum lançamento pagou, com o valor estimado com sinal. */
+export interface RecorrentePrevista {
+  recorrenteId: string;
+  dia: string;
+  valorCentavos: number;
+  moeda: string;
+}
+
 /** O que a recorrente guarda e o serviço grava inteiro, na criação e em cada mudança. */
 export interface CamposRecorrencia {
   descricao: string;
@@ -275,6 +288,19 @@ const SELECT_RECORRENCIA = `
          r.atualizado_em, c.moeda
     FROM recorrencias AS r
     LEFT JOIN contas AS c ON c.id = r.conta_id AND c.apagado_em IS NULL`;
+
+/** O lançamento como a conciliação da previsão o lê: na moeda da conta. */
+export interface LancamentoParaConciliar {
+  id: string;
+  contaId: string;
+  data: string;
+  descricao: string;
+  descricaoOriginal: string | null;
+  valorCentavos: number;
+  moeda: string;
+  categoriaId: string | null;
+  recorrenciaId: string | null;
+}
 
 /** `recorrencias` (migração 031) e os lançamentos que a detecção lê (030). */
 export class RepositorioRecorrencias {
@@ -388,6 +414,26 @@ export class RepositorioRecorrencias {
       .all(inicio, fim) as unknown as LancamentoParaDetectar[];
   }
 
+  /**
+   * Os lançamentos vivos de `inicio` a `fim` que podem pagar uma data de recorrente: fora as
+   * transferências, as parcelas de compra e os pagamentos de dívida (a previsão conta as parcelas à
+   * parte). Contas arquivadas entram: o que foi pago por elas foi pago.
+   */
+  paraConciliar(inicio: string, fim: string): LancamentoParaConciliar[] {
+    return this.db
+      .prepare(
+        `SELECT l.id, l.conta_id AS contaId, l.data, l.descricao, l.descricao_original AS descricaoOriginal,
+                l.valor_centavos AS valorCentavos, c.moeda, l.categoria_id AS categoriaId,
+                l.recorrencia_id AS recorrenciaId
+           FROM lancamentos AS l
+           JOIN contas AS c ON c.id = l.conta_id AND c.apagado_em IS NULL
+          WHERE l.apagado_em IS NULL AND l.data BETWEEN ? AND ?
+            AND l.transferencia_id IS NULL AND l.parcela_total IS NULL AND l.divida_id IS NULL
+          ORDER BY l.data, l.id`,
+      )
+      .all(inicio, fim) as unknown as LancamentoParaConciliar[];
+  }
+
   /** Por `SAVEPOINT`, não `BEGIN`: a área pode ser chamada de dentro de outra transação. */
   transacao<T>(fazer: () => T): T {
     this.db.exec("SAVEPOINT recorrencias");
@@ -401,6 +447,93 @@ export class RepositorioRecorrencias {
       throw erro;
     }
   }
+}
+
+// ---------- Conciliação da previsão ----------
+
+/** Uma data da recorrente com a janela em que um lançamento a paga, `(desde, ate]`. */
+interface DataParaConciliar {
+  linha: LinhaRecorrencia;
+  moeda: string;
+  dia: string;
+  desde: string;
+  ate: string;
+  paga: boolean;
+}
+
+/** O mesmo dia `n` meses antes, ou `null` quando o mês não tem o dia. */
+function mesesAntes(dia: string, n: number): string | null {
+  const [ano, mes, doMes] = dia.split("-").map(Number) as [number, number, number];
+  const indice = ano * 12 + mes - 1 - n;
+  const novoAno = Math.floor(indice / 12);
+  const novoMes = (indice % 12) + 1;
+  if (doMes > diasNoMes(novoAno, novoMes)) return null;
+  return `${String(novoAno).padStart(4, "0")}-${String(novoMes).padStart(2, "0")}-${String(doMes).padStart(2, "0")}`;
+}
+
+/**
+ * A data da regra logo antes de `primeira`, mesmo antes da âncora (quando a recorrente nasceu depois
+ * dela): a mesma regra, sem `COUNT` nem `UNTIL`, começando períodos inteiros antes da âncora, para o
+ * intervalo não mudar de fase. `null` quando o Moductus não expande a regra.
+ */
+function anteriorDaRegra(regra: string, ancora: string, primeira: string): string | null {
+  const leitura = lerRecorrencia(regra);
+  if (!leitura.entendida) return null;
+  const r = leitura.regra;
+  const livre = escreverRecorrencia({ ...r, contagem: null, ate: null });
+  const semDias = r.diasDaSemana.length === 0 && r.diasDoMes.length === 0;
+  const passo = { DAILY: 1, WEEKLY: 7, MONTHLY: 31, YEARLY: 366 }[r.frequencia] * r.intervalo;
+  const limite = somarDias(primeira, -(passo + 1));
+  for (let n = 1; n <= 1000; n++) {
+    const periodos = r.intervalo * n;
+    const recuado =
+      r.frequencia === "DAILY"
+        ? somarDias(ancora, -periodos)
+        : r.frequencia === "WEEKLY"
+          ? somarDias(ancora, -7 * periodos)
+          : mesesAntes(ancora, r.frequencia === "MONTHLY" ? periodos : 12 * periodos);
+    if (recuado === null || recuado > limite) continue;
+    // Sem dia na regra, o padrão vem do começo: o recuado já é uma data dela.
+    const virtual = semDias ? recuado : primeiraOcorrencia(livre, recuado);
+    if (virtual === null || virtual >= primeira) return null;
+    return diasNoIntervalo(livre, virtual, virtual, somarDias(primeira, -1)).ocorrencias.at(-1) ?? null;
+  }
+  return null;
+}
+
+/** Na moeda, no sentido e na conta (quando a recorrente tem conta) dela, e não ligado a outra. */
+function mesmaOrigem(l: LinhaRecorrencia, moeda: string, x: LancamentoParaConciliar): boolean {
+  return (
+    x.recorrenciaId === null &&
+    x.moeda === moeda &&
+    Math.sign(x.valorCentavos) === Math.sign(l.valor_centavos) &&
+    (l.conta_id === null || x.contaId === l.conta_id)
+  );
+}
+
+/**
+ * O lançamento paga a recorrente pela ligação ou pela descrição: o ligado a ela; ou, da mesma
+ * origem, com a descrição (ou a original do extrato) de chave igual à da recorrente.
+ */
+function pagaPelaDescricao(l: LinhaRecorrencia, moeda: string, x: LancamentoParaConciliar): boolean {
+  if (x.recorrenciaId !== null) return x.recorrenciaId === l.id;
+  if (!mesmaOrigem(l, moeda, x)) return false;
+  const chave = chaveDescricao(l.descricao);
+  return (
+    chave !== "" &&
+    (chaveDescricao(x.descricao) === chave ||
+      (x.descricaoOriginal !== null && chaveDescricao(x.descricaoOriginal) === chave))
+  );
+}
+
+/** A reserva: da mesma origem, na categoria da recorrente, com o valor a até 10% do dela. */
+function pagaPelaCategoria(l: LinhaRecorrencia, moeda: string, x: LancamentoParaConciliar): boolean {
+  return (
+    mesmaOrigem(l, moeda, x) &&
+    l.categoria_id !== null &&
+    x.categoriaId === l.categoria_id &&
+    valoresPerto([x.valorCentavos, l.valor_centavos])
+  );
 }
 
 // ---------- Serviço ----------
@@ -486,7 +619,12 @@ export class ServicoRecorrencias {
     const atual = camposDe(this.exigir(mudanca.id));
     const regraNova = mudanca.regra !== undefined && mudanca.regra !== atual.regra;
     if (regraNova) exigirRegra(mudanca.regra!);
-    const regra = mudanca.regra ?? atual.regra;
+    // Retomada: as datas que caíram na pausa não ficam para trás como vencidas.
+    const retomada =
+      !regraNova && !atual.ativa && mudanca.ativa === true && atual.proximaEm !== null
+        ? retomar(atual.regra, atual.proximaEm, this.hoje())
+        : null;
+    const regra = retomada?.regra ?? mudanca.regra ?? atual.regra;
     const nova: CamposRecorrencia = {
       descricao: mudanca.descricao ?? atual.descricao,
       valorCentavos: mudanca.valorCentavos ?? atual.valorCentavos,
@@ -498,9 +636,10 @@ export class ServicoRecorrencias {
       contaId: mudanca.contaId === undefined ? atual.contaId : this.exigirConta(mudanca.contaId),
       regra,
       proximaEm:
-        regraNova || atual.proximaEm === null
+        retomada?.proximaEm ??
+        (regraNova || atual.proximaEm === null
           ? this.exigirPrimeira(regra, recomeco(atual.proximaEm, this.hoje()))
-          : atual.proximaEm,
+          : atual.proximaEm),
       ativa: mudanca.ativa ?? atual.ativa,
       detectadaAutomaticamente: atual.detectadaAutomaticamente,
     };
@@ -619,6 +758,77 @@ export class ServicoRecorrencias {
     );
   }
 
+  /**
+   * Cada data das recorrentes ativas de `inicio` a `fim`, inclusive, que nenhum lançamento pagou,
+   * com o valor estimado com sinal (a de entrada, positivo) e a moeda da conta (real, sem conta): a
+   * previsão do mês. Cada data D tem a janela (anterior + 5, D + 5], com a anterior pela mesma
+   * regra mesmo antes da âncora (uma data virtual, só para a janela): as janelas de uma recorrente
+   * não se cruzam, e o atraso de uma data nunca paga a seguinte. Em duas passadas, cada lançamento,
+   * do mais antigo ao mais novo, paga a data em aberto mais antiga em cuja janela cai: primeiro o
+   * ligado à recorrente e o de descrição igual (`pagaPelaDescricao`), em toda a janela; depois o da
+   * mesma categoria com o valor perto (`pagaPelaCategoria`), só de 31 dias antes da data em diante.
+   * A data que já passou sem lançamento continua prevista.
+   */
+  previstas(inicio: string, fim: string): RecorrentePrevista[] {
+    if (fim < inicio) return [];
+    const hoje = this.hoje();
+    const datas: DataParaConciliar[] = [];
+    for (const l of this.repo.listar()) {
+      if (l.ativa === 0) continue;
+      const ancora = l.proxima_em ?? primeiraOcorrencia(l.regra, hoje);
+      if (ancora === null) continue;
+      const maximo = diasEntre(inicio, fim) + 1;
+      const doMes = diasNoIntervalo(l.regra, ancora, inicio, fim, maximo).ocorrencias;
+      if (doMes.length === 0) continue;
+      const anterior = anteriorDaRegra(l.regra, ancora, doMes[0]!) ?? somarDias(doMes[0]!, -INTERVALO_MAXIMO);
+      const todas = [anterior, ...doMes];
+      let menor = Number.POSITIVE_INFINITY;
+      for (let i = 1; i < todas.length; i++) menor = Math.min(menor, diasEntre(todas[i - 1]!, todas[i]!));
+      const tolerancia = menor <= TOLERANCIA_ATRASO_DIAS ? Math.floor(menor / 2) : TOLERANCIA_ATRASO_DIAS;
+      const moeda = l.moeda ?? MOEDA_PADRAO;
+      for (let i = 1; i < todas.length; i++) {
+        const dia = todas[i]!;
+        datas.push({
+          linha: l,
+          moeda,
+          dia,
+          desde: somarDias(todas[i - 1]!, tolerancia),
+          ate: somarDias(dia, tolerancia),
+          paga: false,
+        });
+      }
+    }
+    if (datas.length === 0) return [];
+
+    datas.sort((a, b) => a.dia.localeCompare(b.dia) || a.linha.id.localeCompare(b.linha.id));
+    const desde = datas.reduce((menor, d) => (d.desde < menor ? d.desde : menor), datas[0]!.desde);
+    const ate = datas.reduce((maior, d) => (d.ate > maior ? d.ate : maior), datas[0]!.ate);
+    const lancamentos = this.repo.paraConciliar(somarDias(desde, 1), ate);
+    const usados = new Set<string>();
+    const passadas = [
+      (d: DataParaConciliar, x: LancamentoParaConciliar) => pagaPelaDescricao(d.linha, d.moeda, x),
+      (d: DataParaConciliar, x: LancamentoParaConciliar) =>
+        x.data >= somarDias(d.dia, -INTERVALO_MAXIMO) && pagaPelaCategoria(d.linha, d.moeda, x),
+    ];
+    for (const bate of passadas) {
+      for (const x of lancamentos) {
+        if (usados.has(x.id)) continue;
+        const paga = datas.find((d) => !d.paga && x.data > d.desde && x.data <= d.ate && bate(d, x));
+        if (!paga) continue;
+        paga.paga = true;
+        usados.add(x.id);
+      }
+    }
+    return datas
+      .filter((d) => !d.paga)
+      .map((d) => ({
+        recorrenteId: d.linha.id,
+        dia: d.dia,
+        valorCentavos: d.linha.valor_centavos,
+        moeda: d.moeda,
+      }));
+  }
+
   // ----- Apoio -----
 
   private exigir(id: string): LinhaRecorrencia {
@@ -692,6 +902,22 @@ export class ServicoRecorrencias {
 }
 
 /** De onde a regra nova recomeça: hoje, ou o 1º do mês da data atual quando ela ainda está por vir. */
+/**
+ * A recorrente pausada que volta: a âncora passa à primeira data de hoje em diante, e o `COUNT`
+ * desconta as datas que ficaram para trás (as vezes que faltam continuam as mesmas). `null` quando
+ * nada muda ou a regra já acabou.
+ */
+function retomar(regra: string, ancora: string, hoje: string): { regra: string; proximaEm: string } | null {
+  const proxima = proximaAPartirDe(regra, ancora, hoje);
+  if (proxima === null || proxima === ancora) return null;
+  const leitura = lerRecorrencia(regra);
+  if (!leitura.entendida || leitura.regra.contagem === null) return { regra, proximaEm: proxima };
+  const passadas = diasNoIntervalo(regra, ancora, ancora, somarDias(proxima, -1)).ocorrencias.length;
+  const contagem = leitura.regra.contagem - passadas;
+  if (contagem < 1) return null;
+  return { regra: escreverRecorrencia({ ...leitura.regra, contagem }), proximaEm: proxima };
+}
+
 function recomeco(ancora: string | null, hoje: string): string {
   if (ancora === null || ancora <= hoje) return hoje;
   const primeiroDoMes = `${ancora.slice(0, 7)}-01`;

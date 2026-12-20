@@ -300,7 +300,7 @@ Criar, duplicar, exportar e importar agentes, com nome, função, visual, modelo
 | 23 | Conversa com o time e conversa com cada agente, sobre a mesma memória | Pedido que cruza áreas tem um lugar só; assunto longo tem o seu |
 | 24 | Onboarding de configuração seguido de tutorial com missões por agente | O valor depende de conexões que o usuário precisa fazer; o tutorial ensina usando o próprio app |
 | 25 | Notificações configuráveis por agente e tipo, inclusive desligadas | Interrupção é decisão do usuário |
-| 26 | Extratos em OFX, CSV e XML, com perfis de importação dos bancos mais populares | OFX é padrão; CSV e XML variam por banco e precisam de perfil |
+| 26 | Extratos em OFX, CSV e XML, com perfis de importação de fábrica para Nubank (conta e cartão) e Inter (conta); os outros bancos, pelo mapeamento guiado | OFX é padrão; CSV e XML variam por banco, e perfil de fábrica só entra com arquivo real conferido |
 | 27 | A Faina nunca toca no sistema nem em nada que afete o uso do PC, e não tem comando de sistema | Um agente que organiza arquivos não pode quebrar a máquina |
 | 28 | Público inicial: o autor e colegas; app só em pt-BR | Sem tráfego pago, o público é pequeno e próximo; esforço vai para o produto |
 | 29 | Sem limite de gasto: o agente dorme até o modelo voltar, com teto diário opcional | Não perder trabalho nem gastar escondido |

@@ -5,13 +5,17 @@ import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { METODOS, PropostaRegra, type MudancaFinancas } from "@moductus/contrato";
 import { afterEach, describe, expect, test, vi } from "vitest";
+import { RepositorioMarcasDosVigias } from "../../agentes/vigias/marcas.ts";
 import { abrirBanco } from "../../banco/conexao.ts";
 import { limparLixeira } from "../../banco/lixeira.ts";
 import {
   chaveDescricao,
   compararRegras,
   ErroDasCategorias,
+  MARCA_PROPOSTAS,
   MENSAGEM_REGRA_NAO_ENCONTRADA,
+  MENSAGEM_REGRA_NAO_ESTA_NA_LIXEIRA,
+  MENSAGEM_RESTAURAR_A_CATEGORIA,
   MENSAGEM_REGRA_REPETIDA,
   MENSAGEM_TEM_SUBCATEGORIAS,
   MENSAGEM_NOME_REPETIDO,
@@ -27,6 +31,7 @@ import {
   MENSAGEM_UM_NIVEL,
   padraoDaDescricao,
   PRAZO_REGEX_MS,
+  PROPOSTAS_PENDENTES,
   RepositorioCategorias,
   ServicoCategorias,
   temRepeticaoAninhada,
@@ -59,10 +64,11 @@ function montar(prazoRegexMs = PRAZO_FOLGADO_MS) {
     relogio.agora = new Date(relogio.agora.getTime() + ms);
   };
   const eventos: MudancaFinancas[] = [];
+  const marcas = new RepositorioMarcasDosVigias(db, () => relogio.agora);
   const servico = new ServicoCategorias(
     new RepositorioCategorias(db),
     { mudou: (m) => eventos.push(m) },
-    { agora: () => relogio.agora, prazoRegexMs },
+    { agora: () => relogio.agora, prazoRegexMs, marcas },
   );
   db.prepare("INSERT INTO contas (id, nome, tipo) VALUES ('nubank', 'Nubank', 'corrente')").run();
   db.prepare("INSERT INTO contas (id, nome, tipo) VALUES ('itau', 'Itaú', 'corrente')").run();
@@ -93,7 +99,7 @@ function montar(prazoRegexMs = PRAZO_FOLGADO_MS) {
     );
     return id;
   };
-  return { db, servico, eventos, andar, lancar };
+  return { db, servico, eventos, andar, lancar, marcas };
 }
 
 /** A resposta passa pelo schema de saída do contrato, como no canal. */
@@ -569,5 +575,144 @@ describe("volta 1 da revisão", () => {
       categoriaId: "lazer",
       fonte: "regra",
     });
+  });
+});
+
+describe("restaurar regra", () => {
+  test("a regra apagada volta como era, com quem criou e as vezes; a viva não restaura", () => {
+    const { db, servico, eventos, andar } = montar();
+    const regra = servico.criarRegra(
+      { padrao: "IFOOD", tipoPadrao: "contem" as const, categoriaId: "restaurantes" },
+      DA_TULA,
+    );
+    servico.registrarAplicacoes([regra.id, regra.id]);
+    erroDaArea(() => servico.restaurarRegra({ id: regra.id }), MENSAGEM_REGRA_NAO_ESTA_NA_LIXEIRA);
+    andar();
+    servico.apagarRegra({ id: regra.id });
+    expect(servico.regras()).toEqual([]);
+    eventos.length = 0;
+    andar();
+    const restaurada = servico.restaurarRegra({ id: regra.id });
+    confere("financas.restaurarRegra", restaurada);
+    expect(restaurada).toMatchObject({
+      id: regra.id,
+      criadaPor: "agente",
+      vezesAplicada: 2,
+      padrao: "IFOOD",
+    });
+    expect(servico.regras().map((r) => r.id)).toEqual([regra.id]);
+    expect(eventos).toEqual([{ partes: ["regras"], lancamentos: [], apagados: [] }]);
+    const linha = db.prepare("SELECT apagado_em FROM regras_categoria WHERE id = ?").get(regra.id) as {
+      apagado_em: string | null;
+    };
+    expect(linha.apagado_em).toBeNull();
+    erroDaArea(() => servico.restaurarRegra({ id: "nao-existe" }), MENSAGEM_REGRA_NAO_ENCONTRADA);
+  });
+
+  test("a que foi com a categoria volta com ela; a de padrão que ganhou outra regra fica na lixeira", () => {
+    const { servico, andar } = montar();
+    const lazer = servico.criarRegra({ padrao: "CINEMARK", tipoPadrao: "contem", categoriaId: "lazer" });
+    servico.apagarCategoria({ id: "lazer", confirmado: true });
+    erroDaArea(() => servico.restaurarRegra({ id: lazer.id }), MENSAGEM_RESTAURAR_A_CATEGORIA);
+    const ifood = servico.criarRegra({ padrao: "IFOOD", tipoPadrao: "contem", categoriaId: "restaurantes" });
+    andar();
+    servico.apagarRegra({ id: ifood.id });
+    servico.criarRegra({ padrao: "ifood", tipoPadrao: "contem", categoriaId: "mercado" });
+    erroDaArea(() => servico.restaurarRegra({ id: ifood.id }), MENSAGEM_REGRA_REPETIDA);
+  });
+});
+
+describe("propostas de regra pendentes", () => {
+  const troca = (descricao: string, categoriaDepois: string) => ({
+    descricao,
+    descricaoOriginal: descricao,
+    importacaoId: "imp1",
+    categoriaAntes: null,
+    categoriaDepois,
+  });
+
+  test("a troca do importado fica esperando com quantas vezes e quando; a mais recente primeiro", () => {
+    const { servico, eventos, andar } = montar();
+    expect(servico.propostasRegra()).toEqual([]);
+    expect(servico.registrarCorrecao(troca("FARMACIA CENTRO 001", "saude"))).toEqual({
+      padrao: "FARMACIA CENTRO",
+      tipoPadrao: "contem",
+      categoriaId: "saude",
+    });
+    expect(eventos.at(-1)).toEqual({ partes: ["regras"], lancamentos: [], apagados: [] });
+    andar();
+    servico.registrarCorrecao(troca("MERCADO BOM PRECO 1234", "mercado"));
+    andar();
+    servico.registrarCorrecao(troca("Farmácia Centro 002", "saude"));
+    const propostas = servico.propostasRegra();
+    confere("financas.propostasRegra", propostas);
+    expect(propostas).toEqual([
+      {
+        padrao: "FARMACIA CENTRO",
+        tipoPadrao: "contem",
+        categoriaId: "saude",
+        vezes: 2,
+        ultimaEm: "2026-11-20T12:00:02.000Z",
+      },
+      {
+        padrao: "MERCADO BOM PRECO",
+        tipoPadrao: "contem",
+        categoriaId: "mercado",
+        vezes: 1,
+        ultimaEm: "2026-11-20T12:00:01.000Z",
+      },
+    ]);
+    // O mesmo padrão para outra categoria toma o lugar: vale a troca mais recente, contada do começo.
+    andar();
+    servico.registrarCorrecao(troca("FARMACIA CENTRO 003", "compras"));
+    expect(servico.propostasRegra()[0]).toMatchObject({
+      padrao: "FARMACIA CENTRO",
+      categoriaId: "compras",
+      vezes: 1,
+    });
+    expect(servico.propostasRegra()).toHaveLength(2);
+    // A troca que não dá proposta (feita à mão) não entra.
+    expect(servico.registrarCorrecao({ ...troca("PADARIA 10", "mercado"), importacaoId: null })).toBeNull();
+    expect(servico.propostasRegra()).toHaveLength(2);
+  });
+
+  test("aceita (a regra existe) ou com a categoria arquivada, sai da lista; Agora não tira e devolve o resto", () => {
+    const { servico, eventos } = montar();
+    servico.registrarCorrecao(troca("FARMACIA CENTRO 001", "saude"));
+    servico.registrarCorrecao(troca("MERCADO BOM PRECO 1234", "mercado"));
+    servico.registrarCorrecao(troca("CINEMARK 77", "lazer"));
+    servico.criarRegra({ padrao: "MERCADO BOM PRECO", tipoPadrao: "contem", categoriaId: "mercado" });
+    servico.definirCategoria({ id: "lazer", arquivada: true });
+    expect(servico.propostasRegra().map((p) => p.padrao)).toEqual(["FARMACIA CENTRO"]);
+    eventos.length = 0;
+    // Outra categoria não recusa a proposta; o padrão sem acento e caixa, sim.
+    expect(servico.recusarPropostaRegra({ padrao: "FARMACIA CENTRO", categoriaId: "mercado" })).toHaveLength(
+      1,
+    );
+    expect(eventos).toEqual([]);
+    const restantes = servico.recusarPropostaRegra({ padrao: "farmácia centro", categoriaId: "saude" });
+    confere("financas.recusarPropostaRegra", restantes);
+    expect(restantes).toEqual([]);
+    expect(eventos).toEqual([{ partes: ["regras"], lancamentos: [], apagados: [] }]);
+    // A mesma troca depois volta a propor, do começo.
+    servico.registrarCorrecao(troca("FARMACIA CENTRO 002", "saude"));
+    expect(servico.propostasRegra()).toMatchObject([{ padrao: "FARMACIA CENTRO", vezes: 1 }]);
+  });
+
+  test("ficam guardadas para o serviço reiniciar, até o limite; a marca ilegível vale como vazia", () => {
+    const { db, servico, marcas, andar } = montar();
+    for (let i = 0; i <= PROPOSTAS_PENDENTES; i++) {
+      andar();
+      servico.registrarCorrecao(
+        troca(`LOJA ${String.fromCharCode(65 + i)}${String.fromCharCode(65 + i)} 1`, "compras"),
+      );
+    }
+    const outro = new ServicoCategorias(new RepositorioCategorias(db), { mudou: () => {} }, { marcas });
+    const propostas = outro.propostasRegra();
+    expect(propostas).toHaveLength(PROPOSTAS_PENDENTES);
+    // A troca mais antiga saiu.
+    expect(propostas.some((p) => p.padrao === "LOJA AA")).toBe(false);
+    marcas.gravar(MARCA_PROPOSTAS, "{quebrado");
+    expect(outro.propostasRegra()).toEqual([]);
   });
 });

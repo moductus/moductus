@@ -42,14 +42,12 @@ import {
   mudancaDaSituacao,
   pedirDesfazerRemanejar,
   pedirRemanejar,
-  percentualDoMes,
   previaDoRemanejar,
   semLimite,
-  situacaoCom,
-  sugestaoDeRemanejar,
   tomDoOrcamento,
   useContextoDaCategoria,
   useOrcamento,
+  usePreviaDoLimite,
   valorDoAlerta,
   type DadosOrcamento,
   type EstadoDaLinha,
@@ -170,12 +168,12 @@ export function Orcamento() {
   const dados = leitura.estado === "pronta" ? leitura.dados : null;
   if (dados) {
     const linhas = linhasDaTela(dados.orcamento, dados.categorias);
-    const sugestao = sugestaoDeRemanejar(dados.orcamento, dados.categorias);
+    const { sugestao } = dados;
     const chave = sugestao ? JSON.stringify(sugestao.pedido) : null;
     const aberta = aberto?.tipo === "limite" ? aberto.categoriaId : null;
     corpo = (
       <>
-        <Totais dados={dados} hoje={hoje} compacto={comDetalhe} />
+        <Totais dados={dados} compacto={comDetalhe} />
         {sugestao && chave && !deixadas.has(chave) && !comDetalhe && (
           <SugestaoRemanejar
             sugestao={sugestao}
@@ -245,21 +243,16 @@ export function Orcamento() {
   );
 }
 
-/** O limite do mês, quanto já foi (contra quanto do mês passou) e o que ficou fora do orçamento. */
-function Totais({ dados, hoje, compacto }: { dados: DadosOrcamento; hoje: string; compacto: boolean }) {
+/**
+ * O limite do mês, quanto já foi (contra quanto do mês passou) e o que ficou fora do orçamento. O
+ * percentual, o do mês e a situação do total são do serviço, os mesmos da visão do mês.
+ */
+function Totais({ dados, compacto }: { dados: DadosOrcamento; compacto: boolean }) {
   const { orcamento, resumo } = dados;
-  const noMes = mesDoDia(hoje) === orcamento.mes;
-  const percentual =
-    orcamento.limiteCentavos > 0
-      ? Math.round((orcamento.gastoCentavos * 100) / orcamento.limiteCentavos)
-      : null;
-  const doMes = noMes ? percentualDoMes(hoje) : null;
-  const situacao =
-    orcamento.gastoCentavos > orcamento.limiteCentavos && orcamento.linhas.length > 0
-      ? "estourado"
-      : percentual !== null && doMes !== null && percentual > doMes
-        ? "alerta"
-        : undefined;
+  const total = resumo.orcamento;
+  const percentual = total && total.limiteCentavos > 0 ? total.percentual : null;
+  const doMes = total?.percentualDoMes ?? null;
+  const situacao = total && total.situacao !== "ok" ? total.situacao : undefined;
   const fora = Math.max(0, resumo.totais.saidasCentavos - orcamento.gastoCentavos);
   const cartoes = [
     {
@@ -312,7 +305,8 @@ interface PropsSugestao {
 
 /**
  * A fala da Tula com o "Remanejar R$ 80" (OrcamentoEditar.dc.html, PainelFinancas.dc.html): o painel
- * e a área usam esta peça e o mesmo pedido (`sugestaoDeRemanejar`), que vai ao `pedirRemanejar`.
+ * e a área usam esta peça e o mesmo pedido, que o serviço sugere (`financas.sugestaoRemanejar`) e
+ * vai ao `pedirRemanejar`.
  */
 export function SugestaoRemanejar({ sugestao, categorias, aoRemanejar, aoDeixar, ocupado }: PropsSugestao) {
   const { pedido } = sugestao;
@@ -633,7 +627,7 @@ interface PropsMudarLimite {
  * o novo valer já. Sem categoria, é o "Pôr limite numa categoria", com a escolha no alto.
  */
 function MudarLimite({ canal, dados, categoriaInicial, hoje, aoFechar }: PropsMudarLimite) {
-  const { orcamento, categorias, resumo } = dados;
+  const { orcamento, categorias } = dados;
   const mes = orcamento.mes;
   const mascarado = usePrivacidade();
   const gravacao = useGravacao();
@@ -644,20 +638,17 @@ function MudarLimite({ canal, dados, categoriaInicial, hoje, aoFechar }: PropsMu
   const [vale, setVale] = useState<Vale>(atual?.doMes ? "so" : "todos");
   const [aviso, setAviso] = useState<string | null>(null);
   const contexto = useContextoDaCategoria(canal, categoriaId || null, mes);
+  const lido = lerValor(limite);
+  const limiteLido = lido !== null && lido >= 0 ? lido : null;
+  const alertaLido = /^\d{1,3}$/.test(alerta.trim()) ? Number(alerta.trim()) : null;
+  const alertaValido = alertaLido !== null && alertaLido >= 1 && alertaLido <= 100 ? alertaLido : null;
+  const previa = usePreviaDoLimite(canal, categoriaId || null, mes, limiteLido, alertaValido);
   const foco = useRef<HTMLDivElement>(null);
   useEffect(() => {
     foco.current?.closest("aside")?.querySelector<HTMLElement>("select, input:not([disabled])")?.focus();
   }, []);
 
   const nome = categoriaId ? (nomeDaCategoria(categorias, categoriaId) ?? "") : "";
-  const gasto =
-    atual?.gastoCentavos ??
-    resumo.porCategoria.find((g) => g.categoriaId === categoriaId)?.gastoCentavos ??
-    0;
-  const lido = lerValor(limite);
-  const limiteLido = lido !== null && lido >= 0 ? lido : null;
-  const alertaLido = /^\d{1,3}$/.test(alerta.trim()) ? Number(alerta.trim()) : null;
-  const alertaValido = alertaLido !== null && alertaLido >= 1 && alertaLido <= 100 ? alertaLido : null;
   const proximo = mesVizinho(mes, 1);
   const noMes = mesDoDia(hoje) === mes;
   const opcoesNovas = opcoesDeCategoria(categorias, "gasto").filter(
@@ -688,9 +679,7 @@ function MudarLimite({ canal, dados, categoriaInicial, hoje, aoFechar }: PropsMu
     }, aoFechar);
   };
 
-  const situacaoNova =
-    limiteLido !== null && alertaValido !== null ? situacaoCom(gasto, limiteLido, alertaValido) : null;
-  const mudanca = situacaoNova ? mudancaDaSituacao(atual?.situacao ?? "ok", situacaoNova) : null;
+  const mudanca = previa ? mudancaDaSituacao(atual?.situacao ?? "ok", previa.situacao) : null;
   const opcoesVale: { valor: Vale; nome: string; nota: ReactNode }[] = [
     {
       valor: "todos",

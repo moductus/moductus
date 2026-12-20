@@ -411,7 +411,8 @@ export class RepositorioImportacoes {
   ): LancamentoConferido[] {
     const linhas = this.db
       .prepare(
-        `SELECT id, impressao, data, valor_centavos, id_externo, apagado_em IS NOT NULL AS na_lixeira,
+        `SELECT id, impressao, data, valor_centavos, id_externo, COALESCE(descricao_original, descricao) AS descricao,
+                apagado_em IS NOT NULL AS na_lixeira,
                 importacao_id IS NULL AS manual, conciliado, categoria_id
            FROM lancamentos
           WHERE conta_id = ?
@@ -426,6 +427,7 @@ export class RepositorioImportacoes {
       data: string;
       valor_centavos: number;
       id_externo: string | null;
+      descricao: string;
       na_lixeira: number;
       manual: number;
       conciliado: number;
@@ -437,6 +439,7 @@ export class RepositorioImportacoes {
       data: l.data,
       valorCentavos: l.valor_centavos,
       idExterno: l.id_externo,
+      descricao: l.descricao,
       naLixeira: l.na_lixeira === 1,
       manual: l.manual === 1,
       conciliado: l.conciliado === 1,
@@ -986,6 +989,7 @@ export class ServicoImportacao {
       data: l.data,
       valorCentavos: l.valorCentavos,
       idExterno: l.idExterno,
+      descricao: l.descricaoOriginal,
     }));
     const impressoes = [...new Set(comChave.map((l) => l.impressao))];
     const fitids = [...new Set(comChave.flatMap((l) => (l.idExterno === null ? [] : [l.idExterno])))];

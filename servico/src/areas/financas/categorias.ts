@@ -2,6 +2,7 @@ import type { DatabaseSync } from "node:sqlite";
 import { Script, createContext } from "node:vm";
 import {
   CATEGORIA_TRANSFERENCIA,
+  PropostaPendente,
   type Apagados,
   type Categoria,
   type CriadaPor,
@@ -12,6 +13,7 @@ import {
   type NovaRegraCategoria,
   type Origem,
   type PedidoApagarCategoria,
+  type PedidoRecusarProposta,
   type PedidoRegraCategoria,
   type PropostaRegra,
   type RegraCategoria,
@@ -19,6 +21,8 @@ import {
   type TipoCategoria,
   type TipoPadrao,
 } from "@moductus/contrato";
+import { z } from "zod";
+import type { MarcasDosVigias } from "../../agentes/vigias/marcas.ts";
 import { nomeChave } from "../../banco/nome-chave.ts";
 import { colunasDeOrigem, DO_USUARIO, type Carimbo } from "../../banco/tabela.ts";
 import { novoId } from "../../banco/ulid.ts";
@@ -29,7 +33,8 @@ import { novoId } from "../../banco/ulid.ts";
  * ordem do ADR-0045: (1) a regra mais específica (a do usuário antes da do agente, depois o padrão
  * mais longo); (2) o lançamento igual mais recente da mesma conta empresta a categoria; (3) o resto
  * fica "sem categoria" para a Tula sugerir em lote (importação). Quando você troca a categoria de um
- * importado, a área propõe a regra tirada da descrição.
+ * importado, a área propõe a regra tirada da descrição, e a proposta fica esperando resposta na
+ * tela de regras até a regra existir ou você dizer "Agora não".
  *
  * A categoria vai à lixeira levando as subcategorias e as regras dela com a mesma marca de
  * `apagado_em`, e volta com elas. Os lançamentos dela ficam "sem categoria" (só com confirmação).
@@ -58,6 +63,13 @@ export const MENSAGEM_REGEX_REFERENCIA = "a expressão não pode repetir um grup
 export const MENSAGEM_REGEX_CATASTROFICA =
   "a expressão pode travar a leitura: tem repetição dentro de repetição";
 export const MENSAGEM_REGEX_LENTA = "a expressão demora demais para conferir";
+export const MENSAGEM_REGRA_NAO_ESTA_NA_LIXEIRA = "a regra não está na lixeira";
+export const MENSAGEM_RESTAURAR_A_CATEGORIA = "a categoria da regra está na lixeira: restaure a categoria";
+
+/** Onde as propostas de regra esperam resposta (`vigias_marcas`, deste PC), como as da Tula. */
+export const MARCA_PROPOSTAS = "tula.propostas_regra";
+/** Quantas propostas esperam ao mesmo tempo; passou, a troca mais antiga sai. */
+export const PROPOSTAS_PENDENTES = 20;
 
 /** Tamanho máximo da expressão regular (o contrato aceita 200 nos outros tipos). */
 export const LIMITE_REGEX = 100;
@@ -585,6 +597,14 @@ export class RepositorioCategorias {
     return l ? paraRegra(l) : null;
   }
 
+  /** Viva ou na lixeira; a marca da lixeira vem junto. */
+  regraComLixeira(id: string): { regra: RegraCategoria; apagadoEm: string | null } | null {
+    const l = this.db
+      .prepare(`SELECT ${COLUNAS_REGRA}, r.apagado_em FROM regras_categoria r WHERE r.id = ?`)
+      .get(id) as unknown as (LinhaRegra & { apagado_em: string | null }) | undefined;
+    return l ? { regra: paraRegra(l), apagadoEm: l.apagado_em } : null;
+  }
+
   criarRegra(
     r: { id: string; padrao: string; tipoPadrao: TipoPadrao; categoriaId: string; criadaPor: CriadaPor },
     agora: string,
@@ -723,6 +743,21 @@ export interface OpcoesCategorias {
   gerarId?: () => string;
   /** O prazo de cada conferência de regex na categorização; padrão `PRAZO_REGEX_MS`. */
   prazoRegexMs?: number;
+  /** Onde as propostas de regra esperam resposta; sem ela, só na memória. */
+  marcas?: MarcasDosVigias;
+}
+
+const PropostasGuardadas = z.array(PropostaPendente);
+
+/** As marcas só na memória: o que a importação calada e os testes usam sem o banco dos vigias. */
+function marcasNaMemoria(): MarcasDosVigias {
+  const valores = new Map<string, string>();
+  return {
+    ler: (nome) => valores.get(nome) ?? null,
+    gravar: (nome, valor) => {
+      valores.set(nome, valor);
+    },
+  };
 }
 
 const ORDEM_DO_TIPO: Record<TipoCategoria, number> = { gasto: 0, receita: 1, transferencia: 2 };
@@ -731,6 +766,7 @@ export class ServicoCategorias {
   private readonly agora: () => Date;
   private readonly gerarId: () => string;
   private readonly prazoRegexMs: number;
+  private readonly marcas: MarcasDosVigias;
   /** O último instante usado como marca da lixeira: a marca seguinte é sempre maior. */
   private ultimoInstante = 0;
 
@@ -742,6 +778,7 @@ export class ServicoCategorias {
     this.agora = opcoes.agora ?? (() => new Date());
     this.gerarId = opcoes.gerarId ?? novoId;
     this.prazoRegexMs = opcoes.prazoRegexMs ?? PRAZO_REGEX_MS;
+    this.marcas = opcoes.marcas ?? marcasNaMemoria();
   }
 
   // ----- Categorias -----
@@ -937,6 +974,84 @@ export class ServicoCategorias {
     return { ids: [atual.id] };
   }
 
+  /**
+   * Tira da lixeira a regra apagada, como ela era (quem criou e as vezes que valeu): o "Desfazer" da
+   * tela de regras. A que foi à lixeira com a categoria volta com a categoria; a cujo padrão ganhou
+   * outra regra viva enquanto isso fica na lixeira.
+   */
+  restaurarRegra(pedido: PedidoRegraCategoria, carimbo: Carimbo = DO_USUARIO): RegraCategoria {
+    const linha = this.repo.regraComLixeira(pedido.id);
+    if (!linha) throw new ErroDasCategorias(MENSAGEM_REGRA_NAO_ENCONTRADA);
+    const { regra, apagadoEm } = linha;
+    if (apagadoEm === null) throw new ErroDasCategorias(MENSAGEM_REGRA_NAO_ESTA_NA_LIXEIRA);
+    const categoria = this.repo.linhaCategoria(regra.categoriaId);
+    if (!categoria || categoria.apagadoEm !== null) {
+      throw new ErroDasCategorias(MENSAGEM_RESTAURAR_A_CATEGORIA);
+    }
+    if (this.regraComPadrao(regra.padrao, regra.tipoPadrao, regra.id)) {
+      throw new ErroDasCategorias(MENSAGEM_REGRA_REPETIDA);
+    }
+    this.repo.transacao(() => this.repo.restaurar([], [regra.id], apagadoEm, this.marca(), carimbo));
+    return this.avisarRegra(regra.id);
+  }
+
+  // ----- Propostas -----
+
+  /**
+   * A troca de categoria de um lançamento (F4-10): a regra proposta, como `proporRegra`, que também
+   * fica esperando resposta na tela de regras. A mesma troca outra vez conta mais uma; o mesmo
+   * padrão para outra categoria toma o lugar da anterior (vale a troca mais recente).
+   */
+  registrarCorrecao(correcao: CorrecaoDeCategoria): PropostaRegra | null {
+    const proposta = this.proporRegra(correcao);
+    if (!proposta) return null;
+    const chave = normalizarTexto(proposta.padrao);
+    const guardadas = this.guardadas();
+    const igual = guardadas.find(
+      (g) => normalizarTexto(g.padrao) === chave && g.categoriaId === proposta.categoriaId,
+    );
+    const outras = guardadas.filter((g) => normalizarTexto(g.padrao) !== chave);
+    const nova: PropostaPendente = {
+      ...proposta,
+      vezes: (igual?.vezes ?? 0) + 1,
+      ultimaEm: this.agora().toISOString(),
+    };
+    this.guardar([nova, ...outras]);
+    this.avisar(["regras"]);
+    return proposta;
+  }
+
+  /**
+   * As propostas que esperam resposta, da troca mais recente para a mais antiga. Sai a que não vale
+   * mais: a regra que já vence o padrão dá a categoria (você aceitou, por aqui ou pelo lançamento),
+   * ou a categoria foi apagada, arquivada ou virou de transferência.
+   */
+  propostasRegra(): PropostaPendente[] {
+    const regras = new ConjuntoRegras(this.repo.regras(true), this.prazoRegexMs);
+    return this.guardadas()
+      .filter((g) => {
+        const categoria = this.repo.linhaCategoria(g.categoriaId);
+        if (!categoria || categoria.apagadoEm !== null) return false;
+        if (categoria.categoria.arquivada || categoria.categoria.tipo === "transferencia") return false;
+        return regras.aplicar(g.padrao)?.categoriaId !== g.categoriaId;
+      })
+      .sort((a, b) => b.ultimaEm.localeCompare(a.ultimaEm));
+  }
+
+  /** "Agora não": a proposta sai da lista; a mesma troca depois volta a propor, do começo. */
+  recusarPropostaRegra(pedido: PedidoRecusarProposta): PropostaPendente[] {
+    const chave = normalizarTexto(pedido.padrao);
+    const guardadas = this.guardadas();
+    const restantes = guardadas.filter(
+      (g) => normalizarTexto(g.padrao) !== chave || g.categoriaId !== pedido.categoriaId,
+    );
+    if (restantes.length !== guardadas.length) {
+      this.guardar(restantes);
+      this.avisar(["regras"]);
+    }
+    return this.propostasRegra();
+  }
+
   // ----- Categorizar -----
 
   /**
@@ -997,6 +1112,25 @@ export class ServicoCategorias {
   }
 
   // ----- Apoio -----
+
+  /** As propostas guardadas; a marca que não se lê (outra versão, mexida à mão) vale como vazia. */
+  private guardadas(): PropostaPendente[] {
+    const valor = this.marcas.ler(MARCA_PROPOSTAS);
+    if (valor === null) return [];
+    try {
+      const lidas = PropostasGuardadas.safeParse(JSON.parse(valor));
+      return lidas.success ? lidas.data : [];
+    } catch {
+      return [];
+    }
+  }
+
+  private guardar(propostas: readonly PropostaPendente[]): void {
+    const recentes = [...propostas]
+      .sort((a, b) => b.ultimaEm.localeCompare(a.ultimaEm))
+      .slice(0, PROPOSTAS_PENDENTES);
+    this.marcas.gravar(MARCA_PROPOSTAS, JSON.stringify(recentes));
+  }
 
   /** Chave da descrição → categoria do lançamento mais recente com ela (o primeiro que aparece). */
   private anterioresDaConta(contaId: string): Map<string, string> {

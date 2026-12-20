@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
-import { CATEGORIA_TRANSFERENCIA, METODOS, type MudancaFinancas } from "@moductus/contrato";
+import { CATEGORIA_TRANSFERENCIA, METODOS, Totais, type MudancaFinancas } from "@moductus/contrato";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { abrirBanco } from "../../banco/conexao.ts";
 import { MENSAGEM_ERRO_INTERNO } from "./canal.ts";
@@ -583,7 +583,7 @@ describe("resumo do mês", () => {
     contas.pagarFatura({ id: fatura?.id ?? "", data: "2026-10-20" });
 
     const resumo = servico.resumo({});
-    confere("financas.resumo", resumo);
+    for (const t of [resumo.totais, ...resumo.outrasMoedas]) expect(Totais.safeParse(t).success).toBe(true);
     expect(resumo.mes).toBe("2026-10");
     expect(resumo.totais).toEqual({
       moeda: "BRL",
@@ -813,10 +813,10 @@ describe("canal", () => {
     const atendentes = atendentesDosLancamentos(servico);
     expect(() => atendentes["financas.obterLancamento"]({ id: "nao-existe" })).toThrow(ErroDosLancamentos);
     vi.spyOn(console, "error").mockImplementation(() => {});
-    vi.spyOn(servico, "resumo").mockImplementation(() => {
+    vi.spyOn(servico, "lancamentos").mockImplementation(() => {
       throw new Error("SQLITE_BUSY");
     });
-    expect(() => atendentes["financas.resumo"]({})).toThrow(MENSAGEM_ERRO_INTERNO);
+    expect(() => atendentes["financas.lancamentos"]({})).toThrow(MENSAGEM_ERRO_INTERNO);
   });
 });
 

@@ -197,6 +197,9 @@ function responder() {
       ...m,
     }),
     "financas.apagarRegra": ({ id }: { id: string }) => ({ ids: [id] }),
+    "financas.restaurarRegra": ({ id }: { id: string }) => REGRAS.find((r) => r.id === id),
+    "financas.propostasRegra": [],
+    "financas.recusarPropostaRegra": () => [],
   };
 }
 
@@ -490,9 +493,10 @@ describe("Categorias e regras · regras", () => {
     expect(texto(por(".cat-onde", detalhe()!))).toBe("Valeu 1 vez");
   });
 
-  it("apagar sai da lista na hora e só vai à Lixeira quando o desfazer acaba; desfazer não manda nada", async () => {
+  it("apagar vai à Lixeira na hora; o Desfazer restaura pelo canal e o foco volta à regra", async () => {
     await montar();
     await clicar(por('[aria-label="Apagar a regra IFOOD"]')!);
+    expect(pedidosDe("financas.apagarRegra")).toEqual([{ id: "ifood" }]);
     expect(linhasDasRegras()).toHaveLength(3);
     expect(texto(por(".dia-desfazer"))).toBe(
       "A regra IFOOD saiu. Os lançamentos continuam onde estão. Desfazer",
@@ -500,18 +504,68 @@ describe("Categorias e regras · regras", () => {
     await esperar(0);
     expect(document.activeElement).toBe(botao("Desfazer"));
     await clicar(botao("Desfazer")!);
+    expect(pedidosDe("financas.restaurarRegra")).toEqual([{ id: "ifood" }]);
     expect(linhasDasRegras()).toHaveLength(4);
-    await esperar(DESFAZER_APAGAR_MS);
-    expect(pedidosDe("financas.apagarRegra")).toEqual([]);
+    expect(por(".dia-desfazer")).toBeNull();
+    expect(document.activeElement).toBe(por('[aria-label="Editar a regra IFOOD"]'));
 
-    // Pelo detalhe: fecha, e no fim do prazo a regra vai.
+    // Pelo detalhe: fecha, a regra vai na hora e o Desfazer some no fim do prazo.
     await clicar(por('[aria-label="Editar a regra PADARIA"]')!);
     await clicar(botao("Apagar regra", detalhe()!)!);
     expect(detalhe()).toBeNull();
+    expect(pedidosDe("financas.apagarRegra")).toEqual([{ id: "ifood" }, { id: "padaria" }]);
     expect(linhasDasRegras()).toHaveLength(3);
+    await esperar(0);
+    expect(document.activeElement).toBe(botao("Desfazer"));
     await esperar(DESFAZER_APAGAR_MS);
-    expect(pedidosDe("financas.apagarRegra")).toEqual([{ id: "padaria" }]);
     expect(por(".dia-desfazer")).toBeNull();
+    expect(pedidosDe("financas.restaurarRegra")).toHaveLength(1);
+    expect(linhasDasRegras()).toHaveLength(3);
+  });
+
+  it("no fim do aviso, a regra apagada continua fora até a releitura, e depois volta se for restaurada", async () => {
+    await montar();
+    await clicar(por('[aria-label="Apagar a regra IFOOD"]')!);
+    await esperar(DESFAZER_APAGAR_MS);
+    expect(por(".dia-desfazer")).toBeNull();
+    // A leitura ainda é a de antes: a regra não reaparece só porque o aviso acabou.
+    expect(linhasDasRegras()).toHaveLength(3);
+    falso.servidor["financas.regras"] = REGRAS.filter((r) => r.id !== "ifood");
+    await avisarMudanca(["regras"]);
+    expect(linhasDasRegras()).toHaveLength(3);
+    falso.servidor["financas.regras"] = REGRAS;
+    await avisarMudanca(["regras"]);
+    expect(linhasDasRegras()).toHaveLength(4);
+  });
+
+  it("a regra apagada que volta por outro caminho (a Lixeira) aparece de novo na releitura", async () => {
+    await montar();
+    await clicar(por('[aria-label="Apagar a regra IFOOD"]')!);
+    // A releitura ainda com a regra (antes de o serviço apagar) não a traz de volta.
+    await avisarMudanca(["lancamentos"]);
+    expect(linhasDasRegras()).toHaveLength(3);
+    falso.servidor["financas.regras"] = REGRAS.filter((r) => r.id !== "ifood");
+    await avisarMudanca(["regras"]);
+    expect(linhasDasRegras()).toHaveLength(3);
+    falso.servidor["financas.regras"] = REGRAS;
+    await avisarMudanca(["regras"]);
+    expect(linhasDasRegras()).toHaveLength(4);
+    expect(por('[aria-label="Apagar a regra IFOOD"]')).not.toBeNull();
+  });
+
+  it("o Desfazer que o serviço recusa avisa e deixa tentar de novo", async () => {
+    falso.servidor["financas.restaurarRegra"] = () => {
+      throw new RecusaDoServico("a categoria da regra está na Lixeira");
+    };
+    await montar();
+    await clicar(por('[aria-label="Apagar a regra IFOOD"]')!);
+    await clicar(botao("Desfazer")!);
+    expect(texto(por(".dia-desfazer"))).toBe("Não consegui desfazer agora. Desfazer");
+    expect(linhasDasRegras()).toHaveLength(3);
+    responder();
+    await clicar(botao("Desfazer")!);
+    expect(pedidosDe("financas.restaurarRegra")).toEqual([{ id: "ifood" }, { id: "ifood" }]);
+    expect(linhasDasRegras()).toHaveLength(4);
   });
 
   it("apagar pela lista a regra aberta fecha o detalhe; a recusa do serviço aparece e a regra volta", async () => {
@@ -525,8 +579,8 @@ describe("Categorias e regras · regras", () => {
     expect(detalhe()).toBeNull();
     expect(por(".lanc-conteudo")?.hasAttribute("data-com-detalhe")).toBe(false);
     expect(botao("Nova regra")).toBeDefined();
-    await esperar(DESFAZER_APAGAR_MS);
     expect(pedidosDe("financas.apagarRegra")).toEqual([{ id: "ifood" }]);
+    expect(por(".dia-desfazer")).toBeNull();
     expect(texto(por('.cat-coluna [role="alert"]'))).toBe(
       "A regra IFOOD não saiu: A regra mudou enquanto isso",
     );
@@ -551,12 +605,53 @@ describe("Categorias e regras · regras", () => {
     );
   });
 
-  it("sair da área com uma regra esperando manda apagar na hora", async () => {
+  it("as propostas das trocas de categoria esperam resposta: criar a regra ou agora não", async () => {
+    falso.servidor["financas.propostasRegra"] = [
+      {
+        padrao: "FARMACIA CENTRO",
+        tipoPadrao: "contem",
+        categoriaId: "contas",
+        vezes: 2,
+        ultimaEm: "2026-11-20T13:00:00.000Z",
+      },
+      {
+        padrao: "UBER TRIP",
+        tipoPadrao: "comeca_com",
+        categoriaId: "transporte",
+        vezes: 1,
+        ultimaEm: "2026-11-19T13:00:00.000Z",
+      },
+    ];
     await montar();
-    await clicar(por('[aria-label="Apagar a regra IFOOD"]')!);
-    act(() => raiz?.unmount());
-    raiz = null;
-    expect(pedidosDe("financas.apagarRegra")).toEqual([{ id: "ifood" }]);
+    expect(todos(".cat-proposta").map((p) => texto(p))).toEqual([
+      "Você trocou FARMACIA CENTRO para Casa › Contas 2 vezes. Daqui em diante, ela é sempre Casa › Contas? Vale para os próximos lançamentos e extratos. Agora não Criar a regra",
+      "Você trocou UBER TRIP para Transporte 1 vez. Daqui em diante, ela é sempre Transporte? Vale para os próximos lançamentos e extratos. Agora não Criar a regra",
+    ]);
+    expect(auditar(recipiente)).toEqual([]);
+
+    await clicar(botao("Criar a regra", todos(".cat-proposta")[0])!);
+    expect(pedidosDe("financas.criarRegra")).toEqual([
+      { padrao: "FARMACIA CENTRO", tipoPadrao: "contem", categoriaId: "contas" },
+    ]);
+    expect(todos(".cat-proposta")).toHaveLength(1);
+    await esperar(0);
+    expect(document.activeElement).toBe(botao("Criar a regra", todos(".cat-proposta")[0]));
+
+    // A recusa do serviço fica na proposta, que continua para tentar de novo.
+    falso.servidor["financas.recusarPropostaRegra"] = () => {
+      throw new RecusaDoServico("o serviço recusou");
+    };
+    await clicar(botao("Agora não", todos(".cat-proposta")[0])!);
+    expect(texto(por('.cat-proposta [role="alert"]'))).toBe("O serviço recusou");
+    falso.servidor["financas.recusarPropostaRegra"] = () => [];
+    await clicar(botao("Agora não", todos(".cat-proposta")[0])!);
+    expect(pedidosDe("financas.recusarPropostaRegra")).toEqual([
+      { padrao: "UBER TRIP", categoriaId: "transporte" },
+      { padrao: "UBER TRIP", categoriaId: "transporte" },
+    ]);
+    expect(todos(".cat-proposta")).toHaveLength(0);
+    await esperar(0);
+    expect(document.activeElement).toBe(botao("Nova regra"));
   });
 
   it("“Ver regras” na categoria leva à primeira regra dela", async () => {

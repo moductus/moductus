@@ -7,8 +7,6 @@ import {
   mudancaDaSituacao,
   previaDoRemanejar,
   semLimite,
-  situacaoCom,
-  sugestaoDeRemanejar,
   tomDoOrcamento,
   valorDoAlerta,
 } from "./orcamento.ts";
@@ -121,53 +119,9 @@ describe("orçamento na tela", () => {
   });
 });
 
-describe("sugestão de remanejar", () => {
-  it("a que mais passou recebe o que passou, da que mais sobra quando a sobra cobre", () => {
-    const sugestao = sugestaoDeRemanejar(
-      mesCom([
-        linha("mercado", 60_000, 68_000),
-        linha("contas", 70_000, 64_000),
-        linha("lazer", 30_000, 16_000),
-        linha("saude", 25_000, 14_100),
-      ]),
-      CATEGORIAS,
-    );
-    expect(sugestao).toEqual({
-      pedido: { deCategoriaId: "lazer", paraCategoriaId: "mercado", mes: "2026-11", valorCentavos: 8_000 },
-      passouCentavos: 8_000,
-      sobraCentavos: 14_000,
-    });
-  });
-
-  it("nada quando nenhuma sobra cobre, e nunca entre mãe e filha nem com a filha cuja mãe tem limite", () => {
-    expect(
-      sugestaoDeRemanejar(
-        mesCom([linha("mercado", 60_000, 68_000), linha("lazer", 30_000, 25_000)]),
-        CATEGORIAS,
-      ),
-    ).toBeNull();
-    // Casa tem limite: Mercado já conta nele e não entra; e Casa não recebe da própria filha.
-    expect(
-      sugestaoDeRemanejar(
-        mesCom([
-          linha("casa", 100_000, 110_000),
-          linha("mercado", 60_000, 10_000),
-          linha("lazer", 30_000, 29_000),
-        ]),
-        CATEGORIAS,
-      ),
-    ).toBeNull();
-  });
-});
-
 describe("mudar um limite", () => {
   it("o alerta no centavo e o que muda na situação", () => {
     expect(valorDoAlerta(45_000, 80)).toBe(36_000);
-    // Como o serviço: o percentual que aparece na tela (79,6% vira 80%) já é o alerta.
-    expect(situacaoCom(35_800, 45_000, 80)).toBe("alerta");
-    expect(situacaoCom(35_700, 45_000, 80)).toBe("ok");
-    expect(situacaoCom(35_800, 40_000, 80)).toBe("alerta");
-    expect(situacaoCom(35_800, 30_000, 80)).toBe("estourado");
     expect(mudancaDaSituacao("alerta", "ok")).toBe("sai do aviso");
     expect(mudancaDaSituacao("ok", "alerta")).toBe("entra no aviso");
     expect(mudancaDaSituacao("ok", "estourado")).toBe("passa do limite");

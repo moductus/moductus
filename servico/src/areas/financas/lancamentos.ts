@@ -542,11 +542,14 @@ export class RepositorioLancamentos {
 
 // ---------- Serviço ----------
 
+/** O que o resumo do mês tira dos lançamentos; o resto do `financas.resumo` é dos relatórios. */
+export type ResumoDosLancamentos = Pick<ResumoMes, "mes" | "totais" | "outrasMoedas" | "porCategoria">;
+
 export interface DepsLancamentos {
   /** A fatura em que cai a compra do cartão (F4-08), criada sob demanda, ou só prevista. */
   contas: Pick<ServicoContas, "faturaDaCompra" | "datasDaCompra">;
   /** A categorização por código e a proposta de regra (F4-10, ADR-0045). */
-  categorias: Pick<ServicoCategorias, "categorizar" | "registrarAplicacoes" | "proporRegra">;
+  categorias: Pick<ServicoCategorias, "categorizar" | "registrarAplicacoes" | "registrarCorrecao">;
   /** O fuso de `config`, lido a cada pergunta: "este mês" muda quando o fuso muda. */
   lerFuso: () => string;
 }
@@ -614,7 +617,7 @@ export class ServicoLancamentos {
    * outras moedas, nunca somadas. Vale também para o que veio pela fatura do cartão: a compra conta
    * no dia em que foi feita, e o pagamento da fatura é transferência.
    */
-  resumo(pedido: PedidoMes = {}): ResumoMes {
+  resumo(pedido: PedidoMes = {}): ResumoDosLancamentos {
     const mes = pedido.mes ?? this.hoje().slice(0, 7);
     const { inicio, fim } = periodoDoMes(mes);
     const porMoeda = this.repo.totais(inicio, fim).map(paraTotais);
@@ -951,7 +954,7 @@ export class ServicoLancamentos {
     // A categorização nunca propõe a de transferência: uma regra para ela não valeria.
     const propostaRegra =
       categoriaMudou && !categoriaDeTransferencia
-        ? this.deps.categorias.proporRegra({
+        ? this.deps.categorias.registrarCorrecao({
             descricao: campos.descricao,
             descricaoOriginal: atual.descricaoOriginal,
             importacaoId: atual.importacaoId,

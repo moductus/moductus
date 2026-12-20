@@ -117,7 +117,7 @@ Metas de economia.
 O mesmo arquivo importado duas vezes é reconhecido pelo hash.
 
 ### `perfis_importacao`
-Como ler o CSV ou o XML de cada banco: os de fábrica (Nubank, Itaú, Bradesco, Banco do Brasil, Caixa, Santander, Inter, C6, Mercado Pago, PicPay) e os que você mapear.
+Como ler o extrato de cada banco: os de fábrica, com arquivo real conferido (Nubank conta e cartão, Inter conta, em OFX e CSV; id fixo, migração 034), e os que você mapear. No OFX, o `mapeamento` anota a versão do cabeçalho e a assinatura do banco.
 `id`, `banco`, `tipo_conta` (`conta`, `cartao`), `formato`, `mapeamento` (JSON: coluna ou caminho XML de data, descrição, valor, sinal, identificador), `separador`, `formato_data`, `formato_decimal`, `codificacao`, `de_fabrica`.
 
 ### `regras_categoria`

@@ -27,6 +27,7 @@ import {
   MENSAGEM_VALOR_GRANDE_DEMAIS,
   parcelasCobertas,
   proximaParcela,
+  recomendarEstrategia,
   RepositorioDividas,
   ServicoDividas,
   simularQuitacao,
@@ -852,10 +853,49 @@ describe("simular", () => {
           { id: emprestimo.id, mes: "2027-10" },
         ],
       },
+      // As duas terminam em out 2027; maior juro primeiro paga R$ 18,66 a menos (o quadro).
+      recomendacao: { estrategia: "maiorJuro", economiaCentavos: 1_866 },
     });
     expect(mudancas(db)).toBe(antes);
     expect(eventos).toEqual([]);
     expect(servico.listar({ todas: true })).toEqual(dividasAntes);
+  });
+
+  test("sem extra, a recomendada ainda é a de menos juros: empatadas, maior juro primeiro e economia zero", () => {
+    const { servico } = montar();
+    const emprestimo = servico.criar({ ...EMPRESTIMO, saldoCentavos: 608_230, saldoEm: "2026-11-20" });
+    servico.criar(CREDIARIO);
+    const semExtra = servico.simular({ extraMensalCentavos: 0 });
+    confere("dividas.simular", semExtra);
+    // Sem extra, as duas filas só repassam a parcela da quitada: as contas dão o mesmo.
+    expect(semExtra.maiorJuro.jurosPagosCentavos).toBe(semExtra.menorSaldo.jurosPagosCentavos);
+    expect(semExtra.recomendacao).toEqual({ estrategia: "maiorJuro", economiaCentavos: 0 });
+    // Uma dívida só: as duas filas são a mesma.
+    expect(servico.simular({ extraMensalCentavos: 20_000, ids: [emprestimo.id] }).recomendacao).toEqual({
+      estrategia: "maiorJuro",
+      economiaCentavos: 0,
+    });
+  });
+
+  test("a recomendada é a de menos juros, depois a que termina antes; a economia é contra a outra", () => {
+    const resultado = (meses: number, juros: number) => ({
+      meses,
+      terminaEm: "2027-10",
+      jurosPagosCentavos: juros,
+      quitacoes: [],
+    });
+    expect(recomendarEstrategia(resultado(11, 84_621), resultado(11, 82_755))).toEqual({
+      estrategia: "menorSaldo",
+      economiaCentavos: 1_866,
+    });
+    expect(recomendarEstrategia(resultado(12, 50_000), resultado(11, 50_000))).toEqual({
+      estrategia: "menorSaldo",
+      economiaCentavos: 0,
+    });
+    expect(recomendarEstrategia(resultado(11, 50_000), resultado(11, 50_000))).toEqual({
+      estrategia: "maiorJuro",
+      economiaCentavos: 0,
+    });
   });
 
   test("saldo antigo começa no mês de hoje; sem vencimento, no mês seguinte ao do saldo", () => {

@@ -1,4 +1,5 @@
 import { diasEntre } from "../../dia/tempo.ts";
+import { normalizarTexto } from "../categorias.ts";
 
 /**
  * Repetidos do extrato (ADR-0042), só por código e sem tocar no banco: cada linha do arquivo diante
@@ -17,6 +18,8 @@ export interface LinhaParaConferir {
   data: string;
   valorCentavos: number;
   idExterno: string | null;
+  /** Como veio do banco. */
+  descricao: string;
 }
 
 /**
@@ -30,6 +33,8 @@ export interface LancamentoDaConta {
   data: string;
   valorCentavos: number;
   idExterno: string | null;
+  /** A original do banco, se veio de um; senão, a de agora. */
+  descricao: string;
   naLixeira: boolean;
   /** Feito à mão (captura, tela, Tula): não veio de importação nenhuma. */
   manual: boolean;
@@ -51,6 +56,14 @@ export interface Conferida {
 
 const ehLancamento = (e: LancamentoDaConta | Lapide): e is LancamentoDaConta => "manual" in e;
 
+/**
+ * Até quantos dias o mesmo FITID com outra chave ainda é o mesmo lançamento. Entre uma exportação e
+ * outra o banco acerta a data em poucos dias (o Nubank cartão passou 24/11 para 27/11). O Nubank
+ * cartão dá o FITID da compra, não o do lançamento: ele volta na parcela do mês seguinte, no estorno
+ * e nos juros do rotativo, uma semana ou mais depois, e aí é lançamento novo.
+ */
+export const JANELA_DO_FITID_DIAS = 5;
+
 /** Quem a linha encontra primeiro na mesma chave: a manual ainda solta fica por último, para conciliar. */
 function ordem(e: LancamentoDaConta | Lapide): number {
   if (!ehLancamento(e)) return 2;
@@ -65,8 +78,12 @@ const concilia = (e: LancamentoDaConta | Lapide) =>
 
 /**
  * A situação de cada linha, na ordem do arquivo:
- * 1. FITID que a conta já tem: com a mesma chave, repetida; com outra chave e o lançamento vivo,
- *    possível repetida (o banco corrigiu o valor); na lixeira ou em lápide, repetida.
+ * 1. FITID que a conta já tem: com a mesma chave, repetida (vivo, na lixeira ou em lápide). Com
+ *    outra chave, só lançamento cuja chave nenhuma linha ainda sem par tem, o mais perto da data: a
+ *    até `JANELA_DO_FITID_DIAS`, o de mesmo valor é repetida (o banco mudou a data) e o vivo de outro
+ *    valor e mesmo sinal, possível repetida (o banco corrigiu o valor; na lixeira, repetida); mais
+ *    longe, só o de mesmo valor e mesma descrição, como possível repetida. A lápide não guarda a data
+ *    e não casa por FITID com outra chave.
  * 2. Pela chave, como multiconjunto: cada uma das `m` ocorrências que a conta tem absorve uma linha;
  *    absorvida por um lançamento feito à mão ainda solto, a linha o concilia.
  * 3. O que sobrou com o mesmo valor de um lançamento vivo a ±1 dia é possível repetido; o resto, nova.
@@ -87,18 +104,61 @@ export function conferirRepetidos(
     lista.push(e);
     porFitid.set(e.idExterno, lista);
   }
-  // Duas passadas: a de mesma chave primeiro, para a de outra chave não roubar o par de uma
-  // linha seguinte que casa por inteiro.
-  for (const mesmaChave of [true, false]) {
+  // Uma passada por grau de certeza, a mais firme primeiro, para a mais fraca não roubar o par de
+  // uma linha seguinte que casaria melhor: mesma chave; outra chave na janela com o mesmo valor;
+  // na janela com outro valor; fora da janela com o mesmo valor e a mesma descrição. Na outra chave
+  // a lápide não entra: sem a data, ela não separa a mesma transação da parcela seguinte da compra.
+  const distancia = (e: LancamentoDaConta, linha: LinhaParaConferir) =>
+    Math.abs(diasEntre(e.data, linha.data));
+  const passadas: {
+    aceita: (e: LancamentoDaConta | Lapide, linha: LinhaParaConferir) => boolean;
+    situacao: (e: LancamentoDaConta | Lapide, linha: LinhaParaConferir) => Situacao;
+  }[] = [
+    { aceita: (e, linha) => e.impressao === linha.impressao, situacao: () => "repetida" },
+    {
+      aceita: (e, linha) =>
+        ehLancamento(e) &&
+        e.impressao !== linha.impressao &&
+        e.valorCentavos === linha.valorCentavos &&
+        distancia(e, linha) <= JANELA_DO_FITID_DIAS,
+      // O banco mudou a data.
+      situacao: () => "repetida",
+    },
+    {
+      aceita: (e, linha) =>
+        ehLancamento(e) &&
+        e.impressao !== linha.impressao &&
+        Math.sign(e.valorCentavos) === Math.sign(linha.valorCentavos) &&
+        distancia(e, linha) <= JANELA_DO_FITID_DIAS,
+      // O banco corrigiu o valor: o vivo fica para você decidir. O estorno, de sinal trocado, não.
+      situacao: (e) => (ehLancamento(e) && !e.naLixeira ? "possivel_repetida" : "repetida"),
+    },
+    {
+      aceita: (e, linha) =>
+        ehLancamento(e) &&
+        e.impressao !== linha.impressao &&
+        e.valorCentavos === linha.valorCentavos &&
+        normalizarTexto(e.descricao) === normalizarTexto(linha.descricao),
+      // Banco que guarda o FITID e muda a data em mais dias: à vista, desmarcado.
+      situacao: () => "possivel_repetida",
+    },
+  ];
+  for (const [n, { aceita, situacao }] of passadas.entries()) {
+    // Da segunda passada em diante o FITID é fraco: não leva um lançamento cuja chave ainda é de uma
+    // linha sem par (o Inter numera o FITID pela posição no dia, e uma compra nova desloca o Pix).
+    const chavesAbertas = new Set(linhas.filter((_, i) => resultado[i] === null).map((l) => l.impressao));
     linhas.forEach((linha, i) => {
       if (linha.idExterno === null || resultado[i] !== null) return;
-      const mesmo = (porFitid.get(linha.idExterno) ?? []).find(
-        (e) => !usados.has(e.id) && (e.impressao === linha.impressao) === mesmaChave,
+      const candidatos = (porFitid.get(linha.idExterno) ?? []).filter(
+        (e) => !usados.has(e.id) && aceita(e, linha) && (n === 0 || !chavesAbertas.has(e.impressao)),
+      );
+      // O mais perto da data primeiro.
+      const [mesmo] = candidatos.sort(
+        (a, b) => (ehLancamento(a) ? distancia(a, linha) : 0) - (ehLancamento(b) ? distancia(b, linha) : 0),
       );
       if (!mesmo) return;
       usados.add(mesmo.id);
-      const vivoComOutraChave = !mesmaChave && ehLancamento(mesmo) && !mesmo.naLixeira;
-      resultado[i] = { situacao: vivoComOutraChave ? "possivel_repetida" : "repetida", casouCom: mesmo.id };
+      resultado[i] = { situacao: situacao(mesmo, linha), casouCom: mesmo.id };
     });
   }
 
