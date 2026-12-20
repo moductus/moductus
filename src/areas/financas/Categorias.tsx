@@ -99,7 +99,7 @@ export function Categorias({ ir }: { ir: (destino: Destino) => void }) {
   const leitura = useCategorias(canal, mes);
   const [aberto, setAberto] = useState<Aberto | null>(null);
   const [comArquivadas, setComArquivadas] = useState(false);
-  const apagar = useApagarRegra();
+  const apagar = useApagarRegra(leitura.estado === "pronta" ? leitura.dados.regras : null);
   const quemAbriu = useRef<HTMLElement | null>(null);
   // A criada só abre quando chega na lista; até lá o "Nova" continua aberto, esperando.
   const [esperando, setEsperando] = useState<{ tipo: "categoria" | "regra"; id: string } | null>(null);
@@ -266,23 +266,53 @@ export function Categorias({ ir }: { ir: (destino: Destino) => void }) {
 }
 
 /**
+ * As que saem da tela contra a leitura nova: a que a leitura não traz já saiu; a que já tinha saído
+ * e volta foi restaurada por outro caminho e não se esconde mais. A que ainda não saiu fica.
+ */
+function conferirSaindo(
+  saindo: ReadonlyMap<string, boolean>,
+  lidas: readonly RegraCategoria[],
+): ReadonlyMap<string, boolean> {
+  const ids = new Set(lidas.map((r) => r.id));
+  const novo = new Map<string, boolean>();
+  for (const [id, saiu] of saindo) {
+    if (!ids.has(id)) novo.set(id, true);
+    else if (!saiu) novo.set(id, false);
+  }
+  return novo;
+}
+
+/**
  * Apagar a regra com "Desfazer", como as outras lixeiras: ela vai à Lixeira na hora e some da lista
  * sem esperar a releitura; o "Desfazer" (com o foco) a restaura pelo canal, com quem criou e as
  * vezes, e o foco volta ao "Editar" dela quando ela reaparece. Se o serviço recusar, a regra volta à
  * lista (no serviço ela nunca saiu) e a recusa aparece.
  */
-function useApagarRegra() {
+function useApagarRegra(lidas: readonly RegraCategoria[] | null) {
   const [aviso, setAviso] = useAvisoDesfazer();
-  const [saindo, setSaindo] = useState<ReadonlySet<string>>(new Set());
+  // As que saem da tela, e se a releitura já veio sem elas: a que já saiu e volta numa releitura
+  // (restaurada por outro caminho) aparece de novo; acabado o aviso, as que já saíram se esquecem.
+  const [saindo, setSaindo] = useState<ReadonlyMap<string, boolean>>(new Map());
   const [falha, setFalha] = useState<{ padrao: string; mensagem: string } | null>(null);
   const [focar, setFocar] = useState<string | null>(null);
   const mudar = (id: string, sai: boolean) =>
     setSaindo((atual) => {
-      const novo = new Set(atual);
-      if (sai) novo.add(id);
+      const novo = new Map(atual);
+      if (sai) novo.set(id, false);
       else novo.delete(id);
       return novo;
     });
+  // Ajustado no render, quando chega outra leitura ou o aviso muda (como o `sumiu` da área).
+  const [vistas, setVistas] = useState(lidas);
+  if (lidas !== vistas) {
+    setVistas(lidas);
+    if (lidas) setSaindo(conferirSaindo(saindo, lidas));
+  }
+  const [avisoVisto, setAvisoVisto] = useState(aviso);
+  if (aviso !== avisoVisto) {
+    setAvisoVisto(aviso);
+    if (!aviso) setSaindo(new Map([...saindo].filter(([, saiu]) => !saiu)));
+  }
   return {
     aviso,
     falha,

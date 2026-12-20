@@ -526,8 +526,9 @@ export type TotalOrcamento = z.infer<typeof TotalOrcamento>;
 
 /**
  * A sobra prevista do mês em real: a sobra (entradas menos saídas, que já têm as parcelas de compra
- * com data no mês), mais as recorrentes de entrada e menos as de saída e as parcelas de dívida que
- * vencem de hoje até o fim do mês. Mês que já acabou não tem previsão: é a sobra.
+ * com data no mês), mais as datas das recorrentes de entrada no mês que nenhum lançamento pagou e
+ * menos as de saída (as que passaram sem lançamento também) e as parcelas de dívida que vencem de
+ * hoje até o fim do mês. Mês que já acabou não tem previsão: é a sobra.
  */
 export const SobraPrevista = z.object({
   sobraCentavos: Centavos,

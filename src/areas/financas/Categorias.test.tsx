@@ -523,6 +523,21 @@ describe("Categorias e regras · regras", () => {
     expect(linhasDasRegras()).toHaveLength(3);
   });
 
+  it("a regra apagada que volta por outro caminho (a Lixeira) aparece de novo na releitura", async () => {
+    await montar();
+    await clicar(por('[aria-label="Apagar a regra IFOOD"]')!);
+    // A releitura ainda com a regra (antes de o serviço apagar) não a traz de volta.
+    await avisarMudanca(["lancamentos"]);
+    expect(linhasDasRegras()).toHaveLength(3);
+    falso.servidor["financas.regras"] = REGRAS.filter((r) => r.id !== "ifood");
+    await avisarMudanca(["regras"]);
+    expect(linhasDasRegras()).toHaveLength(3);
+    falso.servidor["financas.regras"] = REGRAS;
+    await avisarMudanca(["regras"]);
+    expect(linhasDasRegras()).toHaveLength(4);
+    expect(por('[aria-label="Apagar a regra IFOOD"]')).not.toBeNull();
+  });
+
   it("o Desfazer que o serviço recusa avisa e deixa tentar de novo", async () => {
     falso.servidor["financas.restaurarRegra"] = () => {
       throw new RecusaDoServico("a categoria da regra está na Lixeira");

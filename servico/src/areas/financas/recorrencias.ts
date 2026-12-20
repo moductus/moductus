@@ -59,6 +59,13 @@ export const INTERVALO_MAXIMO = 31;
  * ainda não chegou. A assinatura cancelada há mais tempo não vira sugestão.
  */
 export const SERIE_PARADA_DIAS = 62;
+/**
+ * A primeira data de uma recorrente não tem anterior: a janela em que um lançamento a paga começa
+ * este tanto de dias antes dela, como o maior intervalo de um mês.
+ */
+export const JANELA_SEM_ANTERIOR_DIAS = INTERVALO_MAXIMO;
+/** Até onde se procura a data anterior da regra: um ano, para a anual. */
+const BUSCA_ANTERIOR_DIAS = 366;
 /** As sugestões já respondidas, aceitas ou recusadas, em `vigias_marcas`: uma vez por descrição. */
 export const MARCA_RESPONDIDAS = "tula.recorrencias_respondidas";
 
@@ -257,7 +264,7 @@ interface LinhaRecorrencia {
   moeda: string | null;
 }
 
-/** Uma data em que a recorrente deve cair, com o valor estimado com sinal. */
+/** Uma data em que a recorrente deve cair e que nenhum lançamento pagou, com o valor estimado com sinal. */
 export interface RecorrentePrevista {
   recorrenteId: string;
   dia: string;
@@ -283,6 +290,19 @@ const SELECT_RECORRENCIA = `
          r.atualizado_em, c.moeda
     FROM recorrencias AS r
     LEFT JOIN contas AS c ON c.id = r.conta_id AND c.apagado_em IS NULL`;
+
+/** O lançamento como a conciliação da previsão o lê: na moeda da conta. */
+export interface LancamentoParaConciliar {
+  id: string;
+  contaId: string;
+  data: string;
+  descricao: string;
+  descricaoOriginal: string | null;
+  valorCentavos: number;
+  moeda: string;
+  categoriaId: string | null;
+  recorrenciaId: string | null;
+}
 
 /** `recorrencias` (migração 031) e os lançamentos que a detecção lê (030). */
 export class RepositorioRecorrencias {
@@ -396,6 +416,26 @@ export class RepositorioRecorrencias {
       .all(inicio, fim) as unknown as LancamentoParaDetectar[];
   }
 
+  /**
+   * Os lançamentos vivos de `inicio` a `fim` que podem pagar uma data de recorrente: fora as
+   * transferências, as parcelas de compra e os pagamentos de dívida (a previsão conta as parcelas à
+   * parte). Contas arquivadas entram: o que foi pago por elas foi pago.
+   */
+  paraConciliar(inicio: string, fim: string): LancamentoParaConciliar[] {
+    return this.db
+      .prepare(
+        `SELECT l.id, l.conta_id AS contaId, l.data, l.descricao, l.descricao_original AS descricaoOriginal,
+                l.valor_centavos AS valorCentavos, c.moeda, l.categoria_id AS categoriaId,
+                l.recorrencia_id AS recorrenciaId
+           FROM lancamentos AS l
+           JOIN contas AS c ON c.id = l.conta_id AND c.apagado_em IS NULL
+          WHERE l.apagado_em IS NULL AND l.data BETWEEN ? AND ?
+            AND l.transferencia_id IS NULL AND l.parcela_total IS NULL AND l.divida_id IS NULL
+          ORDER BY l.data, l.id`,
+      )
+      .all(inicio, fim) as unknown as LancamentoParaConciliar[];
+  }
+
   /** Por `SAVEPOINT`, não `BEGIN`: a área pode ser chamada de dentro de outra transação. */
   transacao<T>(fazer: () => T): T {
     this.db.exec("SAVEPOINT recorrencias");
@@ -409,6 +449,34 @@ export class RepositorioRecorrencias {
       throw erro;
     }
   }
+}
+
+// ---------- Conciliação da previsão ----------
+
+/**
+ * O lançamento paga uma data da recorrente: o ligado a ela paga; o ligado a outra, não. Fora isso, na
+ * mesma moeda, no mesmo sentido e na mesma conta (quando a recorrente tem conta), com a descrição
+ * (ou a original do extrato) de chave igual à da recorrente ou, sem ela, na mesma categoria com o
+ * valor a até 10% do da recorrente.
+ */
+function pagaPor(l: LinhaRecorrencia, moeda: string, x: LancamentoParaConciliar): boolean {
+  if (x.recorrenciaId !== null) return x.recorrenciaId === l.id;
+  if (x.moeda !== moeda) return false;
+  if (Math.sign(x.valorCentavos) !== Math.sign(l.valor_centavos)) return false;
+  if (l.conta_id !== null && x.contaId !== l.conta_id) return false;
+  const chave = chaveDescricao(l.descricao);
+  if (
+    chave !== "" &&
+    (chaveDescricao(x.descricao) === chave ||
+      (x.descricaoOriginal !== null && chaveDescricao(x.descricaoOriginal) === chave))
+  ) {
+    return true;
+  }
+  return (
+    l.categoria_id !== null &&
+    x.categoriaId === l.categoria_id &&
+    valoresPerto([x.valorCentavos, l.valor_centavos])
+  );
 }
 
 // ---------- Serviço ----------
@@ -628,28 +696,61 @@ export class ServicoRecorrencias {
   }
 
   /**
-   * Cada data das recorrentes ativas de `inicio` a `fim`, inclusive, com o valor estimado com sinal
-   * (a de entrada, positivo) e a moeda da conta (real, sem conta): a previsão do resto do mês.
+   * Cada data das recorrentes ativas de `inicio` a `fim`, inclusive, que nenhum lançamento pagou,
+   * com o valor estimado com sinal (a de entrada, positivo) e a moeda da conta (real, sem conta): a
+   * previsão do mês. A data conta como paga pelo lançamento vivo da janela dela (da data anterior da
+   * regra, exclusive, até ela; sem anterior, 31 dias) que bate com a recorrente (`pagaPor`), o mais
+   * perto da data; cada lançamento paga no máximo uma data. A data que já passou sem lançamento
+   * continua prevista.
    */
   previstas(inicio: string, fim: string): RecorrentePrevista[] {
     if (fim < inicio) return [];
     const hoje = this.hoje();
-    const previstas: RecorrentePrevista[] = [];
+    const recorrentes: { linha: LinhaRecorrencia; datas: { dia: string; desde: string }[] }[] = [];
+    let desdeTodas = inicio;
     for (const l of this.repo.listar()) {
       if (l.ativa === 0) continue;
       const ancora = l.proxima_em ?? primeiraOcorrencia(l.regra, hoje);
       if (ancora === null) continue;
       const maximo = diasEntre(inicio, fim) + 1;
-      for (const dia of diasNoIntervalo(l.regra, ancora, inicio, fim, maximo).ocorrencias) {
-        previstas.push({
-          recorrenteId: l.id,
-          dia,
-          valorCentavos: l.valor_centavos,
-          moeda: l.moeda ?? MOEDA_PADRAO,
-        });
+      const dias = diasNoIntervalo(l.regra, ancora, inicio, fim, maximo).ocorrencias;
+      if (dias.length === 0) continue;
+      const antes = diasNoIntervalo(
+        l.regra,
+        ancora,
+        somarDias(dias[0]!, -BUSCA_ANTERIOR_DIAS),
+        somarDias(dias[0]!, -1),
+      ).ocorrencias.at(-1);
+      let anterior = antes ?? somarDias(dias[0]!, -JANELA_SEM_ANTERIOR_DIAS);
+      const datas = dias.map((dia) => {
+        const data = { dia, desde: anterior };
+        anterior = dia;
+        return data;
+      });
+      if (datas[0]!.desde < desdeTodas) desdeTodas = datas[0]!.desde;
+      recorrentes.push({ linha: l, datas });
+    }
+    if (recorrentes.length === 0) return [];
+
+    const lancamentos = this.repo.paraConciliar(somarDias(desdeTodas, 1), fim);
+    const usados = new Set<string>();
+    const previstas: RecorrentePrevista[] = [];
+    for (const { linha, datas } of recorrentes) {
+      const moeda = linha.moeda ?? MOEDA_PADRAO;
+      for (const { dia, desde } of datas) {
+        const pago = lancamentos
+          .filter((x) => !usados.has(x.id) && x.data > desde && x.data <= dia && pagaPor(linha, moeda, x))
+          .sort((a, b) => diasEntre(a.data, dia) - diasEntre(b.data, dia) || a.id.localeCompare(b.id))[0];
+        if (pago) {
+          usados.add(pago.id);
+          continue;
+        }
+        previstas.push({ recorrenteId: linha.id, dia, valorCentavos: linha.valor_centavos, moeda });
       }
     }
-    return previstas;
+    return previstas.sort(
+      (a, b) => a.dia.localeCompare(b.dia) || a.recorrenteId.localeCompare(b.recorrenteId),
+    );
   }
 
   // ----- Apoio -----

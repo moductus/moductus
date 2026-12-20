@@ -247,10 +247,11 @@ export class ServicoRelatorios {
   // ----- Apoio -----
 
   /**
-   * A sobra do mês em real e o que ainda vem até o fim dele, de hoje (ou do primeiro dia, num mês que
-   * ainda não chegou) em diante: as recorrentes de entrada somam; as de saída e as parcelas das
-   * dívidas em aberto descontam. As parcelas das compras já são lançamentos com data no mês e estão
-   * na sobra. Mês que já acabou não tem previsão.
+   * A sobra do mês em real e o que ainda vem até o fim dele: as datas das recorrentes no mês que
+   * nenhum lançamento pagou (as que já passaram sem lançamento também) somam, as de entrada, ou
+   * descontam, as de saída; as parcelas das dívidas em aberto de hoje (ou do primeiro dia, num mês
+   * que ainda não chegou) em diante descontam. As parcelas das compras já são lançamentos com data no
+   * mês e estão na sobra. Mês que já acabou não tem previsão.
    */
   private sobraPrevista(mes: string, hoje: string, sobraCentavos: number): SobraPrevista {
     const { inicio, fim } = periodoDoMes(mes);
@@ -258,7 +259,7 @@ export class ServicoRelatorios {
     let entradas = 0;
     let aVencer = 0;
     if (de <= fim) {
-      for (const p of this.deps.recorrencias.previstas(de, fim)) {
+      for (const p of this.deps.recorrencias.previstas(inicio, fim)) {
         if (p.moeda !== MOEDA_PADRAO) continue;
         if (p.valorCentavos > 0) entradas += p.valorCentavos;
         else aVencer -= p.valorCentavos;
