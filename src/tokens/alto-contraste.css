@@ -41,6 +41,8 @@
   .orc-linha[data-aberta] .orc-abrir,
   .rec-linha[data-aberta] .rec-abrir,
   .rel-linha[data-aberta] .rel-abrir,
+  .imp-repetido[data-aberta] .imp-repetido-abrir,
+  .imp-etapa[data-estado="atual"] .imp-etapa-numero,
   li[data-aberta] > .cat-linha,
   .cat-regra[data-aberta],
   .fatura-item[aria-pressed="true"],
@@ -62,6 +64,7 @@
   .contas-linha[data-aberta] .contas-abrir *,
   .rec-linha[data-aberta] .rec-abrir *,
   .rel-linha[data-aberta] .rel-abrir *,
+  .imp-repetido[data-aberta] .imp-repetido-abrir *,
   li[data-aberta] > .cat-linha *,
   .cat-regra[data-aberta] *,
   .fatura-item[aria-pressed="true"] *,
@@ -89,6 +92,10 @@
   }
 
   .uso-opcao[data-marcada="true"],
+  .imp-extrato[data-marcada],
+  .imp-decide-opcao[data-marcada],
+  .imp-alvo[data-sobre],
+  .imp-csv-tipo:not([data-ignorada]) select,
   .inicio-editar-bloco[data-selecionado] {
     border-color: Highlight;
     outline: var(--espessura-borda) solid Highlight;
@@ -134,12 +141,14 @@
   }
 
   .progresso,
-  .comp-trilho {
+  .comp-trilho,
+  .imp-trilho {
     border: var(--espessura-borda) solid CanvasText;
   }
 
   .progresso-barra,
-  .comp-trilho::after {
+  .comp-trilho::after,
+  .imp-trilho::after {
     forced-color-adjust: none;
     background: Highlight;
   }
@@ -155,6 +164,7 @@
   .fatura-ponto,
   .lanc-parcelas-segmento[data-estado="antes"],
   .rel-coluna-barra,
+  .imp-etapa + .imp-etapa::before,
   .comp-ilegivel > span {
     forced-color-adjust: none;
     background: CanvasText;

@@ -1,4 +1,4 @@
-import type { Conta, Divida, Plano } from "@moductus/contrato";
+import type { AutorizacaoArquivo, Conta, Divida, Plano } from "@moductus/contrato";
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { BarraOrcamento } from "../../componentes/BarraOrcamento.tsx";
 import { Botao } from "../../componentes/Botao.tsx";
@@ -16,6 +16,7 @@ import { LeituraPendente } from "../FaixaNuno.tsx";
 import { EstadoVazio, Pagina } from "../Pagina.tsx";
 import { useAgora } from "../tempo.ts";
 import { AlvoDeArquivo } from "./AlvoDeArquivo.tsx";
+import { entregarExtrato } from "./importar.ts";
 import {
   diaEMesCurto,
   mesDoDia,
@@ -87,6 +88,13 @@ export function VisaoDoMes({ ir }: { ir: Ir }) {
     botaoNovo.current?.focus();
   }, [novo]);
 
+  // O extrato solto ou escolhido aqui segue para a importação, que o lê ao abrir.
+  const levarExtrato = (autorizacao: AutorizacaoArquivo) => {
+    if (autorizacao.finalidade !== "extrato") return;
+    entregarExtrato(autorizacao);
+    ir({ area: "financas", secao: "importar" });
+  };
+
   const dados = leitura.estado === "pronta" ? leitura.dados : leitura.ultimos;
   const semConta = dados !== null && !dados.contas.some((c) => c.ativa);
   const vazio = leitura.estado === "pronta" && semConta;
@@ -112,7 +120,7 @@ export function VisaoDoMes({ ir }: { ir: Ir }) {
               </>
             }
           />
-          <AlvoDeArquivo />
+          <AlvoDeArquivo aoAutorizar={levarExtrato} />
         </Pagina>
       </div>
     );
@@ -159,7 +167,7 @@ export function VisaoDoMes({ ir }: { ir: Ir }) {
                 <DividasEPlanos dados={leitura.dados} hoje={hoje} ir={ir} />
                 <Contas dados={leitura.dados} fuso={fuso} hoje={hoje} ir={ir} />
               </div>
-              <AlvoDeArquivo />
+              <AlvoDeArquivo aoAutorizar={levarExtrato} />
             </div>
           ) : (
             <LeituraPendente

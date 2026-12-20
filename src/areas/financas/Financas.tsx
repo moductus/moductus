@@ -5,6 +5,7 @@ import { EstadoVazio, Pagina } from "../Pagina.tsx";
 import { Categorias } from "./Categorias.tsx";
 import { Comprovante } from "./Comprovante.tsx";
 import { Contas } from "./Contas.tsx";
+import { ImportarExtrato } from "./ImportarExtrato.tsx";
 import { Lancamentos } from "./Lancamentos.tsx";
 import { Orcamento } from "./Orcamento.tsx";
 import { Recorrentes } from "./Recorrentes.tsx";
@@ -62,6 +63,8 @@ export function Financas({ secao, ir }: PropsFinancas) {
         <Recorrentes />
       ) : ativa === "relatorios" ? (
         <Relatorios ir={ir} />
+      ) : ativa === "importar" ? (
+        <ImportarExtrato ir={ir} />
       ) : (
         <div className="financas-conteudo">
           <Pagina titulo={nomeDaSecao(ativa)} rotulo="Finanças">

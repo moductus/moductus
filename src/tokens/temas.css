@@ -447,6 +447,14 @@
   --largura-col-media-rel: 100px;
   --altura-linha-rel: 34px;
   --altura-grafico-rel: 136px;
+  /* Finanças · importar extrato (ExtratoColunas.dc.html, ExtratoRevisar.dc.html): a coluna da
+     direita de 300, a revisão com data de 70, categoria de 170 e valor de 110, e cada coluna do
+     CSV com pelo menos 110 */
+  --largura-lado-importar: 300px;
+  --largura-col-data-importar: 70px;
+  --largura-col-categoria-importar: 170px;
+  --largura-col-valor-importar: 110px;
+  --largura-min-col-csv: 110px;
 }
 
 /* Menos animação no Windows: pela mídia do WebView ou pelo "Efeitos de animação" que a casca
