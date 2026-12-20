@@ -105,6 +105,60 @@ describe("conferirRepetidos", () => {
     ]);
   });
 
+  test("FITID com outra chave e o mesmo valor, a poucos dias: o banco mudou a data, é repetido", () => {
+    const r = conferirRepetidos(
+      [linha("k27", "2026-11-27", -3599, "GOOGLE"), linha("k07", "2026-12-07", -800, "CONV")],
+      [
+        lancamento("google", "k24", { idExterno: "GOOGLE", data: "2026-11-24", valorCentavos: -3599 }),
+        lancamento("conv", "k01", { idExterno: "CONV", data: "2026-12-01", valorCentavos: -800 }),
+      ],
+      [],
+    );
+    // A três dias é a mesma; a seis, não (e o mesmo valor a ±1 dia também não está).
+    expect(r).toEqual([
+      { situacao: "repetida", casouCom: "google" },
+      { situacao: "nova", casouCom: null },
+    ]);
+    expect(
+      conferirRepetidos(
+        [linha("k06", "2026-12-06", -800, "CONV")],
+        [lancamento("conv", "k01", { idExterno: "CONV", data: "2026-12-01", valorCentavos: -800 })],
+        [],
+      ),
+    ).toEqual([{ situacao: "repetida", casouCom: "conv" }]);
+    // Outro valor perto da data: o banco corrigiu o valor, você decide.
+    expect(
+      conferirRepetidos(
+        [linha("k06", "2026-12-06", -850, "CONV")],
+        [lancamento("conv", "k01", { idExterno: "CONV", data: "2026-12-01", valorCentavos: -800 })],
+        [],
+      ),
+    ).toEqual([{ situacao: "possivel_repetida", casouCom: "conv" }]);
+  });
+
+  test("FITID da compra no Nubank cartão: a parcela do mês seguinte, o estorno e os juros são novos", () => {
+    const parcela = lancamento("parcela-2", "p2", {
+      idExterno: "COMPRA",
+      data: "2026-11-01",
+      valorCentavos: -3331,
+    });
+    const pendente = lancamento("pendente", "vp", {
+      idExterno: "ROT",
+      data: "2026-11-09",
+      valorCentavos: -42821,
+    });
+    const r = conferirRepetidos(
+      [
+        linha("p3", "2026-12-15", -3331, "COMPRA"),
+        linha("est", "2026-11-28", 6666, "COMPRA"),
+        linha("juros", "2026-11-17", -1693, "ROT"),
+      ],
+      [parcela, pendente],
+      [],
+    );
+    expect(situacoes(r)).toEqual(["nova", "nova", "nova"]);
+  });
+
   test("o FITID nunca é a única regra: FITID novo com a chave que a conta tem é repetido", () => {
     const r = conferirRepetidos(
       [linha("k", "2026-10-01", -100, "NOVO")],

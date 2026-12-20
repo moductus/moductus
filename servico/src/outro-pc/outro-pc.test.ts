@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { CONFIG_PADRAO, Manifesto, VERSAO_FORMATO, type Config, type EstadoConfig } from "@moductus/contrato";
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { afterEach, describe, expect, test } from "vitest";
+import { PERFIS_DE_FABRICA } from "../areas/financas/importacao/perfis/index.ts";
 import { abrirBanco } from "../banco/conexao.ts";
 import { vigiarCotacao } from "../cambio/cambio.ts";
 import { RepositorioConfig, ServicoConfig, type AplicadorNativo } from "../config/config.ts";
@@ -174,7 +175,8 @@ describe("levar para outro PC: só configurações", () => {
     expect(ler("rotinas").map((r) => r.id)).toEqual(["briefing", "fechamento"]);
     expect(ler("categorias").map((c) => c.id)).toContain("mercado");
     expect(ler("regras_categoria")).toEqual([]);
-    expect(ler("perfis_importacao")).toEqual([]);
+    // Só os de fábrica, que vão como os agentes de fábrica: o mesmo id em todo PC.
+    expect(ler("perfis_importacao").map((p) => p.id)).toEqual(PERFIS_DE_FABRICA.map((p) => p.id).sort());
     for (const nome of Object.keys(conteudo)) {
       expect(strFromU8(conteudo[nome]!), nome).not.toContain("moductus:");
     }

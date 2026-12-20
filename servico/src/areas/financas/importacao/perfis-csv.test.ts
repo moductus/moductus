@@ -50,7 +50,7 @@ describe("perfil do usuário", () => {
     expect(
       db
         .prepare(
-          "SELECT banco, tipo_conta, formato, separador, formato_data, formato_decimal, codificacao, de_fabrica, origem FROM perfis_importacao",
+          "SELECT banco, tipo_conta, formato, separador, formato_data, formato_decimal, codificacao, de_fabrica, origem FROM perfis_importacao WHERE de_fabrica = 0",
         )
         .all(),
     ).toEqual([
@@ -92,7 +92,11 @@ describe("perfil do usuário", () => {
     relogio.agora = new Date("2026-11-22T12:00:00.000Z");
     const segundo = perfis.salvar({ ...confirmado(), banco: "Cooperativa Sul" });
     expect(segundo.id).toBe(primeiro.id);
-    expect(db.prepare("SELECT id, banco, tipo_conta, atualizado_em FROM perfis_importacao").all()).toEqual([
+    expect(
+      db
+        .prepare("SELECT id, banco, tipo_conta, atualizado_em FROM perfis_importacao WHERE de_fabrica = 0")
+        .all(),
+    ).toEqual([
       {
         id: primeiro.id,
         banco: "Cooperativa Sul",
@@ -123,7 +127,11 @@ describe("perfil do usuário", () => {
     // Salvar de novo o de cartão atualiza só ele.
     perfis.salvar({ ...base, banco: "Cooperativa Cartão", tipoConta: "cartao" });
     expect(
-      db.prepare("SELECT id, banco, tipo_conta FROM perfis_importacao ORDER BY tipo_conta").all(),
+      db
+        .prepare(
+          "SELECT id, banco, tipo_conta FROM perfis_importacao WHERE de_fabrica = 0 ORDER BY tipo_conta",
+        )
+        .all(),
     ).toEqual([
       { id: cartao.id, banco: "Cooperativa Cartão", tipo_conta: "cartao" },
       { id: conta.id, banco: "Cooperativa", tipo_conta: "conta" },

@@ -247,9 +247,11 @@ describe("configuração × dado", () => {
     expect(categorias).toContain("transferencia");
     expect(categorias).not.toContain("cat-apagada");
     expect(tabelas.get("regras_categoria")?.map((r) => r.id)).toEqual(["rc1"]);
-    expect(tabelas.get("perfis_importacao")).toEqual([
+    const perfis = tabelas.get("perfis_importacao") ?? [];
+    expect(perfis.filter((p) => p.de_fabrica === 0)).toEqual([
       expect.objectContaining({ id: "pi1", banco: "meu-banco", mapeamento: '{"data":0}' }),
     ]);
+    expect(perfis.filter((p) => p.de_fabrica === 1).length).toBeGreaterThan(0);
     expect(tabelas.has("contas")).toBe(false);
     expect(EXPORTACAO.contas).toBe("dado");
     expect(linhasQueViajam(db, "contas").map((c) => c.id)).toEqual(["ct1"]);

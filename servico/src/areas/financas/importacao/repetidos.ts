@@ -51,6 +51,14 @@ export interface Conferida {
 
 const ehLancamento = (e: LancamentoDaConta | Lapide): e is LancamentoDaConta => "manual" in e;
 
+/**
+ * Até quantos dias o mesmo FITID com outra chave ainda é o mesmo lançamento. Entre uma exportação e
+ * outra o banco acerta a data em poucos dias (o Nubank cartão passou 24/11 para 27/11). O Nubank
+ * cartão dá o FITID da compra, não o do lançamento: ele volta na parcela do mês seguinte, no estorno
+ * e nos juros do rotativo, uma semana ou mais depois, e aí é lançamento novo.
+ */
+export const JANELA_DO_FITID_DIAS = 5;
+
 /** Quem a linha encontra primeiro na mesma chave: a manual ainda solta fica por último, para conciliar. */
 function ordem(e: LancamentoDaConta | Lapide): number {
   if (!ehLancamento(e)) return 2;
@@ -65,8 +73,10 @@ const concilia = (e: LancamentoDaConta | Lapide) =>
 
 /**
  * A situação de cada linha, na ordem do arquivo:
- * 1. FITID que a conta já tem: com a mesma chave, repetida; com outra chave e o lançamento vivo,
- *    possível repetida (o banco corrigiu o valor); na lixeira ou em lápide, repetida.
+ * 1. FITID que a conta já tem: com a mesma chave, repetida. Com outra chave, só a até
+ *    `JANELA_DO_FITID_DIAS` da data: o vivo de outro valor é possível repetida (o banco corrigiu o
+ *    valor), o de mesmo valor é repetida (o banco mudou a data); na lixeira ou em lápide, repetida.
+ *    A lápide não guarda a data e casa a qualquer distância.
  * 2. Pela chave, como multiconjunto: cada uma das `m` ocorrências que a conta tem absorve uma linha;
  *    absorvida por um lançamento feito à mão ainda solto, a linha o concilia.
  * 3. O que sobrou com o mesmo valor de um lançamento vivo a ±1 dia é possível repetido; o resto, nova.
@@ -93,12 +103,18 @@ export function conferirRepetidos(
     linhas.forEach((linha, i) => {
       if (linha.idExterno === null || resultado[i] !== null) return;
       const mesmo = (porFitid.get(linha.idExterno) ?? []).find(
-        (e) => !usados.has(e.id) && (e.impressao === linha.impressao) === mesmaChave,
+        (e) =>
+          !usados.has(e.id) &&
+          (mesmaChave
+            ? e.impressao === linha.impressao
+            : e.impressao !== linha.impressao &&
+              (!ehLancamento(e) || Math.abs(diasEntre(e.data, linha.data)) <= JANELA_DO_FITID_DIAS)),
       );
       if (!mesmo) return;
       usados.add(mesmo.id);
-      const vivoComOutraChave = !mesmaChave && ehLancamento(mesmo) && !mesmo.naLixeira;
-      resultado[i] = { situacao: vivoComOutraChave ? "possivel_repetida" : "repetida", casouCom: mesmo.id };
+      const valorCorrigido =
+        !mesmaChave && ehLancamento(mesmo) && !mesmo.naLixeira && mesmo.valorCentavos !== linha.valorCentavos;
+      resultado[i] = { situacao: valorCorrigido ? "possivel_repetida" : "repetida", casouCom: mesmo.id };
     });
   }
 
