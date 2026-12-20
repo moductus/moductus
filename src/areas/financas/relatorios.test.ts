@@ -180,19 +180,31 @@ describe("os lançamentos da resposta", () => {
     descricao: string,
     valorCentavos: number,
     extra: Partial<Lancamento> = {},
-  ) => ({ id, descricao, valorCentavos, transferenciaId: null, moeda: "BRL", ...extra }) as Lancamento;
+  ) =>
+    ({
+      id,
+      descricao,
+      valorCentavos,
+      transferenciaId: null,
+      categoriaId: null,
+      moeda: "BRL",
+      ...extra,
+    }) as Lancamento;
 
   it("a lista e o onde levam só o que a soma leva: saída em real, fora transferência", () => {
+    const categorias = [...CATEGORIAS, categoria("entre-contas", "Transferência", { tipo: "transferencia" })];
     const lista = [
-      lancamento("a", "Mercado do bairro", -10_000),
+      lancamento("a", "Mercado do bairro", -10_000, { categoriaId: "mercado" }),
       lancamento("b", "MERCADO DO BAIRRO", -5_000),
       lancamento("c", "Atacarejo", -20_000),
       lancamento("d", "Mercado do bairro", 3_000),
       lancamento("e", "Transferência", -50_000, { transferenciaId: "t" }),
       lancamento("f", "Whole Foods", -1_000, { moeda: "USD" }),
+      // O Pix importado que a pessoa pôs numa categoria de transferência: o serviço não soma.
+      lancamento("g", "Pix para a poupança", -30_000, { categoriaId: "entre-contas" }),
     ];
-    expect(somados(lista).map((l) => l.id)).toEqual(["a", "b", "c"]);
-    expect(ondeFoi(lista)).toEqual([
+    expect(somados(lista, categorias).map((l) => l.id)).toEqual(["a", "b", "c"]);
+    expect(ondeFoi(lista, categorias)).toEqual([
       { descricao: "Atacarejo", vezes: 1, gastoCentavos: 20_000 },
       { descricao: "Mercado do bairro", vezes: 2, gastoCentavos: 15_000 },
     ]);

@@ -268,8 +268,9 @@ export function numerosDasRecorrentes(
 ): NumerosRecorrentes {
   const grupos = gruposDasRecorrentes(recorrentes, contas, hoje);
   const ativas = recorrentes.filter((r) => r.ativa);
+  // A ativa cuja regra não tem mais datas não cai em mês nenhum.
   const porMes = ativas
-    .filter((r) => ehSaidaEmReal(r, contas))
+    .filter((r) => r.proximaEm !== null && ehSaidaEmReal(r, contas))
     .reduce((t, r) => t - r.valorCentavos * vezesPorMes(r.regra), 0);
   return {
     porMesCentavos: Math.round(porMes),

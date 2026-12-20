@@ -1,4 +1,4 @@
-import type { GastoCom, OrcamentoMes } from "@moductus/contrato";
+import type { Categoria, GastoCom, Lancamento, OrcamentoMes } from "@moductus/contrato";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Botao } from "../../componentes/Botao.tsx";
 import { Cartao } from "../../componentes/Cartao.tsx";
@@ -138,6 +138,9 @@ export function Relatorios({ ir }: { ir: Ir }) {
   const mesAnterior = periodo.mes === null ? null : mesVizinho(periodo.mes, -1);
   const gasto = useGastoCom(canal, pedido, mesAnterior, versao);
 
+  // A pergunta apagada (ou sem categoria que bata) fecha o painel da resposta, sem tirar o foco do campo.
+  if (aberto?.tipo === "gasto" && pedido === null) setAberto(null);
+
   const trocarMes = (delta: number) => {
     const novo = mesVizinho(mesAtual, delta);
     setMes(novo === mesDeHoje ? null : novo);
@@ -233,10 +236,11 @@ export function Relatorios({ ir }: { ir: Ir }) {
           aoFechar={fechar}
         />
       )}
-      {aberto?.tipo === "gasto" && pedido && gasto.resposta && (
+      {aberto?.tipo === "gasto" && (
         <DetalheGasto
           pergunta={pergunta}
-          resposta={gasto.resposta.resposta}
+          resposta={gasto.resposta?.resposta ?? null}
+          categorias={categorias}
           hoje={hoje}
           versao={versao}
           aoFechar={fechar}
@@ -709,7 +713,7 @@ function DetalheCategoria({
     orcamento && orcamento !== "falhou"
       ? (orcamento.linhas.find((l) => l.categoriaId === categoriaId) ?? null)
       : null;
-  const onde = lancamentos.itens ? ondeFoi(lancamentos.itens).slice(0, 5) : null;
+  const onde = lancamentos.itens ? ondeFoi(lancamentos.itens, dados.categorias).slice(0, 5) : null;
 
   return (
     <PainelDetalhe rotulo="Uma categoria" alto={`Relatórios · ${nome}`} aoFechar={aoFechar}>
@@ -783,75 +787,113 @@ function DetalheCategoria({
 
 // ---------- A resposta, mês a mês e linha a linha ----------
 
+/**
+ * A resposta mês a mês e linha a linha. O painel fica aberto enquanto a pergunta muda: com a resposta
+ * nova a caminho, "Somando…" no lugar, e o foco continua onde a pessoa está escrevendo.
+ */
 function DetalheGasto({
   pergunta: p,
   resposta,
+  categorias,
   hoje,
   versao,
   aoFechar,
 }: {
   pergunta: Pergunta;
-  resposta: GastoCom;
+  resposta: GastoCom | null;
+  categorias: readonly Categoria[];
   hoje: string;
   versao: number;
   aoFechar: () => void;
 }) {
   const canal = useCanal(useServico({ silencioso: true }));
   const filtro =
-    resposta.categoriaId !== null ? { categoriaId: resposta.categoriaId } : { texto: resposta.texto ?? "" };
+    resposta === null
+      ? null
+      : resposta.categoriaId !== null
+        ? { categoriaId: resposta.categoriaId }
+        : { texto: resposta.texto ?? "" };
   const lancamentos = useLancamentosDoPedido(
     canal,
-    { inicio: resposta.inicio, fim: resposta.fim, ...filtro, limite: 500 },
+    resposta && filtro ? { inicio: resposta.inicio, fim: resposta.fim, ...filtro, limite: 500 } : null,
     versao,
   );
-  const lista = lancamentos.itens ? somados(lancamentos.itens) : null;
+  const lista = lancamentos.itens ? somados(lancamentos.itens, categorias) : null;
   const alto = useFocoAoAbrir<HTMLDivElement>();
-  const maior = Math.max(1, ...resposta.porMes.map((m) => m.gastoCentavos));
   return (
     <PainelDetalhe rotulo="Quanto gastei com" alto="Relatórios · quanto gastei com" aoFechar={aoFechar}>
       <div className="rel-detalhe">
-        <div className="rel-resposta" ref={alto} tabIndex={-1}>
-          <Valor className="rel-resposta-valor" centavos={resposta.gastoCentavos} />
-          <span className="rel-resposta-texto">
-            {doQue(p)} {noPeriodo(p.periodo, hoje)}, em{" "}
-            {plural(resposta.lancamentos, "lançamento", "lançamentos")}.
-          </span>
-        </div>
-        <section className="rel-por-mes" aria-label="Por mês">
-          <span className="rel-rot">Por mês</span>
-          <ul className="rel-barras">
-            {resposta.porMes.map((m) => (
-              <li key={m.mes} className="rel-barra-linha">
-                <span>{maiuscula(nomeDoMes(m.mes))}</span>
-                <Progresso rotulo={`Em ${nomeDoMes(m.mes)}`} valor={m.gastoCentavos} maximo={maior} />
-                <Valor className="rel-num" centavos={m.gastoCentavos} />
-              </li>
-            ))}
-          </ul>
-        </section>
-        <section className="rel-onde" aria-label="Lançamentos">
-          <span className="rel-rot">Lançamentos</span>
-          {lancamentos.erro ? (
-            <ErroComTentar
-              texto="Não consegui ler os lançamentos agora."
-              tentarDeNovo={lancamentos.tentarDeNovo}
-            />
-          ) : lista === null ? (
-            <p className="rel-rot">Lendo…</p>
+        <div className="rel-resposta" ref={alto} tabIndex={-1} aria-live="polite">
+          {resposta === null ? (
+            p.erro ? (
+              <ErroComTentar texto="Não consegui responder agora." tentarDeNovo={p.tentarDeNovo} />
+            ) : (
+              <span className="rel-rot">Somando…</span>
+            )
           ) : (
-            <ul className="rel-onde-lista">
-              {lista.map((l) => (
-                <li key={l.id} className="rel-onde-linha">
-                  <span className="rel-num">{diaEMes(l.data)}</span>
-                  <TextoSensivel className="rel-onde-nome">{l.descricao}</TextoSensivel>
-                  <Valor className="rel-num" centavos={-l.valorCentavos} />
-                </li>
-              ))}
-            </ul>
+            <>
+              <Valor className="rel-resposta-valor" centavos={resposta.gastoCentavos} />
+              <span className="rel-resposta-texto">
+                {doQue(p)} {noPeriodo(p.periodo, hoje)}, em{" "}
+                {plural(resposta.lancamentos, "lançamento", "lançamentos")}.
+              </span>
+            </>
           )}
-        </section>
+        </div>
+        {resposta !== null && (
+          <RespostaPorLinha resposta={resposta} lista={lista} lancamentos={lancamentos} />
+        )}
         <p className="rel-rot">A Tula responde a mesma pergunta na conversa, com a mesma conta.</p>
       </div>
     </PainelDetalhe>
+  );
+}
+
+function RespostaPorLinha({
+  resposta,
+  lista,
+  lancamentos,
+}: {
+  resposta: GastoCom;
+  lista: Lancamento[] | null;
+  lancamentos: { erro: boolean; tentarDeNovo: () => void };
+}) {
+  const maior = Math.max(1, ...resposta.porMes.map((m) => m.gastoCentavos));
+  return (
+    <>
+      <section className="rel-por-mes" aria-label="Por mês">
+        <span className="rel-rot">Por mês</span>
+        <ul className="rel-barras">
+          {resposta.porMes.map((m) => (
+            <li key={m.mes} className="rel-barra-linha">
+              <span>{maiuscula(nomeDoMes(m.mes))}</span>
+              <Progresso rotulo={`Em ${nomeDoMes(m.mes)}`} valor={m.gastoCentavos} maximo={maior} />
+              <Valor className="rel-num" centavos={m.gastoCentavos} />
+            </li>
+          ))}
+        </ul>
+      </section>
+      <section className="rel-onde" aria-label="Lançamentos">
+        <span className="rel-rot">Lançamentos</span>
+        {lancamentos.erro ? (
+          <ErroComTentar
+            texto="Não consegui ler os lançamentos agora."
+            tentarDeNovo={lancamentos.tentarDeNovo}
+          />
+        ) : lista === null ? (
+          <p className="rel-rot">Lendo…</p>
+        ) : (
+          <ul className="rel-onde-lista">
+            {lista.map((l) => (
+              <li key={l.id} className="rel-onde-linha">
+                <span className="rel-num">{diaEMes(l.data)}</span>
+                <TextoSensivel className="rel-onde-nome">{l.descricao}</TextoSensivel>
+                <Valor className="rel-num" centavos={-l.valorCentavos} />
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+    </>
   );
 }

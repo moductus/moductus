@@ -443,6 +443,35 @@ describe("Finanças · relatórios", () => {
     expect(document.activeElement).toBe(botao("Ver os 2"));
   });
 
+  it("com o painel da resposta aberto, mudar a pergunta não tira o foco do campo", async () => {
+    await montar();
+    await clicar(todos('[role="radio"]').find((r) => r.textContent === "Texto")!);
+    await perguntar("pizzaria");
+    await clicar(botao("Ver os 2")!);
+    expect(painel("Quanto gastei com")).not.toBeNull();
+
+    // A resposta nova ainda não veio: o painel fica, com "Somando…", e o foco no campo.
+    const campo = por('input[type="search"]') as HTMLInputElement;
+    campo.focus();
+    const pendentes: (() => void)[] = [];
+    const gastoCom = falso.servidor["financas.gastoCom"] as (p: PedidoGastoCom) => GastoCom;
+    falso.servidor["financas.gastoCom"] = (p: PedidoGastoCom) =>
+      new Promise<GastoCom>((ok) => pendentes.push(() => ok(gastoCom(p))));
+    await perguntar("pizzaria do largo");
+    const detalhe = painel("Quanto gastei com")!;
+    expect(texto(por(".rel-resposta", detalhe))).toBe("Somando…");
+    expect(document.activeElement).toBe(campo);
+    await act(async () => pendentes.forEach((ok) => ok()));
+    expect(texto(por(".rel-resposta", detalhe))).toContain('com "pizzaria do largo" na descrição');
+    expect(painel("Quanto gastei com")).toBe(detalhe);
+    expect(document.activeElement).toBe(campo);
+
+    // Apagar a pergunta fecha o painel, e o foco segue no campo.
+    await perguntar("");
+    expect(painel("Quanto gastei com")).toBeNull();
+    expect(document.activeElement).toBe(campo);
+  });
+
   it("sem resposta do serviço, cada parte diz o que houve e tenta de novo", async () => {
     const relatorio = falso.servidor["financas.relatorio"];
     delete falso.servidor["financas.relatorio"];

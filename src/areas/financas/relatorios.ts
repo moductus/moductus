@@ -140,18 +140,28 @@ export function pedidoDoGastoCom(
 
 /**
  * Os lançamentos que a resposta somou, para a lista do painel: as saídas em real, fora as
- * transferências, como o serviço conta o gasto. A busca da lista traz também as entradas do mesmo
- * texto (um estorno), que a soma não leva.
+ * transferências (o lado de uma e o que está numa categoria do tipo transferência, ADR-0046), como o
+ * serviço conta o gasto. A busca da lista traz também as entradas do mesmo texto (um estorno), que a
+ * soma não leva.
  */
-export const somados = (lancamentos: readonly Lancamento[]): Lancamento[] =>
-  lancamentos.filter((l) => l.valorCentavos < 0 && l.transferenciaId === null && l.moeda === MOEDA_PADRAO);
+export function somados(lancamentos: readonly Lancamento[], categorias: readonly Categoria[]): Lancamento[] {
+  const deTransferencia = new Set(categorias.filter((c) => c.tipo === "transferencia").map((c) => c.id));
+  return lancamentos.filter(
+    (l) =>
+      l.valorCentavos < 0 &&
+      l.transferenciaId === null &&
+      !(l.categoriaId !== null && deTransferencia.has(l.categoriaId)) &&
+      l.moeda === MOEDA_PADRAO,
+  );
+}
 
 /** "Onde": os lançamentos somados agrupados pela descrição, do maior gasto para o menor. */
 export function ondeFoi(
   lancamentos: readonly Lancamento[],
+  categorias: readonly Categoria[],
 ): { descricao: string; vezes: number; gastoCentavos: number }[] {
   const grupos = new Map<string, { descricao: string; vezes: number; gastoCentavos: number }>();
-  for (const l of somados(lancamentos)) {
+  for (const l of somados(lancamentos, categorias)) {
     const chave = normalizar(l.descricao);
     const grupo = grupos.get(chave) ?? { descricao: l.descricao, vezes: 0, gastoCentavos: 0 };
     grupo.vezes += 1;

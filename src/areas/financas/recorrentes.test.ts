@@ -153,6 +153,13 @@ describe("a lista e os números", () => {
     expect(n.sugestoes).toBe(1);
   });
 
+  it("o estimado por mês deixa fora a ativa cuja regra não tem mais datas", () => {
+    const comFim = [...lista, recorrente("acabou", { valorCentavos: -40_000, proximaEm: null })];
+    expect(numerosDasRecorrentes(comFim, [], contas, HOJE).porMesCentavos).toBe(
+      numerosDasRecorrentes(lista, [], contas, HOJE).porMesCentavos,
+    );
+  });
+
   it("escreve a data e a nota como o quadro", () => {
     expect(diaDaRecorrente("2026-11-22", HOJE)).toBe("dom 22 nov");
     expect(diaDaRecorrente("2027-01-05", HOJE)).toBe("ter 5 jan 2027");
