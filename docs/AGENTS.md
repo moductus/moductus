@@ -126,7 +126,7 @@ O Nuno tem ferramentas e vigias desde a fase 2, e a Alba, desde a fase 3. Tula e
 ### Roteamento
 
 1. Menção explícita (`@tula`) escolhe o agente.
-2. Sem menção, regras simples por palavra e contexto: valor em reais vai para a Tula, link de PR ou nome de sessão vai para o Nuno, arquivo ou pasta vai para Faina.
+2. Sem menção, regras simples por palavra e contexto: valor em reais e as palavras do dinheiro (extrato, fatura, orçamento, dívida, cartão, gasto, "lança 30 de…") vão para a Tula, link de PR ou nome de sessão vai para o Nuno, arquivo ou pasta vai para Faina.
 3. Sem regra, um classificador barato (o modelo da Alba, prompt curto) decide; a Alba é o padrão.
 
 ---

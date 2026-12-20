@@ -6,7 +6,8 @@ import type { Runtime } from "./runtime.ts";
  * O roteamento da conversa com o time (AGENTS.md §1 "Conversas", §2 "Roteamento"), nesta ordem:
  *
  * 1. menção explícita (`@tula`) escolhe o agente;
- * 2. sem menção, regras simples, trecho a trecho: valor em reais vai para a Tula, link de PR para o
+ * 2. sem menção, regras simples, trecho a trecho: valor em reais e as palavras do dinheiro (extrato,
+ *    fatura, orçamento, dívida, cartão, gasto, lançar um valor) vão para a Tula, link de PR para o
  *    Nuno, arquivo ou pasta para a Faina;
  * 3. sobrou trecho que nenhuma regra pegou, o classificador barato (o modelo da Alba, prompt curto)
  *    decide; o que ele não der a ninguém vai à Alba, que é o padrão (a não ser que um agente só
@@ -83,10 +84,19 @@ const EXTENSOES =
 
 /** As regras simples do AGENTS.md §2, na ordem do time. Valem por trecho, não pela mensagem inteira. */
 export const REGRAS: readonly { agenteId: string; padrao: RegExp }[] = [
-  // Valor em reais: "R$ 45", "R$45,90", "45 reais", "1.200,00 reais".
+  // Valor em reais ("R$ 45", "R$45,90", "45 reais", "1.200,00 reais"), as palavras do dinheiro, menos
+  // como nome de arquivo ("extrato.ofx" é da Faina), e lançar com um número ("lança 30 de padaria").
   {
     agenteId: "tula",
-    padrao: new RegExp(`R\\$\\s*\\d|${palavra("\\d+(?:[.,]\\d+)*\\s*(?:reais|real)")}`, "iu"),
+    padrao: new RegExp(
+      [
+        "R\\$\\s*\\d",
+        palavra("\\d+(?:[.,]\\d+)*\\s*(?:reais|real)"),
+        `${palavra("extratos?|faturas?|orcamentos?|dividas?|cartao|cartoes|gastei|gastos?")}(?!\\.(?:${EXTENSOES})(?![\\p{L}\\p{N}_]))`,
+        `${palavra("lanca|lancar|lancei|lance")}.*\\d`,
+      ].join("|"),
+      "iu",
+    ),
   },
   // Arquivo ou pasta: caminho do Windows, `~/`, nome com extensão, Downloads e Área de Trabalho, ou
   // as próprias palavras.

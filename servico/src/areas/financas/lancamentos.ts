@@ -25,6 +25,7 @@ import {
 } from "@moductus/contrato";
 import { colunasDeOrigem, DO_USUARIO, type Carimbo } from "../../banco/tabela.ts";
 import { novoId } from "../../banco/ulid.ts";
+import { RecusaDesfazer } from "../../ferramentas/ferramenta.ts";
 import { diaNoFuso, diasNoMes, somarDias } from "../dia/tempo.ts";
 import { normalizarTexto, type ServicoCategorias } from "./categorias.ts";
 import {
@@ -65,6 +66,14 @@ export const MENSAGEM_TRANSFERENCIA_COM_CARTAO =
 export const MENSAGEM_PAGAMENTO_MUDA_DE_CONTA =
   "o pagamento da fatura não muda de conta: desfaça o pagamento e registre de novo";
 export const MENSAGEM_PAGAMENTO_TROCA_SINAL = "o pagamento da fatura não troca de sentido";
+export const MENSAGEM_DESFAZER_SAIU = "o lançamento já foi apagado";
+export const MENSAGEM_DESFAZER_MUDOU = "o lançamento foi mudado depois";
+
+/** O que uma ferramenta da Tula guarda para desfazer: o lançamento e a versão em que o deixou. */
+export interface VersaoLancamento {
+  id: string;
+  versao: string;
+}
 
 /** A página da busca quando o pedido não diz o tamanho. */
 export const LIMITE_PADRAO = 100;
@@ -1005,6 +1014,49 @@ export class ServicoLancamentos {
       restaurados.some((l) => this.exigirConta(l.contaId).tipo === "cartao"),
     );
     return restaurados;
+  }
+
+  // ----- Desfazer das ferramentas da Tula (F4-24, ADR-0029) -----
+
+  /**
+   * A inversa do lançar: os lançamentos que a ferramenta criou (as parcelas da compra, todas) vão à
+   * lixeira juntos, e só se continuam como ela deixou. Roda dentro da transação do histórico.
+   */
+  desfazerLancar(alvos: readonly VersaoLancamento[], carimbo: Carimbo): void {
+    const atuais = alvos.map((a) => this.conferirVersao(a));
+    const ids = atuais.map((l) => l.id);
+    this.repo.transacao(() => this.repo.apagar(ids, this.marca(), carimbo));
+    this.avisar(
+      [],
+      ids,
+      atuais.some((l) => l.faturaId !== null),
+    );
+  }
+
+  /**
+   * A inversa do categorizar: cada lançamento que a ferramenta mudou (a parcela e as outras parcelas
+   * da compra que foram junto) volta à categoria de antes, se continua como ela deixou.
+   */
+  desfazerCategoria(
+    itens: readonly (VersaoLancamento & { categoriaId: string | null })[],
+    carimbo: Carimbo,
+  ): void {
+    const atuais = itens.map((i) => ({ lancamento: this.conferirVersao(i), categoriaId: i.categoriaId }));
+    const agora = this.instante();
+    this.repo.transacao(() => {
+      for (const { lancamento, categoriaId } of atuais) {
+        if (lancamento.categoriaId === categoriaId) continue;
+        this.repo.atualizar(lancamento.id, { ...camposDe(lancamento), categoriaId }, agora, carimbo);
+      }
+    });
+    this.avisar(this.repo.porIds(atuais.map((a) => a.lancamento.id)), [], false);
+  }
+
+  private conferirVersao(alvo: VersaoLancamento): Lancamento {
+    const atual = this.repo.vivo(alvo.id);
+    if (!atual) throw new RecusaDesfazer(MENSAGEM_DESFAZER_SAIU);
+    if (atual.atualizadoEm !== alvo.versao) throw new RecusaDesfazer(MENSAGEM_DESFAZER_MUDOU);
+    return atual;
   }
 
   // ----- Apoio -----

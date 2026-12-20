@@ -59,6 +59,24 @@ export function resolverMes(tempo: TempoDoDia, mes: MesDaTula | undefined): stri
   return `${daqui}-${String(mes).padStart(2, "0")}`;
 }
 
+export const NomeDeCategoria = z
+  .string()
+  .trim()
+  .min(1)
+  .max(200)
+  .describe('O nome da categoria ("Mercado") ou com a mãe ("Casa › Mercado")');
+export const NomeDeConta = z
+  .string()
+  .trim()
+  .min(1)
+  .max(120)
+  .describe('O nome da conta ou do cartão ("Nubank")');
+
+/** O mesmo nome, sem acento nem caixa: dívida e plano pelo nome que o modelo mandou. */
+export function mesmoNome(a: string, b: string): boolean {
+  return normalizarTexto(a) === normalizarTexto(b);
+}
+
 /** "Casa › Mercado": a categoria como a tela mostra, com a mãe. */
 export function nomesDasCategorias(categorias: readonly Categoria[]): Map<string, string> {
   const porId = new Map(categorias.map((c) => [c.id, c]));

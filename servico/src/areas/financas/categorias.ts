@@ -26,6 +26,7 @@ import type { MarcasDosVigias } from "../../agentes/vigias/marcas.ts";
 import { nomeChave } from "../../banco/nome-chave.ts";
 import { colunasDeOrigem, DO_USUARIO, type Carimbo } from "../../banco/tabela.ts";
 import { novoId } from "../../banco/ulid.ts";
+import { RecusaDesfazer } from "../../ferramentas/ferramenta.ts";
 
 /**
  * Categorias e regras de categoria da Tula (DATA.md §3, ADR-0045): o cadastro de um nível
@@ -65,6 +66,19 @@ export const MENSAGEM_REGEX_CATASTROFICA =
 export const MENSAGEM_REGEX_LENTA = "a expressão demora demais para conferir";
 export const MENSAGEM_REGRA_NAO_ESTA_NA_LIXEIRA = "a regra não está na lixeira";
 export const MENSAGEM_RESTAURAR_A_CATEGORIA = "a categoria da regra está na lixeira: restaure a categoria";
+export const MENSAGEM_DESFAZER_REGRA_SAIU = "a regra já foi apagada";
+export const MENSAGEM_DESFAZER_REGRA_MUDOU = "a regra foi mudada depois";
+export const MENSAGEM_DESFAZER_CATEGORIA_SAIU = "a categoria que a regra tinha antes foi apagada";
+
+/**
+ * O que a ferramenta da Tula guarda para desfazer a regra: a versão em que a deixou e a categoria que
+ * a regra tinha antes, vazia quando a regra nasceu ali.
+ */
+export interface VoltaRegra {
+  id: string;
+  versao: string;
+  categoriaAntes: string | null;
+}
 
 /** Onde as propostas de regra esperam resposta (`vigias_marcas`, deste PC), como as da Tula. */
 export const MARCA_PROPOSTAS = "tula.propostas_regra";
@@ -993,6 +1007,30 @@ export class ServicoCategorias {
     }
     this.repo.transacao(() => this.repo.restaurar([], [regra.id], apagadoEm, this.marca(), carimbo));
     return this.avisarRegra(regra.id);
+  }
+
+  /**
+   * A inversa do `financas.criar_regra` da Tula (F4-24, ADR-0029): a regra que ela criou vai à
+   * lixeira; a dela que ganhou outra categoria volta à de antes. Só se a regra continua como ela
+   * deixou: a que você editou depois fica.
+   */
+  desfazerRegra(volta: VoltaRegra, carimbo: Carimbo): void {
+    const regra = this.repo.regra(volta.id);
+    if (!regra) throw new RecusaDesfazer(MENSAGEM_DESFAZER_REGRA_SAIU);
+    if (regra.atualizadoEm !== volta.versao) throw new RecusaDesfazer(MENSAGEM_DESFAZER_REGRA_MUDOU);
+    if (volta.categoriaAntes === null) {
+      this.repo.apagarRegra(regra.id, this.marca(), carimbo);
+    } else {
+      const antes = this.repo.linhaCategoria(volta.categoriaAntes);
+      if (!antes || antes.apagadoEm !== null) throw new RecusaDesfazer(MENSAGEM_DESFAZER_CATEGORIA_SAIU);
+      this.repo.definirRegra(
+        regra.id,
+        { ...regra, categoriaId: volta.categoriaAntes },
+        this.agora().toISOString(),
+        carimbo,
+      );
+    }
+    this.avisar(["regras"]);
   }
 
   // ----- Propostas -----

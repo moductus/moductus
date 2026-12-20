@@ -24,6 +24,7 @@ import {
 } from "@moductus/contrato";
 import { colunasDeOrigem, DO_USUARIO, type Carimbo } from "../../banco/tabela.ts";
 import { novoId } from "../../banco/ulid.ts";
+import { RecusaDesfazer } from "../../ferramentas/ferramenta.ts";
 import { diaDaSemana, diaNoFuso, diasEntre, somarDias } from "../dia/tempo.ts";
 import { proporcional } from "./dinheiro.ts";
 import { periodoDoMes, type ServicoLancamentos } from "./lancamentos.ts";
@@ -271,9 +272,20 @@ export interface OpcoesOrcamento {
 }
 
 /** Uma ponta do remanejamento: a linha do mês como era (vazia se ele a criou) e como ficou. */
-interface PontaRemanejada {
+/** Uma das duas linhas que o remanejamento mexeu: como era (nenhuma, se ele a criou) e como ficou. */
+export interface PontaRemanejada {
   antes: Orcamento | null;
   depois: Orcamento;
+}
+
+/**
+ * O que desfaz um remanejamento sem a memória do serviço (F4-24): o id e as duas pontas, guardados
+ * no histórico da Tula, que sobrevive a reiniciar.
+ */
+export interface VoltaRemanejar {
+  id: string;
+  mes: string;
+  pontas: readonly PontaRemanejada[];
 }
 
 interface Remanejado {
@@ -545,6 +557,17 @@ export class ServicoOrcamento {
    * orçamento do mês e o id que desfaz por 24 horas.
    */
   remanejar(pedido: PedidoRemanejar, carimbo: Carimbo = DO_USUARIO): Remanejamento {
+    return this.remanejarComVolta(pedido, carimbo).remanejamento;
+  }
+
+  /**
+   * O `remanejar` com o que o desfaz depois de reiniciar: a ferramenta da Tula guarda a volta no
+   * histórico, onde o desfazer vale as mesmas 24 horas (ADR-0029).
+   */
+  remanejarComVolta(
+    pedido: PedidoRemanejar,
+    carimbo: Carimbo = DO_USUARIO,
+  ): { remanejamento: Remanejamento; volta: VoltaRemanejar } {
     const { deCategoriaId, paraCategoriaId, mes, valorCentavos } = pedido;
     if (deCategoriaId === paraCategoriaId) throw new ErroDoOrcamento(MENSAGEM_MESMA_CATEGORIA);
     const de = this.exigirCategoria(deCategoriaId);
@@ -567,7 +590,7 @@ export class ServicoOrcamento {
     this.esquecerVencidos();
     this.remanejados.set(id, { mes, em: this.agora().getTime(), pontas, desfeito: false });
     this.avisar();
-    return { id, orcamento: this.orcamento({ mes }) };
+    return { remanejamento: { id, orcamento: this.orcamento({ mes }) }, volta: { id, mes, pontas } };
   }
 
   /**
@@ -582,28 +605,51 @@ export class ServicoOrcamento {
       throw new ErroDoOrcamento(MENSAGEM_REMANEJAR_SUMIU);
     }
     if (remanejado.desfeito) throw new ErroDoOrcamento(MENSAGEM_JA_DESFEITO);
+    this.voltarPontas(remanejado.pontas, (mensagem) => new ErroDoOrcamento(mensagem));
+    remanejado.desfeito = true;
+    this.avisar();
+    return this.orcamento({ mes: remanejado.mes });
+  }
+
+  /**
+   * A inversa do remanejar da Tula (F4-24): a mesma volta do "Desfazer" da tela, pelas pontas que o
+   * histórico guardou, e não pela memória, que não passa de um reinício. Recusa, com o motivo, o que
+   * mudou depois; o prazo de 24 horas é o do histórico. Desfeito por aqui, o "Desfazer" da tela diz
+   * que já foi.
+   */
+  desfazerRemanejamento(volta: VoltaRemanejar): void {
+    if (this.remanejados.get(volta.id)?.desfeito === true) throw new RecusaDesfazer(MENSAGEM_JA_DESFEITO);
+    this.voltarPontas(volta.pontas, (mensagem) => new RecusaDesfazer(mensagem));
+    const naMemoria = this.remanejados.get(volta.id);
+    if (naMemoria) naMemoria.desfeito = true;
+    this.avisar();
+  }
+
+  // ----- Apoio -----
+
+  /**
+   * As linhas que o remanejamento criou somem e as que ele mudou voltam a ser como eram, só se
+   * ninguém mexeu nelas depois (limite, alerta ou qualquer gravação): aí desfazer apagaria a mudança
+   * nova, e o erro diz para ajustar à mão.
+   */
+  private voltarPontas(pontas: readonly PontaRemanejada[], erro: (mensagem: string) => Error): void {
     this.repo.transacao(() => {
-      for (const { depois } of remanejado.pontas) {
+      for (const { depois } of pontas) {
         const atual = this.repo.orcamento(depois.id);
         if (
           atual?.limiteCentavos !== depois.limiteCentavos ||
           atual.alertaPercentual !== depois.alertaPercentual ||
           atual.atualizadoEm !== depois.atualizadoEm
         ) {
-          throw new ErroDoOrcamento(MENSAGEM_ORCAMENTO_MUDOU);
+          throw erro(MENSAGEM_ORCAMENTO_MUDOU);
         }
       }
-      for (const ponta of remanejado.pontas) {
+      for (const ponta of pontas) {
         if (ponta.antes === null) this.repo.apagar(ponta.depois.id);
         else this.repo.restaurar(ponta.antes);
       }
     });
-    remanejado.desfeito = true;
-    this.avisar();
-    return this.orcamento({ mes: remanejado.mes });
   }
-
-  // ----- Apoio -----
 
   /** A linha do mês, ou a de todo mês. */
   private vigente(categoriaId: string, mes: string): Orcamento | null {

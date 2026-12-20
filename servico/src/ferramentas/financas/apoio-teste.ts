@@ -21,6 +21,7 @@ import { abrirBanco } from "../../banco/conexao.ts";
 import { ProvedorFalso, roteiros, type PassoRoteiro } from "../../provedores/falso.ts";
 import { RegistroProvedores } from "../../provedores/registro.ts";
 import { Catalogo } from "../catalogo.ts";
+import { ferramentasInternasDaTula } from "./internas.ts";
 import { ferramentasLeituraDaTula } from "./leitura.ts";
 
 /**
@@ -93,7 +94,10 @@ export function montarTula() {
   );
   const tempo = new TempoDoDia(fuso, agora);
   const areas = { contas, categorias, lancamentos, relatorios, orcamento, dividas, planos };
-  const catalogo = new Catalogo(ferramentasLeituraDaTula(areas, tempo));
+  const catalogo = new Catalogo([
+    ...ferramentasLeituraDaTula(areas, tempo),
+    ...ferramentasInternasDaTula(areas, tempo),
+  ]);
 
   const falsos = {
     alba: new ProvedorFalso("p-alba"),
@@ -130,6 +134,12 @@ export function montarTula() {
     return historico.obter({ id: r.execucao.id }).chamadas;
   };
   const tula = (...passos: PassoRoteiro[]) => rodar("tula", ...passos);
+  /** O "Desfazer" do histórico, como a interface pede; o relógio anda um segundo. */
+  const desfazer = (chamada: ChamadaFerramenta | undefined) => {
+    const desfeita = historico.desfazer({ chamadaId: chamada!.id });
+    relogio.ms += 1000;
+    return desfeita;
+  };
 
   return {
     db,
@@ -146,6 +156,7 @@ export function montarTula() {
     historico,
     rodar,
     tula,
+    desfazer,
   };
 }
 

@@ -23,6 +23,7 @@ import {
 } from "@moductus/contrato";
 import { colunasDeOrigem, DO_USUARIO, type Carimbo } from "../../banco/tabela.ts";
 import { novoId } from "../../banco/ulid.ts";
+import { RecusaDesfazer } from "../../ferramentas/ferramenta.ts";
 import { diaNoFuso, diasNoMes } from "../dia/tempo.ts";
 import { paraLancamento, SELECT_LANCAMENTO, type LinhaLancamento } from "./contas.ts";
 import { ErroDeValor, jurosDoMes } from "./dinheiro.ts";
@@ -39,6 +40,9 @@ export class ErroDasDividas extends Error {}
 
 export const MENSAGEM_DIVIDA_NAO_ENCONTRADA = "dívida não encontrada";
 export const MENSAGEM_DIVIDA_QUITADA = "a dívida já está quitada";
+export const MENSAGEM_DESFAZER_DIVIDA_SAIU = "a dívida já foi apagada";
+export const MENSAGEM_DESFAZER_DIVIDA_MUDOU = "a dívida mudou depois do pagamento";
+export const MENSAGEM_DESFAZER_LANCAMENTO_MUDOU = "o lançamento do pagamento mudou depois";
 export const MENSAGEM_PAGAMENTO_ANTES_DO_SALDO =
   "o pagamento é de antes da data do saldo, e o saldo informado já o desconta";
 export const MENSAGEM_LANCAMENTO_NAO_ENCONTRADO = "lançamento não encontrado";
@@ -304,6 +308,16 @@ interface LinhaDivida {
 }
 
 /** O que a dívida guarda e o serviço grava inteiro, na criação e em cada mudança. */
+/**
+ * O que a ferramenta da Tula guarda para desfazer o pagamento (F4-24): a dívida como era, a versão
+ * em que o pagamento a deixou e o lançamento que ele ligou ou lançou, na versão de depois.
+ */
+export interface VoltaPagamento {
+  antes: Divida;
+  versao: string;
+  lancamento: { id: string; versao: string } | null;
+}
+
 export interface CamposDivida {
   nome: string;
   credor: string | null;
@@ -423,6 +437,17 @@ export class RepositorioDividas {
     const linha = this.db.prepare("SELECT moeda FROM contas WHERE id = ? AND apagado_em IS NULL").get(id) as
       { moeda: string } | undefined;
     return linha?.moeda ?? null;
+  }
+
+  /** O lançamento deixa de ser o pagamento da dívida (o desfazer do pagamento). */
+  desligarLancamento(lancamentoId: string, agora: string, carimbo: Carimbo): void {
+    const o = colunasDeOrigem(carimbo);
+    this.db
+      .prepare(
+        `UPDATE lancamentos SET divida_id = NULL, atualizado_em = ?, origem = ?, agente_id = ?, execucao_id = ?
+          WHERE id = ? AND apagado_em IS NULL`,
+      )
+      .run(agora, o.origem, o.agente_id, o.execucao_id, lancamentoId);
   }
 
   /** O lançamento passa a ser o pagamento da dívida: assim não conta duas vezes. */
@@ -634,6 +659,53 @@ export class ServicoDividas {
           : ["dividas", "lancamentos", "contas", "faturas"];
     this.avisos.mudou({ partes, lancamentos: lancamento === null ? [] : [lancamento], apagados: [] });
     return { divida: this.obter({ id: pedido.id }), lancamento };
+  }
+
+  /**
+   * A inversa do `dividas.registrar_pagamento` da Tula (F4-24, ADR-0029): a dívida volta a ser como
+   * era (saldo, data do saldo, parcelas e quitação) e o lançamento do pagamento deixa de pagá-la. Só
+   * se nada mudou depois: nem a dívida, nem o lançamento. Devolve o lançamento como ficou, para quem
+   * o lançou mandá-lo à lixeira na mesma transação.
+   */
+  desfazerPagamento(volta: VoltaPagamento, carimbo: Carimbo): Lancamento | null {
+    const atual = this.repo.viva(volta.antes.id);
+    if (!atual) throw new RecusaDesfazer(MENSAGEM_DESFAZER_DIVIDA_SAIU);
+    if (atual.atualizado_em !== volta.versao) throw new RecusaDesfazer(MENSAGEM_DESFAZER_DIVIDA_MUDOU);
+    if (volta.lancamento !== null) {
+      const ligado = this.repo.lancamento(volta.lancamento.id);
+      if (ligado?.dividaId !== atual.id || ligado.atualizadoEm !== volta.lancamento.versao) {
+        throw new RecusaDesfazer(MENSAGEM_DESFAZER_LANCAMENTO_MUDOU);
+      }
+    }
+    const { antes } = volta;
+    const agora = this.instante();
+    this.repo.transacao(() => {
+      if (volta.lancamento !== null) this.repo.desligarLancamento(volta.lancamento.id, agora, carimbo);
+      this.repo.gravar(
+        atual.id,
+        {
+          nome: antes.nome,
+          credor: antes.credor,
+          tipo: antes.tipo,
+          saldoCentavos: antes.saldoCentavos,
+          saldoEm: antes.saldoEm,
+          jurosMensalBp: antes.jurosMensalBp,
+          parcelaCentavos: antes.parcelaCentavos,
+          parcelasRestantes: antes.parcelasRestantes,
+          diaVencimento: antes.diaVencimento,
+          quitadaEm: antes.quitadaEm,
+        },
+        agora,
+        carimbo,
+      );
+    });
+    const lancamento = volta.lancamento === null ? null : this.repo.lancamento(volta.lancamento.id);
+    this.avisos.mudou({
+      partes: lancamento === null ? ["dividas"] : ["dividas", "lancamentos"],
+      lancamentos: lancamento === null ? [] : [lancamento],
+      apagados: [],
+    });
+    return lancamento;
   }
 
   /** "Quitada": o saldo vai a zero, não falta parcela e a dívida sai da lista. Sem dia, hoje. */

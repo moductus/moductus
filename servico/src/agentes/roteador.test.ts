@@ -45,6 +45,25 @@ describe("regras", () => {
     expect(porRegra("isso é realmente 2 vezes", TIME)).toEqual([]);
   });
 
+  test("as palavras do dinheiro e lançar um valor vão para a Tula; o nome de arquivo, não", () => {
+    for (const texto of [
+      "chegou o extrato do Itaú",
+      "quanto está a fatura?",
+      "como vai o orçamento",
+      "quanto falta da dívida do carro",
+      "fechou o Cartão?",
+      "quanto gastei com Uber",
+      "meus gastos da semana",
+      "lança 30 de padaria ontem no Nubank",
+      "lançar 12,50 no Inter",
+    ]) {
+      expect(porRegra(texto, TIME), texto).toEqual(["tula"]);
+    }
+    expect(porRegra("a fatura.pdf está nos Downloads", TIME)).toEqual(["faina"]);
+    expect(porRegra("lança a tarefa de amanhã", TIME)).toEqual([]);
+    expect(porRegra("faturamento da empresa", TIME)).toEqual([]);
+  });
+
   test("link de PR vai para o Nuno", () => {
     expect(porRegra("olha https://github.com/gustavo/moductus/pull/142", TIME)).toEqual(["nuno"]);
     expect(porRegra("o repositório github.com/gustavo/moductus", TIME)).toEqual([]);

@@ -16,6 +16,7 @@ import {
 } from "@moductus/contrato";
 import { colunasDeOrigem, DO_USUARIO, type Carimbo } from "../../banco/tabela.ts";
 import { novoId } from "../../banco/ulid.ts";
+import { RecusaDesfazer } from "../../ferramentas/ferramenta.ts";
 import { diaNoFuso, diasNoMes } from "../dia/tempo.ts";
 import { paraLancamento, SELECT_LANCAMENTO, type LinhaLancamento } from "./contas.ts";
 import { dividirParaCima } from "./dinheiro.ts";
@@ -38,6 +39,19 @@ export const MENSAGEM_LANCAMENTO_JA_LIGADO = "o lançamento já está registrado
 export const MENSAGEM_VALOR_DO_LANCAMENTO = "o valor do movimento é o do lançamento";
 export const MENSAGEM_LANCAMENTO_EM_REAL = "o plano é em real: o lançamento precisa ser de uma conta em real";
 export const MENSAGEM_VALOR_GRANDE_DEMAIS = "os valores passam do maior que dá para calcular";
+export const MENSAGEM_DESFAZER_PLANO_SAIU = "o plano já foi apagado";
+export const MENSAGEM_DESFAZER_PLANO_MUDOU = "o plano mudou depois";
+
+/**
+ * O que a ferramenta da Tula guarda para desfazer o "guardar" (F4-24): o movimento, a versão em que
+ * ele deixou o plano e o estado de antes (o movimento que chega ao alvo conclui o plano).
+ */
+export interface VoltaMovimento {
+  planoId: string;
+  movimentoId: string;
+  versao: string;
+  estadoAntes: EstadoPlano;
+}
 
 // ---------- Contas do plano (testes de mesa) ----------
 
@@ -236,6 +250,13 @@ export class RepositorioPlanos {
 
   movimento(id: string): LinhaMovimento {
     return this.db.prepare(`${SELECT_MOVIMENTO} WHERE id = ?`).get(id) as unknown as LinhaMovimento;
+  }
+
+  /** Sem lixeira (031): o movimento desfeito sai, e o guardado volta a ser a soma dos outros. */
+  apagarMovimento(id: string, planoId: string): number {
+    return Number(
+      this.db.prepare("DELETE FROM plano_movimentos WHERE id = ? AND plano_id = ?").run(id, planoId).changes,
+    );
   }
 
   movimentar(
@@ -456,6 +477,42 @@ export class ServicoPlanos {
       movimento: paraMovimento(this.repo.movimento(id)),
       concluiuAgora,
     };
+  }
+
+  /**
+   * A inversa do `planos.guardar` da Tula (F4-24, ADR-0029): o movimento sai e o plano volta ao
+   * estado de antes (o concluído por ele volta a ativo ou pausado), com o aporte refeito. Só se o
+   * plano continua como o movimento deixou.
+   */
+  desfazerMovimento(volta: VoltaMovimento, carimbo: Carimbo): void {
+    const atual = this.repo.vivo(volta.planoId);
+    if (!atual) throw new RecusaDesfazer(MENSAGEM_DESFAZER_PLANO_SAIU);
+    if (atual.atualizado_em !== volta.versao) throw new RecusaDesfazer(MENSAGEM_DESFAZER_PLANO_MUDOU);
+    this.repo.transacao(() => {
+      if (this.repo.apagarMovimento(volta.movimentoId, atual.id) !== 1) {
+        throw new RecusaDesfazer(MENSAGEM_DESFAZER_PLANO_MUDOU);
+      }
+      const guardado = this.exigir(atual.id).guardado_centavos;
+      this.repo.gravar(
+        atual.id,
+        {
+          nome: atual.nome,
+          valorAlvoCentavos: atual.valor_alvo_centavos,
+          prazo: atual.prazo,
+          contaId: atual.conta_id,
+          estado: volta.estadoAntes,
+          aporteCentavos: aporteDoPlano(
+            volta.estadoAntes,
+            atual.valor_alvo_centavos - guardado,
+            atual.prazo,
+            this.hoje(),
+          ).aporteCentavos,
+        },
+        this.instante(),
+        carimbo,
+      );
+    });
+    this.avisar(this.exigir(atual.id));
   }
 
   // ----- Apoio -----

@@ -12,7 +12,10 @@ import { ferramenta, type Ferramenta } from "../ferramenta.ts";
 import {
   centavosDe,
   emReais,
+  mesmoNome,
   MesDaTula,
+  NomeDeCategoria,
+  NomeDeConta,
   nomeDaCategoria,
   nomesDasCategorias,
   resolverCategoria,
@@ -44,14 +47,6 @@ export const LANCAMENTOS_NA_BUSCA = 20;
 
 /** Quantas categorias o resumo mostra entre as de maior gasto. */
 export const CATEGORIAS_NO_RESUMO = 5;
-
-const NomeDeCategoria = z
-  .string()
-  .trim()
-  .min(1)
-  .max(200)
-  .describe('O nome da categoria ("Mercado") ou com a mãe ("Casa › Mercado")');
-const NomeDeConta = z.string().trim().min(1).max(120).describe('O nome da conta ou do cartão ("Nubank")');
 
 const percentual = (bp: number) => `${(bp / 100).toLocaleString("pt-BR", { maximumFractionDigits: 2 })}%`;
 
@@ -340,12 +335,6 @@ export function ferramentasLeituraDaTula(areas: LeituraDaTula, tempo: TempoDoDia
         })),
     }),
   ];
-}
-
-/** O mesmo nome, sem acento nem caixa. */
-export function mesmoNome(a: string, b: string): boolean {
-  const chave = (t: string) => t.normalize("NFD").replace(/\p{M}/gu, "").toLocaleLowerCase("pt-BR").trim();
-  return chave(a) === chave(b);
 }
 
 /** A subcategoria já soma na mãe: no "maiores gastos", só as de cima, para não contar duas vezes. */

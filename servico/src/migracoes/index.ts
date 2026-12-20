@@ -33,6 +33,7 @@ import { m031 } from "./031-planejamento.ts";
 import { m032 } from "./032-rotinas-dias-uteis.ts";
 import { m033 } from "./033-importacoes-conta-externa.ts";
 import { m034 } from "./034-perfis-de-fabrica.ts";
+import { m035 } from "./035-tula-de-fabrica.ts";
 
 /** Todas as migrações, em ordem. Migração publicada não muda: corrige-se com outra. */
 export const MIGRACOES: readonly Migracao[] = [
@@ -70,4 +71,5 @@ export const MIGRACOES: readonly Migracao[] = [
   m032,
   m033,
   m034,
+  m035,
 ];
