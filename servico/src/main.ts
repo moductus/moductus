@@ -11,6 +11,7 @@ import { encerrarInterrompidas, Runtime } from "./agentes/runtime.ts";
 import { redacaoPelaAlba, VigiaAlba } from "./agentes/vigias/alba.ts";
 import { RepositorioMarcasDosVigias } from "./agentes/vigias/marcas.ts";
 import { resumoDoDiaDoNuno, resumoDoFechamentoDoNuno, VigiaNuno } from "./agentes/vigias/nuno.ts";
+import { VigiaTula } from "./agentes/vigias/tula.ts";
 import { Agendador, RepositorioDisparos } from "./agendador/agendador.ts";
 import { abrirServidorWs, type ServidorWs } from "./api/servidor.ts";
 import { RepositorioAprovacoes, ServicoAprovacoes } from "./aprovacoes/aprovacoes.ts";
@@ -147,6 +148,8 @@ let servidor: ServidorWs | null = null;
 let vigiaNuno: VigiaNuno | null = null;
 // Os vigias da Alba (F3-28) nascem com o relógio do dia; a agenda que muda antes disso não perde nada.
 let vigiaAlba: VigiaAlba | null = null;
+// Os vigias da Tula (F4-25) nascem com as áreas do dinheiro; o que muda antes disso não perde nada.
+let vigiaTula: VigiaTula | null = null;
 // O foco (F3-18) nasce com o relógio do dia, mais adiante; até lá, ninguém está em foco.
 let foco: ServicoFoco | null = null;
 // O fechamento do dia (F3-30) também; até lá, o dia não está encerrado.
@@ -524,6 +527,7 @@ const tarefas = new ServicoTarefas(
 const financasMudaram = (mudanca: MudancaFinancas) => {
   servidor?.emitir("financas.mudou", mudanca);
   recontarAreas();
+  vigiaTula?.financasMudaram();
 };
 // Até onde os vigias olharam, a pergunta dos ignorados, as sugestões de recorrente respondidas e as
 // propostas de regra esperando resposta (vigias_marcas, deste PC).
@@ -583,6 +587,21 @@ const relatorios = new ServicoRelatorios({
   orcamento,
   lerFuso: () => repositorioConfig.ler().dia.fuso,
 });
+// Os vigias da Tula (F4-25, AGENTS.md §6): orçamento no alerta e no limite, o que vence em até 3
+// dias, a recorrente detectada e a virada do mês, no relógio do dia, sem modelo. Conferem quando o
+// dinheiro muda e a cada dia novo; o que já avisou fica em `vigias_marcas`.
+vigiaTula = new VigiaTula({
+  lerFuso: () => repositorioConfig.ler().dia.fuso,
+  orcamento,
+  categorias,
+  contas,
+  relatorios,
+  recorrencias,
+  marcas: marcasDosVigias,
+  avisar: (aviso) => notificacoes.avisar(aviso),
+  relogio,
+});
+relogio.registrar(vigiaTula);
 // As ferramentas da Tula: as de leitura (F4-23), com o número do relatório, e as internas (F4-24),
 // que se desfazem pelo histórico; pelas mesmas funções das telas. Só ela tem `financas.*`,
 // `dividas.*` e `planos.*`.
