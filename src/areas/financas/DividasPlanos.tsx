@@ -54,6 +54,7 @@ import {
   NOME_DA_ESTRATEGIA,
   notaDasDividas,
   notaDosPlanos,
+  percentualDoPlano,
   terminaEm,
   TIPOS_DE_DIVIDA,
   totaisDasDividas,
@@ -279,7 +280,14 @@ export function DividasPlanos() {
         </Pagina>
       </div>
       {divida && dados && (
-        <DetalheDivida key={divida.id} divida={divida} dados={dados} hoje={hoje} aoFechar={fechar} />
+        <DetalheDivida
+          key={divida.id}
+          divida={divida}
+          dados={dados}
+          hoje={hoje}
+          versao={leitura.versao}
+          aoFechar={fechar}
+        />
       )}
       {plano && dados && (
         <DetalhePlano
@@ -632,6 +640,14 @@ function ListaPlanos({
   aoAbrir: (id: string) => void;
 }) {
   const gravacao = useGravacao();
+  // O Retomar dá lugar ao Guardar quando o plano volta ativo: o foco segue para ele.
+  const retomado = useRef<string | null>(null);
+  useEffect(() => {
+    const id = retomado.current;
+    if (id === null || planos.find((p) => p.id === id)?.estado !== "ativo") return;
+    retomado.current = null;
+    acaoDoPlano(id)?.focus();
+  });
   return (
     <section className="dvp-planos" aria-label="Planos">
       <div className="dvp-planos-cabeca">
@@ -660,7 +676,12 @@ function ListaPlanos({
                 className="dvp-plano-acao"
                 disabled={gravacao.gravando}
                 onClick={() =>
-                  gravacao.gravar(() => servico.pedir("planos.definir", { id: p.id, estado: "ativo" }))
+                  gravacao.gravar(
+                    () => servico.pedir("planos.definir", { id: p.id, estado: "ativo" }),
+                    () => {
+                      retomado.current = p.id;
+                    },
+                  )
                 }
               >
                 Retomar
@@ -669,9 +690,8 @@ function ListaPlanos({
           </div>
           <Progresso
             rotulo={`Guardado em ${p.nome}`}
-            valor={Math.max(0, p.guardadoCentavos)}
-            maximo={p.valorAlvoCentavos}
-            textoValor={`${Math.round((Math.max(0, p.guardadoCentavos) / p.valorAlvoCentavos) * 100)}%`}
+            valor={Math.min(percentualDoPlano(p), 100)}
+            textoValor={`${percentualDoPlano(p)}%`}
             tom={p.estado === "concluido" ? "sucesso" : p.estado === "pausado" ? "neutro" : "destaque"}
           />
           <div className="dvp-plano-linha">
@@ -734,11 +754,13 @@ function DetalheDivida({
   divida: d,
   dados,
   hoje,
+  versao,
   aoFechar,
 }: {
   divida: Divida;
   dados: DadosDividas;
   hoje: string;
+  versao: number;
   aoFechar: () => void;
 }) {
   const gravacao = useGravacao();
@@ -801,11 +823,21 @@ function DetalheDivida({
       return;
     }
     setRegistrado(null);
+    // Primeiro a dívida volta, depois o lançamento criado vai à Lixeira; o que já foi feito não se
+    // repete quando o "Desfazer" falha no meio e é tentado de novo.
+    let voltou = false;
+    let apagou = r.lancamento === null;
     setAviso({
       texto,
       desfazer: async () => {
-        if (r.lancamento) await servico.pedir("financas.apagarLancamento", { id: r.lancamento.id });
-        await voltarDivida();
+        if (!voltou) {
+          await voltarDivida();
+          voltou = true;
+        }
+        if (!apagou && r.lancamento) {
+          await servico.pedir("financas.apagarLancamento", { id: r.lancamento.id });
+          apagou = true;
+        }
         focarDepois();
       },
       ate: Date.now() + DESFAZER_APAGAR_MS,
@@ -845,6 +877,7 @@ function DetalheDivida({
             divida={d}
             dados={dados}
             hoje={hoje}
+            versao={versao}
             aoRegistrar={aoRegistrar}
             aoFechar={aoFechar}
           />
@@ -890,6 +923,7 @@ function RegistrarPagamento({
   divida: d,
   dados,
   hoje,
+  versao,
   aoRegistrar,
   aoFechar,
 }: {
@@ -898,13 +932,18 @@ function RegistrarPagamento({
   divida: Divida;
   dados: DadosDividas;
   hoje: string;
+  versao: number;
   aoRegistrar: (r: PagamentoDivida, ligado: boolean) => void;
   aoFechar: () => void;
 }) {
   const gravacao = useGravacao();
   const mascarado = usePrivacidade();
   const contas = contasEmReal(dados.contas);
-  const { candidatos, carregado } = useCandidatos(d, hoje);
+  // O lançamento ligado agora sai da lista na hora; a leitura nova (`versao`) confirma.
+  const [ligados, setLigados] = useState<readonly string[]>([]);
+  const lidos = useCandidatos(d, hoje, versao);
+  const candidatos = lidos.candidatos.filter((l) => !ligados.includes(l.id));
+  const carregado = lidos.carregado;
   const origens = useRef<HTMLFieldSetElement>(null);
   // O foco vai à origem marcada quando os lançamentos do extrato chegam: antes, ela ainda pode mudar.
   useEffect(() => {
@@ -980,6 +1019,7 @@ function RegistrarPagamento({
       (r) => {
         setOrigem(null);
         setValor(valorEscrito(d.parcelaCentavos));
+        if (ligado) setLigados((l) => [...l, ligado.id]);
         aoRegistrar(r, ligado !== undefined);
       },
     );
@@ -1058,10 +1098,15 @@ function RegistrarPagamento({
 }
 
 /**
- * Os lançamentos do extrato desde a data do saldo que podem ser o pagamento da parcela. Sem resposta
- * do serviço, nenhum: o pagamento ainda pode ser lançado.
+ * Os lançamentos do extrato desde a data do saldo que podem ser o pagamento da parcela, lidos de
+ * novo quando o dinheiro muda (o ligado em outro pagamento sai). Sem resposta do serviço, nenhum: o
+ * pagamento ainda pode ser lançado.
  */
-function useCandidatos(d: Divida, hoje: string): { candidatos: Lancamento[]; carregado: boolean } {
+function useCandidatos(
+  d: Divida,
+  hoje: string,
+  versao: number,
+): { candidatos: Lancamento[]; carregado: boolean } {
   const parcela = d.parcelaCentavos;
   const procura = parcela !== null && d.saldoEm <= hoje;
   const [lido, setLido] = useState<Lancamento[] | null>(null);
@@ -1079,7 +1124,7 @@ function useCandidatos(d: Divida, hoje: string): { candidatos: Lancamento[]; car
     return () => {
       vivo = false;
     };
-  }, [procura, d.saldoEm, hoje]);
+  }, [procura, d.saldoEm, hoje, versao]);
   return { candidatos: candidatosDoPagamento(lido ?? [], parcela), carregado: !procura || lido !== null };
 }
 
@@ -1182,8 +1227,8 @@ function DetalhePlano({
         </div>
         <Progresso
           rotulo={`Guardado em ${p.nome}`}
-          valor={Math.max(0, p.guardadoCentavos)}
-          maximo={p.valorAlvoCentavos}
+          valor={Math.min(percentualDoPlano(p), 100)}
+          textoValor={`${percentualDoPlano(p)}%`}
           tom={p.estado === "concluido" ? "sucesso" : p.estado === "pausado" ? "neutro" : "destaque"}
         />
         {(concluiu || p.estado === "concluido") && (
@@ -1336,7 +1381,7 @@ function NovaDivida({
     setAviso(null);
     if (nome.trim() === "") return setAviso("Escreva o nome da dívida.");
     const saldoCentavos = lerValor(saldo);
-    if (saldoCentavos === null || saldoCentavos < 0)
+    if (saldoCentavos === null || saldoCentavos <= 0)
       return setAviso("Escreva o saldo devedor, como 1.800,00.");
     if (saldoEm === "") return setAviso("Escolha a data do saldo.");
     const jurosBp = juros.trim() === "" ? 0 : lerJuros(juros);
@@ -1438,6 +1483,8 @@ function NovoPlano({
   const [contaId, setContaId] = useState("");
   const [ja, setJa] = useState("");
   const [aviso, setAviso] = useState<string | null>(null);
+  // O plano já criado quando o "já guardado" falhou: tentar de novo só guarda, não cria outro.
+  const criado = useRef<string | null>(null);
 
   const criar = (e: FormEvent) => {
     e.preventDefault();
@@ -1449,13 +1496,17 @@ function NovoPlano({
     const guardado = ja.trim() === "" ? 0 : lerValor(ja);
     if (guardado === null || guardado < 0) return setAviso("Escreva o que já está guardado, como 300,00.");
     gravacao.gravar(async () => {
-      const plano = await servico.pedir("planos.criar", {
-        nome: nome.trim(),
-        valorAlvoCentavos: alvoCentavos,
-        prazo: prazo === "" ? null : prazo,
-        contaId: contaId === "" ? null : contaId,
-      });
-      if (guardado > 0) await servico.pedir("planos.movimentar", { id: plano.id, valorCentavos: guardado });
+      if (criado.current === null) {
+        const plano = await servico.pedir("planos.criar", {
+          nome: nome.trim(),
+          valorAlvoCentavos: alvoCentavos,
+          prazo: prazo === "" ? null : prazo,
+          contaId: contaId === "" ? null : contaId,
+        });
+        criado.current = plano.id;
+      }
+      if (guardado > 0)
+        await servico.pedir("planos.movimentar", { id: criado.current, valorCentavos: guardado });
     }, aoCriar);
   };
 

@@ -14,6 +14,7 @@ import {
   mesCurto,
   notaDasDividas,
   notaDosPlanos,
+  percentualDoPlano,
   terminaEm,
   totaisDasDividas,
   totaisDosPlanos,
@@ -145,6 +146,12 @@ describe("dívidas · texto", () => {
     ]);
     expect(planos).toEqual({ guardadoCentavos: 365_000, ativos: 1, pausados: 1, concluidos: 1 });
     expect(notaDosPlanos(planos)).toBe("1 ativo e 1 pausado · fora o concluído");
+  });
+
+  it("o plano em porcentagem do alvo, arredondada; o retirado demais não fica negativo", () => {
+    expect(percentualDoPlano({ guardadoCentavos: 320_000, valorAlvoCentavos: 900_000 })).toBe(36);
+    expect(percentualDoPlano({ guardadoCentavos: 260_000, valorAlvoCentavos: 250_000 })).toBe(104);
+    expect(percentualDoPlano({ guardadoCentavos: -1_000, valorAlvoCentavos: 250_000 })).toBe(0);
   });
 
   it("só simula quando alguma em aberto tem saldo, taxa e parcela", () => {

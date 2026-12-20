@@ -240,6 +240,15 @@ export function notaDosPlanos(t: TotaisPlanos): string {
   return `${texto} · fora ${t.concluidos === 1 ? "o concluído" : `os ${t.concluidos} concluídos`}`;
 }
 
+/**
+ * O guardado em porcentagem do alvo, arredondado: é o que a barra do plano lê em voz alta, sem
+ * centavos (o valor fica no texto, que o modo privacidade mascara).
+ */
+export function percentualDoPlano(p: Pick<Plano, "guardadoCentavos" | "valorAlvoCentavos">): number {
+  if (p.valorAlvoCentavos <= 0) return 0;
+  return Math.round((Math.max(0, p.guardadoCentavos) / p.valorAlvoCentavos) * 100);
+}
+
 /** "31 jan 2028", o prazo do plano. */
 export function diaMesAno(dia: string): string {
   const p = partesDoDia(dia);

@@ -231,10 +231,12 @@ const lancamento = (id: string, descricao: string, valor: number, data = "2026-1
 /** O estado do serviço falso, que as escritas mudam, como o de verdade. */
 let dividas: Divida[];
 let planos: Plano[];
+let extrato: Lancamento[];
 
 function responder() {
   dividas = [EMPRESTIMO, CREDIARIO, CHEQUE];
   planos = [RESERVA, BICICLETA, VIAGEM];
+  extrato = [lancamento("pix", "PIX EMPRESTIMO", -45_210), lancamento("mercado", "MERCADO", -8_000)];
   const trocarDivida = (id: string, mudanca: Partial<Divida>) => {
     dividas = dividas.map((d) => (d.id === id ? { ...d, ...mudanca } : d));
     return dividas.find((d) => d.id === id)!;
@@ -259,16 +261,23 @@ function responder() {
     },
     "dividas.quitar": (p: { id: string }) =>
       trocarDivida(p.id, { saldoCentavos: 0, saldoEm: "2026-11-21", quitadaEm: "2026-11-21" }),
-    "dividas.registrarPagamento": (p: { id: string; contaId?: string; lancamentoId?: string }) => ({
-      divida: trocarDivida(p.id, { saldoCentavos: 576_490, parcelasRestantes: 15 }),
-      lancamento: p.contaId
-        ? lancamento("pago", "Pagamento de Empréstimo pessoal", -45_210, "2026-11-21")
-        : null,
-    }),
-    "financas.lancamentos": {
-      itens: [lancamento("pix", "PIX EMPRESTIMO", -45_210), lancamento("mercado", "MERCADO", -8_000)],
-      proximo: null,
+    // Como o serviço: o lançamento devolvido é o ligado ou o criado, já com a dívida.
+    "dividas.registrarPagamento": (p: { id: string; contaId?: string; lancamentoId?: string }) => {
+      const divida = trocarDivida(p.id, { saldoCentavos: 576_490, parcelasRestantes: 15 });
+      if (p.lancamentoId) {
+        extrato = extrato.map((l) => (l.id === p.lancamentoId ? { ...l, dividaId: p.id } : l));
+        return { divida, lancamento: extrato.find((l) => l.id === p.lancamentoId)! };
+      }
+      if (!p.contaId) return { divida, lancamento: null };
+      const pago = {
+        ...lancamento("pago", "Pagamento de Empréstimo pessoal", -45_210, "2026-11-21"),
+        contaId: p.contaId,
+        dividaId: p.id,
+      };
+      extrato = [pago, ...extrato];
+      return { divida, lancamento: pago };
     },
+    "financas.lancamentos": () => ({ itens: extrato, proximo: null }),
     "financas.apagarLancamento": (p: { id: string }) => ({ ids: [p.id] }),
     "planos.criar": (n: Partial<Plano>) => plano("novo", n.nome ?? "", n),
     "planos.definir": (m: { id: string } & Partial<Plano>) => {
@@ -378,6 +387,15 @@ const mudou = (...partes: string[]) =>
     vi.advanceTimersByTime(0);
   });
 
+/** O método do serviço falso recusa a próxima chamada e volta a responder depois. */
+function falharUmaVez(metodo: string) {
+  const resposta = falso.servidor[metodo];
+  falso.servidor[metodo] = () => {
+    falso.servidor[metodo] = resposta;
+    throw new Error("sem resposta");
+  };
+}
+
 describe("Finanças · dívidas e planos", () => {
   it("mostra as dívidas, a simulação e os planos com os números do serviço, como o quadro", async () => {
     await montar();
@@ -477,6 +495,17 @@ describe("Finanças · dívidas e planos", () => {
     expect(painel("Nova dívida")).toBeNull();
   });
 
+  it("não cadastra dívida com saldo zero", async () => {
+    await montar();
+    await clicar(botao("Nova dívida")!);
+    const nova = painel("Nova dívida")!;
+    await escrever(campoDe("Nome", nova)!, "Parcelamento da fatura");
+    await escrever(campoDe("Saldo devedor", nova)!, "0,00");
+    await clicar(botao("Cadastrar dívida", nova)!);
+    expect(por('[role="alert"]', nova)?.textContent).toBe("Escreva o saldo devedor, como 1.800,00.");
+    expect(pedidosDe("dividas.criar")).toEqual([]);
+  });
+
   it("registra a parcela ligada ao lançamento do extrato, sem lançar outra", async () => {
     await montar();
     await clicar(linha("emprestimo")!);
@@ -501,7 +530,17 @@ describe("Finanças · dívidas e planos", () => {
       "Parcela de dezembro registrada. Faltam 15. Ligado ao lançamento do extrato.",
     );
     expect(botao("Desfazer", aberta)).toBeUndefined();
+    // O lançamento ligado sai da lista na hora: não dá para ligá-lo de novo.
+    expect(radio("Ligar ao lançamento do extrato", aberta)).toBeNull();
     expect(auditar(recipiente)).toEqual([]);
+
+    // Quando o dinheiro muda, o extrato é lido de novo: o PIX que chegou depois aparece.
+    extrato = [lancamento("pix2", "PIX EMPRESTIMO DEZ", -45_210, "2026-11-21"), ...extrato];
+    await mudou("dividas", "lancamentos");
+    expect(pedidosDe("financas.lancamentos")).toHaveLength(2);
+    expect(todos(".dvp-origem", aberta).map(textoDe)[0]).toBe(
+      "Ligar ao lançamento do extrato PIX EMPRESTIMO DEZ · sáb 21 nov · R$ 452,10",
+    );
   });
 
   it("lança o pagamento numa conta em real e desfaz, com o foco no registrar", async () => {
@@ -521,12 +560,46 @@ describe("Finanças · dívidas e planos", () => {
     const desfazer = botao("Desfazer", aberta)!;
     desfazer.focus();
     await clicar(desfazer);
-    expect(pedidosDe("financas.apagarLancamento")).toEqual([{ id: "pago" }]);
-    expect(pedidosDe("dividas.definir")).toEqual([
-      { id: "emprestimo", saldoCentavos: 608_230, saldoEm: "2026-11-20", parcelasRestantes: 16 },
+    // A dívida volta primeiro; depois o lançamento criado vai à Lixeira.
+    expect(
+      falso.pedidos.filter((p) => p.metodo === "dividas.definir" || p.metodo === "financas.apagarLancamento"),
+    ).toEqual([
+      {
+        metodo: "dividas.definir",
+        dados: { id: "emprestimo", saldoCentavos: 608_230, saldoEm: "2026-11-20", parcelasRestantes: 16 },
+      },
+      { metodo: "financas.apagarLancamento", dados: { id: "pago" } },
     ]);
     expect(por(".dia-desfazer", aberta)).toBeNull();
     expect(document.activeElement).toBe(botao("Registrar a parcela", aberta));
+  });
+
+  it("o desfazer do pagamento que falha no meio, tentado de novo, não repete o que já fez", async () => {
+    await montar();
+    await clicar(linha("emprestimo")!);
+    const aberta = painel("Registrar a parcela")!;
+    await act(async () => radio("Lançar um pagamento novo", aberta)!.click());
+    await clicar(botao("Registrar a parcela", aberta)!);
+
+    // A dívida não volta: nada foi desfeito, e o lançamento fica.
+    falharUmaVez("dividas.definir");
+    await clicar(botao("Desfazer", aberta)!);
+    expect(textoDe(por(".dia-desfazer", aberta))).toBe("Não consegui desfazer agora. Desfazer");
+    expect(pedidosDe("financas.apagarLancamento")).toEqual([]);
+
+    // A dívida volta, mas o lançamento não sai.
+    falharUmaVez("financas.apagarLancamento");
+    await clicar(botao("Desfazer", aberta)!);
+    expect(pedidosDe("dividas.definir")).toHaveLength(2);
+    expect(pedidosDe("financas.apagarLancamento")).toHaveLength(1);
+    expect(por(".dia-desfazer", aberta)).not.toBeNull();
+
+    // De novo: só o que faltava, o lançamento.
+    await clicar(botao("Desfazer", aberta)!);
+    expect(pedidosDe("dividas.definir")).toHaveLength(2);
+    expect(pedidosDe("financas.apagarLancamento")).toEqual([{ id: "pago" }, { id: "pago" }]);
+    expect(por(".dia-desfazer", aberta)).toBeNull();
+    expect(dividas.find((d) => d.id === "emprestimo")?.saldoCentavos).toBe(608_230);
   });
 
   it("quita com desfazer; o foco vai ao desfazer e volta ao registrar", async () => {
@@ -572,6 +645,27 @@ describe("Finanças · dívidas e planos", () => {
     expect(painel("Novo plano")).toBeNull();
   });
 
+  it("o já guardado que falha não cria o plano de novo ao tentar outra vez", async () => {
+    await montar();
+    await clicar(botao("Novo plano")!);
+    const novo = painel("Novo plano")!;
+    await escrever(campoDe("Nome do plano", novo)!, "Troca do celular");
+    await escrever(campoDe("Alvo", novo)!, "2.400,00");
+    await escrever(campoDe("Já guardado", novo)!, "100");
+    falharUmaVez("planos.movimentar");
+    await clicar(botao("Criar plano", novo)!);
+    expect(painel("Novo plano")).not.toBeNull();
+    expect(por('[role="alert"]', novo)).not.toBeNull();
+
+    await clicar(botao("Criar plano", novo)!);
+    expect(pedidosDe("planos.criar")).toHaveLength(1);
+    expect(pedidosDe("planos.movimentar")).toEqual([
+      { id: "novo", valorCentavos: 10_000 },
+      { id: "novo", valorCentavos: 10_000 },
+    ]);
+    expect(painel("Novo plano")).toBeNull();
+  });
+
   it("guarda num plano com o aporte sugerido; pausa com desfazer; retoma o pausado da lista", async () => {
     await montar();
     const guardar = botao("Guardar", por('[data-plano="reserva"]')!)!;
@@ -613,8 +707,13 @@ describe("Finanças · dívidas e planos", () => {
     await clicar(por('[aria-label="Fechar o detalhe"]', aberto)!);
     expect(document.activeElement).toBe(botao("Guardar", por('[data-plano="reserva"]')!));
 
-    await clicar(botao("Retomar", por('[data-plano="bicicleta"]')!)!);
+    const retomar = botao("Retomar", por('[data-plano="bicicleta"]')!)!;
+    retomar.focus();
+    await clicar(retomar);
     expect(pedidosDe("planos.definir").at(-1)).toEqual({ id: "bicicleta", estado: "ativo" });
+    // O Retomar dá lugar ao Guardar: o foco vai para ele.
+    await mudou("planos");
+    expect(document.activeElement).toBe(botao("Guardar", por('[data-plano="bicicleta"]')!));
     expect(auditar(recipiente)).toEqual([]);
   });
 
@@ -685,6 +784,19 @@ describe("Finanças · dívidas e planos", () => {
     await clicar(botao("Guardar", por('[data-plano="reserva"]')!)!);
     const plano = painel("Guardar num plano")!;
     expect(visivel(plano)).not.toMatch(/\d+,\d{2}|Poupança/);
+    // A barra do plano lê a porcentagem, nunca o guardado em centavos.
+    const barras = todos('[role="progressbar"]').filter((b) =>
+      b.getAttribute("aria-label")?.startsWith("Guardado"),
+    );
+    expect(barras.length).toBeGreaterThan(3);
+    for (const b of barras) expect(b.getAttribute("aria-valuemax")).toBe("100");
+    const reserva = barras.filter(
+      (b) => b.getAttribute("aria-label") === "Guardado em Reserva de emergência",
+    );
+    expect(reserva.map((b) => [b.getAttribute("aria-valuenow"), b.getAttribute("aria-valuetext")])).toEqual([
+      ["36", "36%"],
+      ["36", "36%"],
+    ]);
     expect(auditar(recipiente)).toEqual([]);
   });
 
