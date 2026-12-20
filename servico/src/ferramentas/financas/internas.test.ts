@@ -3,9 +3,10 @@ import { afterEach, describe, expect, test } from "vitest";
 import { DE_FABRICA } from "../../agentes/de-fabrica.ts";
 import { Roteador } from "../../agentes/roteador.ts";
 import { RepositorioOrcamento, ServicoOrcamento } from "../../areas/financas/orcamento.ts";
+import { aporteSugerido } from "../../areas/financas/planos.ts";
 import { RepositorioConversas, ServicoConversas } from "../../conversas/conversas.ts";
 import { roteiros } from "../../provedores/falso.ts";
-import { chamar, desmontar, FUSO, HOJE, montarTula, ONTEM, valor } from "./apoio-teste.ts";
+import { chamar, desmontar, erro, FUSO, HOJE, montarTula, ONTEM, valor } from "./apoio-teste.ts";
 
 afterEach(desmontar);
 
@@ -348,6 +349,111 @@ describe("ida e volta de cada ferramenta", () => {
 
     m.desfazer(guardar);
     expect(m.planos.listar()[0]).toMatchObject({ estado: "ativo", guardadoCentavos: 0 });
+  });
+});
+
+describe("volta 1 da revisão", () => {
+  test("financas.lancar grava na moeda da conta e diz a moeda; a Tula pergunta quando a conta é de outra", async () => {
+    const m = comContas();
+    m.contas.criarConta({ nome: "Wise", tipo: "corrente", moeda: "USD" });
+    const [lancar] = await m.tula(
+      chamar("financas__lancar", { valor: 30, descricao: "Livro", conta: "Wise" }),
+    );
+    const dito = valor<{ valor: string }>(lancar).valor;
+    expect(dito).toContain("US$");
+    expect(dito).toContain("30,00");
+    expect(dito).not.toContain("R$");
+    expect(DE_FABRICA.tula.instrucoes).toContain(
+      "se o usuário falou em reais e a conta é de outra moeda, pergunte em vez de lançar",
+    );
+  });
+
+  test("financas.categorizar: o lançamento que você editou depois não volta de categoria", async () => {
+    const m = comContas();
+    const [cinema] = m.lancamentos.lancar({
+      contaId: m.itau.id,
+      data: HOJE,
+      descricao: "Cinema",
+      valorCentavos: -3_000,
+      categoriaId: "lazer",
+    });
+    const [categorizar] = await m.tula(
+      chamar("financas__categorizar", { lancamento: cinema!.id, categoria: "Restaurantes" }),
+    );
+    m.lancamentos.definirLancamento({ id: cinema!.id, descricao: "Cinema e pipoca" });
+    expect(() => m.desfazer(categorizar)).toThrow("Não deu para desfazer: o lançamento foi mudado depois");
+    expect(m.lancamentos.obterLancamento({ id: cinema!.id }).lancamento.categoriaId).toBe("restaurantes");
+  });
+
+  test("financas.criar_regra: a regra que você editou depois fica", async () => {
+    const m = comContas();
+    const [regra] = await m.tula(
+      chamar("financas__criar_regra", { padrao: "IFOOD", categoria: "Restaurantes" }),
+    );
+    const id = volta<{ id: string }>(regra).id;
+    m.relogio.ms += 1000;
+    m.categorias.definirRegra({ id, categoriaId: "mercado" });
+    expect(() => m.desfazer(regra)).toThrow("Não deu para desfazer: a regra foi mudada depois");
+    expect(m.categorias.regras().find((r) => r.id === id)?.categoriaId).toBe("mercado");
+  });
+
+  test("dividas.registrar_pagamento: depois de outro pagamento, o primeiro não se desfaz", async () => {
+    const m = comContas();
+    const [primeiro] = await m.tula(
+      chamar("dividas__registrar_pagamento", { divida: "Empréstimo", valor: 500, data: "2026-11-19" }),
+    );
+    const [segundo] = await m.tula(
+      chamar("dividas__registrar_pagamento", { divida: "Empréstimo", valor: 100, data: "2026-12-21" }),
+    );
+    valor(segundo);
+    const depois = m.dividas.listar()[0]!.saldoCentavos;
+    expect(() => m.desfazer(primeiro)).toThrow("Não deu para desfazer: a dívida mudou depois do pagamento");
+    expect(m.dividas.listar()[0]!.saldoCentavos).toBe(depois);
+  });
+
+  test("planos.guardar: depois de outro movimento, o primeiro não se desfaz", async () => {
+    const m = comContas();
+    const [primeiro] = await m.tula(chamar("planos__guardar", { plano: "Viagem", valor: 100 }));
+    await m.tula(chamar("planos__guardar", { plano: "Viagem", valor: 50 }));
+    expect(() => m.desfazer(primeiro)).toThrow("Não deu para desfazer: o plano mudou depois");
+    expect(m.planos.listar()[0]!.guardadoCentavos).toBe(15_000);
+  });
+
+  test("planos.guardar desfeito na virada do mês devolve o aporte gravado antes, sem recalcular", async () => {
+    const m = comContas();
+    const aporteGravado = () =>
+      (
+        m.db
+          .prepare("SELECT aporte_mensal_sugerido_centavos AS a FROM planos WHERE id = ?")
+          .get(m.plano.id) as {
+          a: number | null;
+        }
+      ).a;
+    const antes = aporteGravado();
+    m.relogio.ms = Date.parse("2026-11-30T23:00:00.000-03:00");
+    const [guardar] = await m.tula(chamar("planos__guardar", { plano: "Viagem", valor: 1000 }));
+    expect(aporteGravado()).not.toBe(antes);
+
+    m.relogio.ms = Date.parse("2026-12-01T00:30:00.000-03:00");
+    m.desfazer(guardar);
+    expect(aporteGravado()).toBe(antes);
+    // Recalculado no dia do desfazer, daria outro valor.
+    expect(aporteSugerido(500_000, "2027-06-30", "2026-12-01").aporteCentavos).not.toBe(antes);
+    expect(m.planos.listar()[0]).toMatchObject({ estado: "ativo", guardadoCentavos: 0 });
+  });
+
+  test("financas.remanejar: só o número é o mês deste ano; o que já passou é recusado e pede o ano", async () => {
+    const m = comContas();
+    const [dezembro, outubro, novembro] = await m.tula(
+      chamar("financas__remanejar", { de: "Lazer", para: "Mercado", valor: 10, mes: 12 }),
+      chamar("financas__remanejar", { de: "Lazer", para: "Mercado", valor: 10, mes: 10 }),
+      chamar("financas__remanejar", { de: "Lazer", para: "Mercado", valor: 10, mes: 11 }),
+    );
+    expect(valor(dezembro)).toMatchObject({ mes: "2026-12" });
+    expect(erro(outubro)).toContain(
+      "o mês 10 deste ano já passou: para remanejar um mês fechado, diga o ano (AAAA-MM)",
+    );
+    expect(valor(novembro)).toMatchObject({ mes: "2026-11" });
   });
 });
 

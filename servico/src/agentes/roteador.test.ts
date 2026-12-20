@@ -60,7 +60,16 @@ describe("regras", () => {
       expect(porRegra(texto, TIME), texto).toEqual(["tula"]);
     }
     expect(porRegra("a fatura.pdf está nos Downloads", TIME)).toEqual(["faina"]);
-    expect(porRegra("lança a tarefa de amanhã", TIME)).toEqual([]);
+    for (const texto of [
+      "lança a tarefa de amanhã",
+      "lança a tarefa de amanhã às 9h",
+      "lança o PR 142",
+      "lançar a versão 2.0",
+      "o melhor lance é aos 30",
+    ]) {
+      expect(porRegra(texto, TIME), texto).toEqual([]);
+    }
+    expect(porRegra("lança R$ 30 de padaria", TIME)).toEqual(["tula"]);
     expect(porRegra("faturamento da empresa", TIME)).toEqual([]);
   });
 

@@ -47,7 +47,7 @@ export interface InternasDaTula {
   >;
   orcamento: Pick<ServicoOrcamento, "remanejarComVolta" | "desfazerRemanejamento">;
   dividas: Pick<ServicoDividas, "listar" | "registrarPagamento" | "desfazerPagamento">;
-  planos: Pick<ServicoPlanos, "listar" | "movimentar" | "desfazerMovimento">;
+  planos: Pick<ServicoPlanos, "listar" | "movimentarComVolta" | "desfazerMovimento">;
 }
 
 const Versao = z.object({ id: z.string(), versao: z.string() });
@@ -61,6 +61,19 @@ const TEXTO_DO_TIPO: Record<TipoPadrao, string> = {
 /** Categoria onde um lançamento pode ir: viva, não arquivada e fora da de transferência. */
 const deLancamento = (c: Categoria) => !c.arquivada && c.tipo !== "transferencia";
 
+/**
+ * O mês do remanejamento: só o número é o deste ano, porque remanejar olha para frente; o que já
+ * passou só com o ano dito (AAAA-MM), para não mexer no orçamento de um mês fechado por engano.
+ */
+function mesDoRemanejar(tempo: TempoDoDia, mes: MesDaTula | undefined): string {
+  if (typeof mes !== "number") return resolverMes(tempo, mes);
+  const [ano, atual] = tempo.hoje().split("-").map(Number) as [number, number];
+  if (mes < atual) {
+    throw new Error(`o mês ${mes} deste ano já passou: para remanejar um mês fechado, diga o ano (AAAA-MM)`);
+  }
+  return `${ano}-${String(mes).padStart(2, "0")}`;
+}
+
 export function ferramentasInternasDaTula(areas: InternasDaTula, tempo: TempoDoDia): Ferramenta[] {
   const categorias = () => areas.categorias.categorias();
 
@@ -70,7 +83,9 @@ export function ferramentasInternasDaTula(areas: InternasDaTula, tempo: TempoDoD
       descricao:
         "Lança um gasto ou uma receita que o usuário já fez, numa conta ou cartão pelo nome; no cartão, cai na fatura. Sem categoria, a regra ou o lançamento igual anterior decide. Com parcelas, o valor é o total da compra. Não paga nada. O usuário pode desfazer pelo histórico.",
       entrada: z.object({
-        valor: ValorEmReais,
+        valor: ValorEmReais.describe(
+          "O valor, sempre positivo, na moeda da conta (financas.contas diz a moeda de cada uma)",
+        ),
         descricao: z.string().trim().min(1).max(500).describe("O que foi, curto: Padaria, Uber, Salário"),
         conta: NomeDeConta,
         tipo: z.enum(["gasto", "receita"]).optional().describe("gasto (o padrão) ou receita"),
@@ -228,10 +243,13 @@ export function ferramentasInternasDaTula(areas: InternasDaTula, tempo: TempoDoD
         de: NomeDeCategoria.describe("A categoria de onde sai o valor"),
         para: NomeDeCategoria.describe("A categoria que recebe"),
         valor: ValorEmReais,
-        mes: MesDaTula.optional(),
+        mes: MesDaTula.optional().describe(
+          "O mês: AAAA-MM, ou só o número (o deste ano; mês que já passou só com o ano); sem o campo, o de hoje",
+        ),
       }),
       efeito: "interno",
       executar: (e, ctx) => {
+        const mes = mesDoRemanejar(tempo, e.mes);
         const todas = categorias();
         const deGasto = (c: Categoria) => !c.arquivada && c.tipo === "gasto";
         const de = resolverCategoria(todas, e.de, deGasto);
@@ -240,7 +258,7 @@ export function ferramentasInternasDaTula(areas: InternasDaTula, tempo: TempoDoD
           {
             deCategoriaId: de.id,
             paraCategoriaId: para.id,
-            mes: resolverMes(tempo, e.mes),
+            mes,
             valorCentavos: centavosDe(e.valor),
           },
           carimboDe(ctx),
@@ -370,7 +388,7 @@ export function ferramentasInternasDaTula(areas: InternasDaTula, tempo: TempoDoD
             `plano não encontrado: "${e.plano}". Os planos: ${planos.map((p) => p.nome).join(", ")}`,
           );
         }
-        const r = areas.planos.movimentar(
+        const { movimentado: r, volta } = areas.planos.movimentarComVolta(
           { id: plano.id, valorCentavos: centavosDe(e.valor), data: resolverDia(tempo, e.data) },
           carimboDe(ctx),
         );
@@ -380,12 +398,7 @@ export function ferramentasInternasDaTula(areas: InternasDaTula, tempo: TempoDoD
           guardado: emReais(r.plano.guardadoCentavos),
           falta: emReais(r.plano.faltaCentavos),
           concluiu: r.concluiuAgora,
-          volta: {
-            planoId: plano.id,
-            movimentoId: r.movimento.id,
-            versao: r.plano.atualizadoEm,
-            estadoAntes: plano.estado,
-          },
+          volta,
         };
       },
       desfazer: (resultado, ctx) => {
@@ -396,6 +409,7 @@ export function ferramentasInternasDaTula(areas: InternasDaTula, tempo: TempoDoD
               movimentoId: z.string(),
               versao: z.string(),
               estadoAntes: z.enum(["ativo", "concluido", "pausado"]),
+              aporteAntes: z.number().int().nullable(),
             }),
           })
           .parse(resultado);

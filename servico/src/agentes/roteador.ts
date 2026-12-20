@@ -85,7 +85,8 @@ const EXTENSOES =
 /** As regras simples do AGENTS.md §2, na ordem do time. Valem por trecho, não pela mensagem inteira. */
 export const REGRAS: readonly { agenteId: string; padrao: RegExp }[] = [
   // Valor em reais ("R$ 45", "R$45,90", "45 reais", "1.200,00 reais"), as palavras do dinheiro, menos
-  // como nome de arquivo ("extrato.ofx" é da Faina), e lançar com um número ("lança 30 de padaria").
+  // como nome de arquivo ("extrato.ofx" é da Faina), e lançar com o valor logo depois ("lança 30 de
+  // padaria"; "lança a tarefa às 9h" não é dela).
   {
     agenteId: "tula",
     padrao: new RegExp(
@@ -93,7 +94,7 @@ export const REGRAS: readonly { agenteId: string; padrao: RegExp }[] = [
         "R\\$\\s*\\d",
         palavra("\\d+(?:[.,]\\d+)*\\s*(?:reais|real)"),
         `${palavra("extratos?|faturas?|orcamentos?|dividas?|cartao|cartoes|gastei|gastos?")}(?!\\.(?:${EXTENSOES})(?![\\p{L}\\p{N}_]))`,
-        `${palavra("lanca|lancar|lancei|lance")}.*\\d`,
+        `${palavra("lanca|lancar|lancei|lance")}\\s+(?:r\\$\\s*)?\\d`,
       ].join("|"),
       "iu",
     ),
