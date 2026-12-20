@@ -523,6 +523,21 @@ describe("Categorias e regras · regras", () => {
     expect(linhasDasRegras()).toHaveLength(3);
   });
 
+  it("no fim do aviso, a regra apagada continua fora até a releitura, e depois volta se for restaurada", async () => {
+    await montar();
+    await clicar(por('[aria-label="Apagar a regra IFOOD"]')!);
+    await esperar(DESFAZER_APAGAR_MS);
+    expect(por(".dia-desfazer")).toBeNull();
+    // A leitura ainda é a de antes: a regra não reaparece só porque o aviso acabou.
+    expect(linhasDasRegras()).toHaveLength(3);
+    falso.servidor["financas.regras"] = REGRAS.filter((r) => r.id !== "ifood");
+    await avisarMudanca(["regras"]);
+    expect(linhasDasRegras()).toHaveLength(3);
+    falso.servidor["financas.regras"] = REGRAS;
+    await avisarMudanca(["regras"]);
+    expect(linhasDasRegras()).toHaveLength(4);
+  });
+
   it("a regra apagada que volta por outro caminho (a Lixeira) aparece de novo na releitura", async () => {
     await montar();
     await clicar(por('[aria-label="Apagar a regra IFOOD"]')!);

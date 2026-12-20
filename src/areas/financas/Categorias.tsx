@@ -306,12 +306,12 @@ function useApagarRegra(lidas: readonly RegraCategoria[] | null) {
   const [vistas, setVistas] = useState(lidas);
   if (lidas !== vistas) {
     setVistas(lidas);
-    if (lidas) setSaindo(conferirSaindo(saindo, lidas));
+    if (lidas) setSaindo((atual) => conferirSaindo(atual, lidas));
   }
   const [avisoVisto, setAvisoVisto] = useState(aviso);
   if (aviso !== avisoVisto) {
     setAvisoVisto(aviso);
-    if (!aviso) setSaindo(new Map([...saindo].filter(([, saiu]) => !saiu)));
+    if (!aviso) setSaindo((atual) => new Map([...atual].filter(([, saiu]) => !saiu)));
   }
   return {
     aviso,
