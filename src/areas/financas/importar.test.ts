@@ -8,6 +8,7 @@ import {
   ehRecusaDaEscolha,
   entregarExtrato,
   etapaNoTexto,
+  falaDaConcluida,
   falaDoConteudo,
   formatoNoTexto,
   leituraDasColunas,
@@ -18,8 +19,11 @@ import {
   ouvirExtratoPendente,
   pedidoDeConfirmar,
   periodoNoTexto,
+  progressoDaEspera,
+  recusadasNaTela,
   recusaDoArquivo,
   REVISAO_VAZIA,
+  revisaoVazia,
   semanaEDia,
   tomarExtratoPendente,
   totaisDaRevisao,
@@ -366,5 +370,57 @@ describe("importar · a revisão", () => {
     expect(notaDaLinha(LINHAS[5] as LinhaPrevia, "mercado", "feita").texto).toBe(
       "você já tinha lançado: fica um só",
     );
+  });
+});
+
+describe("importar · a revisão sem nada a decidir e depois de lançar", () => {
+  const recusada = (n: number) => ({ linha: n, motivo: "sem data" });
+
+  it("só diz que já estavam quando há repetidas; sem linha lida, diz que não leu", () => {
+    const repetida = linha(0, { situacao: "repetida", incluir: false });
+    expect(revisaoVazia(previa([repetida]))).toBe("ja_estavam");
+    expect(revisaoVazia(previa([], { recusadas: [recusada(2)] }))).toBe("nao_lidas");
+    expect(revisaoVazia(previa([]))).toBe("sem_linhas");
+    // O conciliado ainda é o que confirmar; o possível repetido, o que decidir.
+    expect(revisaoVazia(previa([repetida, linha(1, { situacao: "conciliada" })]))).toBeNull();
+    expect(revisaoVazia(previa([linha(1, { situacao: "possivel_repetida", incluir: false })]))).toBeNull();
+  });
+
+  it("as recusadas mostram as primeiras e contam o resto", () => {
+    expect(recusadasNaTela([recusada(2), recusada(3)])).toEqual({
+      primeiras: [recusada(2), recusada(3)],
+      mais: 0,
+    });
+    expect(recusadasNaTela([2, 3, 4, 5, 6].map(recusada)).mais).toBe(2);
+  });
+
+  it("o que entrou entre a revisão e o lançar é parte dos de fora", () => {
+    const i = (novos: number, ignorados: number) => ({
+      lancamentosNovos: novos,
+      lancamentosIgnorados: ignorados,
+    });
+    expect(falaDaConcluida(i(4, 1), 0, false)).toEqual({
+      inicio: "Lancei 4 lançamentos",
+      fim: " 1 já existia e ficou de fora.",
+      nota: null,
+    });
+    expect(falaDaConcluida(i(3, 2), 1, false).nota).toBe(
+      "Destes, 1 chegou à conta entre a revisão e o lançar.",
+    );
+    expect(falaDaConcluida(i(3, 1), 1, false).nota).toBe("Ele chegou à conta entre a revisão e o lançar.");
+    expect(falaDaConcluida(i(0, 2), 2, false)).toEqual({
+      inicio: "Nada novo entrou",
+      fim: " 2 já existiam e ficaram de fora.",
+      nota: "Os 2 chegaram à conta entre a revisão e o lançar.",
+    });
+    expect(falaDaConcluida(i(84, 0), 0, true).inicio).toBe("Entraram 84 lançamentos");
+  });
+
+  it("a espera só aceita o progresso da etapa dela e do id que adotou", () => {
+    expect(progressoDaEspera({ id: "a", etapa: "lendo" }, "lendo", null)).toBe(true);
+    expect(progressoDaEspera({ id: "a", etapa: "lancando" }, "lendo", null)).toBe(false);
+    expect(progressoDaEspera({ id: "b", etapa: "tula" }, "montando", "a")).toBe(false);
+    expect(progressoDaEspera({ id: "a", etapa: "tula" }, "montando", "a")).toBe(true);
+    expect(progressoDaEspera({ id: "a", etapa: "lendo" }, null, null)).toBe(false);
   });
 });

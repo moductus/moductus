@@ -7,11 +7,13 @@ import {
   type DeteccaoCsv,
   type EtapaImportacao,
   type ExtratoLido,
+  type Importacao,
   type FormatoDataCsv,
   type FormatoExtrato,
   type LeituraCsv,
   type LeituraExtrato,
   type LinhaPrevia,
+  type LinhaRecusada,
   type NovaConta,
   type PedidoConfirmarImportacao,
   type PreviaImportacao,
@@ -205,6 +207,29 @@ export function etapaNoTexto(p: Pick<ProgressoImportacao, "etapa" | "feitos" | "
   if (p.total === null || p.total <= 1) return nome;
   const n = (x: number) => x.toLocaleString("pt-BR");
   return `${nome} · ${n(p.feitos)} de ${n(p.total)}`;
+}
+
+/**
+ * As etapas que cada espera mostra: a leitura só "lendo"; a montagem da revisão, conferir os
+ * repetidos, categorizar e a Tula. O resto (o lançar de outra tela, uma leitura que ficou para
+ * trás) não é desta espera.
+ */
+const ETAPAS_DA_ESPERA: Readonly<Record<"lendo" | "montando", readonly EtapaImportacao[]>> = {
+  lendo: ["lendo"],
+  montando: ["repetidos", "categorizando", "tula"],
+};
+
+/**
+ * O progresso que vale para a espera atual: da etapa dela e do mesmo id do primeiro que chegou
+ * (o id só se sabe quando o serviço responde). `id` é o que a espera já adotou, ou `null`.
+ */
+export function progressoDaEspera(
+  p: Pick<ProgressoImportacao, "id" | "etapa">,
+  espera: "lendo" | "montando" | null,
+  id: string | null,
+): boolean {
+  if (espera === null || !ETAPAS_DA_ESPERA[espera].includes(p.etapa)) return false;
+  return id === null || id === p.id;
 }
 
 // ---------- A conta de destino ----------
@@ -470,6 +495,64 @@ export function pedidoDeConfirmar(previa: PreviaImportacao, r: Revisao): PedidoC
     linhas,
     regras: previa.propostasRegra.filter((_, i) => r.regras[i] !== false),
   };
+}
+
+/**
+ * Por que a revisão não tem nada a decidir: tudo do arquivo já estava na conta; o arquivo tinha
+ * linhas, mas nenhuma deu para ler (colunas erradas, formato de data trocado); ou ele não traz
+ * lançamento. `null` quando há o que lançar, conferir ou conciliar.
+ */
+export type RevisaoVazia = "ja_estavam" | "nao_lidas" | "sem_linhas";
+
+export function revisaoVazia(previa: Pick<PreviaImportacao, "linhas" | "recusadas">): RevisaoVazia | null {
+  if (previa.linhas.some((l) => l.situacao !== "repetida")) return null;
+  if (previa.linhas.length > 0) return "ja_estavam";
+  return previa.recusadas.length > 0 ? "nao_lidas" : "sem_linhas";
+}
+
+/**
+ * As linhas que não deram para ler: as primeiras, com o motivo do serviço (que pode trazer o texto
+ * da célula, então vai mascarável), e quantas mais.
+ */
+export function recusadasNaTela(
+  recusadas: readonly LinhaRecusada[],
+  maximo = 3,
+): { primeiras: LinhaRecusada[]; mais: number } {
+  return { primeiras: recusadas.slice(0, maximo), mais: Math.max(0, recusadas.length - maximo) };
+}
+
+/**
+ * O que a Tula diz depois de lançar, em volta do nome da conta ("Lancei 4 lançamentos" + " na
+ * conta Nubank" + "."), e o que ficou de fora. `jaEstavam` é parte dos que ficaram de fora
+ * (entraram na conta entre a revisão e o lançar), não outro número.
+ */
+export function falaDaConcluida(
+  i: Pick<Importacao, "lancamentosNovos" | "lancamentosIgnorados">,
+  jaEstavam: number,
+  anterior: boolean,
+): { inicio: string; fim: string; nota: string | null } {
+  const n = i.lancamentosNovos;
+  const fora = i.lancamentosIgnorados;
+  const inicio =
+    n === 0 ? "Nada novo entrou" : `${anterior ? "Entraram" : "Lancei"} ${lancamentosNoTexto(n)}`;
+  const fim =
+    fora === 0
+      ? ""
+      : fora === 1
+        ? " 1 já existia e ficou de fora."
+        : ` ${fora} já existiam e ficaram de fora.`;
+  const parte = Math.min(jaEstavam, fora);
+  const nota =
+    parte === 0
+      ? null
+      : parte === fora
+        ? parte === 1
+          ? "Ele chegou à conta entre a revisão e o lançar."
+          : `Os ${parte} chegaram à conta entre a revisão e o lançar.`
+        : parte === 1
+          ? "Destes, 1 chegou à conta entre a revisão e o lançar."
+          : `Destes, ${parte} chegaram à conta entre a revisão e o lançar.`;
+  return { inicio, fim, nota };
 }
 
 /** A Tula não sugeriu porque não pôde (sem modelo, pausada, sem tempo): o estado "sem modelo". */

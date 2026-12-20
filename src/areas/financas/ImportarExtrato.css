@@ -244,6 +244,20 @@
   gap: var(--esp-8);
 }
 
+/* As linhas que não deram para ler, com o motivo do serviço. */
+.imp-recusadas,
+.imp-recusadas-lista {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-6);
+}
+
+.imp-recusadas-lista {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
 /* O erro com o "Tentar de novo" ao lado. */
 .imp-erro {
   display: flex;

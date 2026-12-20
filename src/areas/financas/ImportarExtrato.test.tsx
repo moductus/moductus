@@ -27,6 +27,7 @@ type EventoSoltar =
 const falso = vi.hoisted(() => ({
   pedidos: [] as { metodo: string; dados: unknown }[],
   servidor: {} as Record<string, unknown>,
+  ouvintes: new Map<string, Set<(dados: unknown) => void>>(),
   soltar: null as ((evento: { payload: EventoSoltar }) => void) | null,
   escolher: vi.fn<(primeiro?: string) => Promise<string | null>>(),
 }));
@@ -43,7 +44,11 @@ vi.mock("../../servico/conexao.ts", () => ({
         return Promise.reject(e);
       }
     },
-    ouvir: () => () => undefined,
+    ouvir: (nome: string, fn: (dados: unknown) => void) => {
+      if (!falso.ouvintes.has(nome)) falso.ouvintes.set(nome, new Set());
+      falso.ouvintes.get(nome)!.add(fn);
+      return () => falso.ouvintes.get(nome)?.delete(fn);
+    },
   },
 }));
 vi.mock("../../nativo/eventos.ts", () => ({
@@ -351,6 +356,7 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
   vi.setSystemTime(AGORA);
   falso.pedidos.length = 0;
+  falso.ouvintes.clear();
   falso.soltar = null;
   falso.escolher.mockReset();
   ir.mockClear();
@@ -436,6 +442,18 @@ const tecla = (alvo: HTMLElement, key: string) =>
     alvo.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
   });
 const linhasDaRevisao = () => todos(".imp-linha");
+const avisarProgresso = (p: { id: string; etapa: string; feitos: number; total: number | null }) =>
+  act(async () => {
+    for (const fn of falso.ouvintes.get("importacao.progresso") ?? []) fn(p);
+  });
+/** Uma resposta que só chega quando o teste mandar. */
+function adiada<T>() {
+  let soltarResposta!: (valor: T) => void;
+  const promessa = new Promise<T>((r) => {
+    soltarResposta = r;
+  });
+  return { promessa, soltarResposta };
+}
 
 describe("Importar extrato · escolher e ler", () => {
   it("parado, convida a soltar ou escolher o extrato, com as etapas no alto", async () => {
@@ -897,5 +915,156 @@ describe("Importar extrato · o arquivo que não entra", () => {
     responder();
     await clicar(botao("Tentar de novo")!);
     expect(pedidosDe("financas.contas").length).toBeGreaterThanOrEqual(2);
+  });
+});
+
+describe("Importar extrato · volta da revisão", () => {
+  const CSV_COM_PERFIL: LeituraExtrato = { ...LEITURA_CSV, perfis: { conta: "perfil-1", cartao: null } };
+  const VAZIA: PreviaImportacao = {
+    ...PREVIA,
+    formato: "csv",
+    linhas: [],
+    recusadas: [
+      { linha: 2, motivo: 'data ilegível: "PIX RECEBIDO SALARIO"' },
+      { linha: 3, motivo: 'data ilegível: "COMPRA MERCADO BOM PRECO"' },
+      { linha: 4, motivo: "sem data" },
+      { linha: 5, motivo: "sem data" },
+    ],
+    novas: 0,
+    repetidas: 0,
+    possiveisRepetidas: 0,
+    semCategoria: 0,
+    entradasCentavos: 0,
+    saidasCentavos: 0,
+    sobraCentavos: 0,
+    frase: "Este extrato não traz lançamentos para entrar.",
+    propostasRegra: [],
+  };
+
+  it("nenhuma linha lida não diz que já estavam: mostra os motivos e volta às colunas", async () => {
+    responder({ "importacao.ler": CSV_COM_PERFIL, "importacao.previa": VAZIA });
+    await montar();
+    await soltar(CAMINHO_CSV);
+    await clicar(botao("Revisar 96 lançamentos")!);
+    expect(por(".pagina-titulo")?.textContent).toBe("Revisar antes de lançar");
+    const cartao = por('[aria-label="Nenhuma linha lida"]')!;
+    expect(texto(cartao)).toContain("Não consegui ler nenhuma linha deste arquivo. Nada foi alterado.");
+    expect(recipiente.textContent).not.toContain("já estão na conta");
+    expect(recipiente.textContent).not.toContain("já estava aqui");
+    expect(texto(por('[aria-label="Linhas que não deram para ler"]'))).toBe(
+      'Não deram para ler e ficam de fora: Linha 2: data ilegível: "PIX RECEBIDO SALARIO" Linha 3: data ilegível: "COMPRA MERCADO BOM PRECO" Linha 4: sem data e mais 1 linha',
+    );
+    expect(botao("Escolher outro arquivo")).toBeDefined();
+
+    await clicar(botao("Conferir as colunas", cartao)!);
+    expect(por(".pagina-titulo")?.textContent).toBe("Diga o que é cada coluna");
+    expect(pedidosDe("importacao.cancelar")).toEqual([{ id: "imp-1" }]);
+  });
+
+  it("o motivo da linha recusada some com o modo privacidade", async () => {
+    responder({ "importacao.ler": CSV_COM_PERFIL, "importacao.previa": VAZIA });
+    await montar(true);
+    await soltar(CAMINHO_CSV);
+    await clicar(botao("Revisar 96 lançamentos")!);
+    expect(naTela(por('[aria-label="Linhas que não deram para ler"]'))).not.toContain("PIX RECEBIDO");
+  });
+
+  it("o OFX sem lançamentos diz que o arquivo não traz nada", async () => {
+    responder({ "importacao.previa": { ...VAZIA, formato: "ofx", recusadas: [] } });
+    await montar();
+    await soltar(CAMINHO_OFX);
+    expect(texto(por('[aria-label="Nada para lançar"]'))).toBe(
+      "Tula Este arquivo não traz lançamentos. Nada foi alterado.",
+    );
+    expect(recipiente.textContent).not.toContain("já estão na conta");
+    expect(por('[aria-label="Linhas que não deram para ler"]')).toBeNull();
+  });
+
+  it("só com o que você já tinha lançado, a revisão confere com o extrato e manda o confirmar", async () => {
+    responder({
+      "importacao.previa": {
+        ...PREVIA,
+        linhas: [
+          linha(0, { situacao: "conciliada", casouCom: "posto", categoriaId: "transporte" }),
+          linha(1, { situacao: "repetida", incluir: false, casouCom: "ja-1" }),
+        ],
+        novas: 0,
+        repetidas: 1,
+        possiveisRepetidas: 0,
+        frase: "Nada novo: tudo deste extrato já estava aqui.",
+        propostasRegra: [],
+      },
+      "importacao.confirmar": {
+        importacao: importacao({ lancamentosNovos: 0, lancamentosIgnorados: 2 }),
+        regras: [],
+        jaEstavam: 0,
+      },
+    });
+    await montar();
+    await soltar(CAMINHO_OFX);
+    expect(por('[aria-label="Nada novo"]')).toBeNull();
+    expect(texto(linhasDaRevisao()[0]!.querySelector(".imp-nota"))).toBe("você já tinha lançado: fica um só");
+    expect(texto(por('[aria-label="A Tula"]'))).toContain(
+      "Nada novo para lançar. O que você já tinha lançado fica conferido com o extrato, sem repetir.",
+    );
+    await clicar(botao("Conferir 1 com o extrato")!);
+    expect(pedidosDe("importacao.confirmar")).toEqual([{ importacaoId: "imp-1", linhas: [], regras: [] }]);
+    expect(texto(por('.imp-concluida [role="status"]'))).toContain(
+      "Nada novo entrou na conta Nubank. 2 já existiam e ficaram de fora.",
+    );
+  });
+
+  it("o que entrou na conta entre a revisão e o lançar é parte dos que ficaram de fora, não outro número", async () => {
+    responder({
+      "importacao.confirmar": {
+        importacao: importacao({ lancamentosNovos: 3, lancamentosIgnorados: 2 }),
+        regras: [],
+        jaEstavam: 1,
+      },
+    });
+    await montar();
+    await soltar(CAMINHO_OFX);
+    await clicar(botao("Lançar 4 lançamentos")!);
+    const status = texto(por('.imp-concluida [role="status"]'))!;
+    expect(status).toContain("Lancei 3 lançamentos na conta Nubank. 2 já existiam e ficaram de fora.");
+    expect(status).toContain("Destes, 1 chegou à conta entre a revisão e o lançar.");
+  });
+
+  it("lançando, Cancelar e Voltar esperam e o arquivo solto não troca a revisão", async () => {
+    const resposta = adiada<unknown>();
+    responder({ "importacao.confirmar": () => resposta.promessa });
+    await montar();
+    await soltar(CAMINHO_OFX);
+    await clicar(botao("Lançar 4 lançamentos")!);
+    expect(botao("Cancelar")?.disabled).toBe(true);
+    expect(botao("Voltar")?.disabled).toBe(true);
+    expect(botao("Lançar 4 lançamentos")?.disabled).toBe(true);
+    await soltar("C:\\Users\\eu\\Downloads\\outro.ofx");
+    expect(pedidosDe("arquivos.autorizar")).toHaveLength(1);
+    expect(por(".pagina-titulo")?.textContent).toBe("Revisar antes de lançar");
+
+    await act(async () => resposta.soltarResposta({ importacao: importacao(), regras: [], jaEstavam: 0 }));
+    await assentar();
+    expect(por(".pagina-titulo")?.textContent).toBe("Extrato importado");
+  });
+
+  it("a espera mostra só o progresso dela, e de um pedido só", async () => {
+    const resposta = adiada<unknown>();
+    responder({ "importacao.ler": LEITURA_CSV, "importacao.previa": () => resposta.promessa });
+    await montar();
+    await soltar(CAMINHO_CSV);
+    await clicar(botao("Revisar 96 lançamentos")!);
+    const espera = () => texto(por(".imp-lendo > .lanc-rot"));
+    expect(espera()).toBe("Nada é lançado nesta etapa.");
+    // O lançar de outra importação não é desta espera.
+    await avisarProgresso({ id: "outra", etapa: "lancando", feitos: 200, total: 1100 });
+    expect(espera()).toBe("Nada é lançado nesta etapa.");
+    await avisarProgresso({ id: "p1", etapa: "repetidos", feitos: 10, total: 96 });
+    expect(espera()).toBe("Conferindo o que já está na conta · 10 de 96");
+    // Outro pedido montando ao mesmo tempo (o cancelado) fica de fora.
+    await avisarProgresso({ id: "p0", etapa: "categorizando", feitos: 5, total: 96 });
+    expect(espera()).toBe("Conferindo o que já está na conta · 10 de 96");
+    await avisarProgresso({ id: "p1", etapa: "categorizando", feitos: 96, total: 96 });
+    expect(espera()).toBe("Categorizando pelas regras · 96 de 96");
   });
 });

@@ -54,6 +54,7 @@ import {
   ehRecusaDaEscolha,
   etapaNoTexto,
   FALA_DA_RECUSA,
+  falaDaConcluida,
   falaDoConteudo,
   formatoNoTexto,
   incluida,
@@ -70,8 +71,11 @@ import {
   ouvirExtratoPendente,
   pedidoDeConfirmar,
   periodoNoTexto,
+  progressoDaEspera,
   recusaDoArquivo,
+  recusadasNaTela,
   REVISAO_VAZIA,
+  revisaoVazia,
   semanaEDia,
   tipoDoDestino,
   tipoNoCartao,
@@ -81,6 +85,7 @@ import {
   tulaSemModelo,
   type ArquivoRecusado,
   type ContaNova,
+  type RevisaoVazia,
   type OpcoesColunas,
   type Revisao,
   type TipoColuna,
@@ -221,7 +226,23 @@ export function ImportarExtrato({ ir }: { ir: Ir }) {
   const devolverFoco = useRef(false);
   const previaAberta = useRef<string | null>(null);
 
-  useEffect(() => servico.ouvir("importacao.progresso", (p) => setProgresso(p)), []);
+  // O progresso que vale é o da espera na tela (ler ou montar), e de um pedido só.
+  const espera = useRef<"lendo" | "montando" | null>(null);
+  const idDoProgresso = useRef<string | null>(null);
+  useEffect(
+    () =>
+      servico.ouvir("importacao.progresso", (p) => {
+        if (!progressoDaEspera(p, espera.current, idDoProgresso.current)) return;
+        idDoProgresso.current = p.id;
+        setProgresso(p);
+      }),
+    [],
+  );
+  useEffect(() => {
+    if (tela.fase !== "lendo" && tela.fase !== "montando") espera.current = null;
+  }, [tela.fase]);
+  // Lançando, o arquivo solto não troca a revisão por baixo do pedido.
+  const lancando = useRef(false);
 
   const contas = dados?.contas ?? [];
   const escolher = (mudanca: Partial<Escolhas>) => setEscolhas((e) => ({ ...e, ...mudanca }));
@@ -264,6 +285,8 @@ export function ImportarExtrato({ ir }: { ir: Ir }) {
         };
       }
       const meu = ++pedido.current;
+      espera.current = "montando";
+      idDoProgresso.current = null;
       setProgresso(null);
       setTela({ fase: "montando", leitura, voltar });
       try {
@@ -331,6 +354,8 @@ export function ImportarExtrato({ ir }: { ir: Ir }) {
         });
         return;
       }
+      espera.current = "lendo";
+      idDoProgresso.current = null;
       setProgresso(null);
       setTela({ fase: "lendo", nome: autorizacao.nome, bytes: autorizacao.bytes });
       try {
@@ -405,7 +430,7 @@ export function ImportarExtrato({ ir }: { ir: Ir }) {
 
   const naoLendo = tela.fase !== "lendo" && tela.fase !== "montando";
   const sobre = useSoltarArquivo((caminho) => {
-    if (naoLendo) void receber(caminho);
+    if (naoLendo && !lancando.current) void receber(caminho);
   });
 
   /** Cancelar ou fechar: nada fica guardado, e o foco volta ao "Escolher arquivo". */
@@ -566,6 +591,17 @@ export function ImportarExtrato({ ir }: { ir: Ir }) {
           else parar();
         }}
         aoEscolherOutro={() => void escolherArquivo()}
+        aoConferirColunas={
+          leitura.leitor === "csv"
+            ? () => {
+                largarPrevia();
+                setTela({ fase: "colunas", leitura, aviso: null });
+              }
+            : null
+        }
+        aoLancando={(sim) => {
+          lancando.current = sim;
+        }}
         aoLancado={lancado}
       />
     );
@@ -739,17 +775,24 @@ function Rodape({
   aoCancelar,
   aoVoltar,
   principal,
+  ocupado = false,
 }: {
   aoCancelar: () => void;
   aoVoltar?: () => void;
   principal: ReactNode;
+  /** Lançando: Cancelar e Voltar esperam a resposta. */
+  ocupado?: boolean;
 }) {
   return (
     <div className="imp-rodape">
-      <Botao variante="fantasma" onClick={aoCancelar}>
+      <Botao variante="fantasma" onClick={aoCancelar} disabled={ocupado}>
         Cancelar
       </Botao>
-      {aoVoltar && <Botao onClick={aoVoltar}>Voltar</Botao>}
+      {aoVoltar && (
+        <Botao onClick={aoVoltar} disabled={ocupado}>
+          Voltar
+        </Botao>
+      )}
       {principal}
     </div>
   );
@@ -1330,6 +1373,10 @@ interface PropsRevisar {
   aoCancelar: () => void;
   aoVoltar: () => void;
   aoEscolherOutro: () => void;
+  /** No CSV, voltar às colunas quando nenhuma linha deu para ler; `null` no OFX. */
+  aoConferirColunas: (() => void) | null;
+  /** Enquanto lança: nada de cancelar, voltar ou trocar o arquivo no meio. */
+  aoLancando: (lancando: boolean) => void;
   aoLancado: (importacao: Importacao, jaEstavam: number, regras: number) => void;
 }
 
@@ -1350,6 +1397,8 @@ function EtapaRevisar({
   aoCancelar,
   aoVoltar,
   aoEscolherOutro,
+  aoConferirColunas,
+  aoLancando,
   aoLancado,
 }: PropsRevisar) {
   const [revisao, setRevisao] = useState<Revisao>(REVISAO_VAZIA);
@@ -1396,11 +1445,15 @@ function EtapaRevisar({
   const lancar = () => {
     setErro(null);
     setLancando(true);
+    aoLancando(true);
     servico
       .pedir("importacao.confirmar", pedidoDeConfirmar(previa, revisao))
       .then((r) => aoLancado(r.importacao, r.jaEstavam, r.regras.length))
       .catch((e: unknown) => setErro({ texto: mensagem(e), repetir: falhaDoCanal(e) }))
-      .finally(() => setLancando(false));
+      .finally(() => {
+        setLancando(false);
+        aoLancando(false);
+      });
   };
 
   const extrato = leitura.leitor === "ofx" ? leitura : null;
@@ -1409,7 +1462,8 @@ function EtapaRevisar({
     previa.periodo.inicio !== null &&
     previa.periodo.fim !== null &&
     previa.periodo.inicio.slice(0, 7) === previa.periodo.fim.slice(0, 7);
-  const nadaNovo = previa.novas === 0 && possiveis.length === 0;
+  const vazio = revisaoVazia(previa);
+  const recusadas = recusadasNaTela(previa.recusadas);
   const aberta = aberto === null ? null : (previa.linhas.find((l) => l.indice === aberto) ?? null);
 
   return (
@@ -1451,23 +1505,13 @@ function EtapaRevisar({
         </div>
         <div className="imp-grade">
           <div className="imp-principal">
-            {nadaNovo ? (
-              <section className="imp-cartao" aria-label="Nada novo">
-                <FalaAgente agente="tula" estado="ocioso" tamanho="lista">
-                  {previa.frase ?? "Nada novo: tudo deste extrato já estava aqui."}
-                </FalaAgente>
-                <p className="lanc-rot">
-                  {nomeDaConta !== null ? (
-                    <>
-                      Os lançamentos deste arquivo já estão na conta{" "}
-                      <TextoSensivel>{nomeDaConta}</TextoSensivel>.
-                    </>
-                  ) : (
-                    "O arquivo não traz lançamentos para entrar."
-                  )}{" "}
-                  Nada foi alterado.
-                </p>
-              </section>
+            {vazio ? (
+              <RevisaoSemNada
+                vazio={vazio}
+                nomeDaConta={nomeDaConta}
+                csv={leitura.leitor === "csv"}
+                aoConferirColunas={aoConferirColunas}
+              />
             ) : (
               <ListaDaRevisao
                 linhas={naLista.slice(0, mostrar)}
@@ -1479,6 +1523,23 @@ function EtapaRevisar({
                 aoCategorizar={categorizar}
                 aoMostrarMais={() => setMostrar((m) => m + POR_VEZ)}
               />
+            )}
+            {recusadas.primeiras.length > 0 && (
+              <section className="imp-recusadas" aria-label="Linhas que não deram para ler">
+                <span className="lanc-rot">Não deram para ler e ficam de fora:</span>
+                <ul className="imp-recusadas-lista">
+                  {recusadas.primeiras.map((r) => (
+                    <li key={r.linha} className="lanc-rot">
+                      Linha {r.linha}: <TextoSensivel>{r.motivo}</TextoSensivel>
+                    </li>
+                  ))}
+                </ul>
+                {recusadas.mais > 0 && (
+                  <span className="lanc-rot">
+                    {recusadas.mais === 1 ? "e mais 1 linha" : `e mais ${recusadas.mais} linhas`}
+                  </span>
+                )}
+              </section>
             )}
             {possiveis.length > 0 && (
               <section className="imp-repetidos" aria-label="Possíveis repetidos">
@@ -1544,12 +1605,13 @@ function EtapaRevisar({
               </span>
               <span className="lanc-rot">Só com o que está marcado.</span>
             </section>
-            {!nadaNovo && (
+            {!vazio && (
               <FalaDaTula
                 previa={previa}
                 semModelo={semModelo}
                 semCategoria={totais.semCategoria}
                 entram={totais.entram}
+                conciliadas={conciliadas}
                 revisao={revisao}
                 categorias={categorias}
                 aoMarcarRegra={(i, v) => mudar((r) => ({ regras: { ...r.regras, [i]: v } }))}
@@ -1562,10 +1624,15 @@ function EtapaRevisar({
         <Rodape
           aoCancelar={aoCancelar}
           aoVoltar={aoVoltar}
+          ocupado={lancando}
           principal={
-            totais.entram === 0 && nadaNovo ? (
+            vazio ? (
               <Botao variante="primario" onClick={aoEscolherOutro}>
                 Escolher outro arquivo
+              </Botao>
+            ) : totais.entram === 0 && conciliadas > 0 ? (
+              <Botao variante="primario" disabled={lancando} onClick={lancar}>
+                Conferir {conciliadas} com o extrato
               </Botao>
             ) : (
               <Botao variante="primario" disabled={lancando || totais.entram === 0} onClick={lancar}>
@@ -1589,6 +1656,67 @@ function EtapaRevisar({
         />
       )}
     </>
+  );
+}
+
+/**
+ * A revisão sem nada a decidir, pelo motivo: tudo já estava na conta; nenhuma linha deu para ler
+ * (no CSV, quase sempre a coluna errada: volta às colunas); ou o arquivo não traz lançamento.
+ */
+function RevisaoSemNada({
+  vazio,
+  nomeDaConta,
+  csv,
+  aoConferirColunas,
+}: {
+  vazio: RevisaoVazia;
+  nomeDaConta: string | null;
+  csv: boolean;
+  aoConferirColunas: (() => void) | null;
+}) {
+  if (vazio === "ja_estavam") {
+    return (
+      <section className="imp-cartao" aria-label="Nada novo">
+        <FalaAgente agente="tula" estado="ocioso" tamanho="lista">
+          Nada novo: tudo deste extrato já estava aqui.
+        </FalaAgente>
+        <p className="lanc-rot">
+          {nomeDaConta !== null && (
+            <>
+              Os lançamentos deste arquivo já estão na conta <TextoSensivel>{nomeDaConta}</TextoSensivel>
+              .{" "}
+            </>
+          )}
+          Nada foi alterado.
+        </p>
+      </section>
+    );
+  }
+  if (vazio === "nao_lidas") {
+    return (
+      <section className="imp-cartao" aria-label="Nenhuma linha lida">
+        <FalaAgente agente="tula" estado="esperando" tamanho="lista">
+          Não consegui ler nenhuma linha deste arquivo. Nada foi alterado.
+        </FalaAgente>
+        <p className="lanc-rot">
+          {csv
+            ? "Confira as colunas: a data, a descrição e o valor precisam ser os do arquivo, e o formato da data também."
+            : "No app ou no site do banco, exporte o extrato de novo em OFX. Se não tiver, CSV também serve."}
+        </p>
+        {aoConferirColunas && (
+          <div className="imp-botoes">
+            <Botao onClick={aoConferirColunas}>Conferir as colunas</Botao>
+          </div>
+        )}
+      </section>
+    );
+  }
+  return (
+    <section className="imp-cartao" aria-label="Nada para lançar">
+      <FalaAgente agente="tula" estado="ocioso" tamanho="lista">
+        Este arquivo não traz lançamentos. Nada foi alterado.
+      </FalaAgente>
+    </section>
   );
 }
 
@@ -1702,6 +1830,7 @@ function FalaDaTula({
   semModelo,
   semCategoria,
   entram,
+  conciliadas,
   revisao,
   categorias,
   aoMarcarRegra,
@@ -1711,6 +1840,7 @@ function FalaDaTula({
   semModelo: boolean;
   semCategoria: number;
   entram: number;
+  conciliadas: number;
   revisao: Revisao;
   categorias: readonly Categoria[];
   aoMarcarRegra: (indice: number, marcada: boolean) => void;
@@ -1748,7 +1878,13 @@ function FalaDaTula({
   return (
     <section className="imp-cartao" aria-label="A Tula">
       <FalaAgente agente="tula" estado="ocioso" tamanho="lista">
-        {previa.frase ?? `${lancamentosNoTexto(entram)} para entrar.`}
+        {entram === 0 && conciliadas > 0
+          ? `Nada novo para lançar. ${
+              conciliadas === 1
+                ? "O que você já tinha lançado fica conferido com o extrato"
+                : `Os ${conciliadas} que você já tinha lançado ficam conferidos com o extrato`
+            }, sem repetir.`
+          : (previa.frase ?? `${lancamentosNoTexto(entram)} para entrar.`)}
       </FalaAgente>
       {previa.propostasRegra.map((p, i) => (
         <Caixa
@@ -1894,7 +2030,7 @@ function Concluida({
   }, []);
   const conta = contas.find((c) => c.id === estado.contaId)?.nome ?? null;
   const n = estado.lancamentosNovos;
-  const ignorados = estado.lancamentosIgnorados;
+  const fala = falaDaConcluida(estado, jaEstavam, anterior);
   const desfeita = estado.estado === "desfeita";
   const dia = relogioNoFuso(new Date(estado.criadoEm), fuso).dia;
 
@@ -1932,26 +2068,26 @@ function Concluida({
       <div className="imp-cartao" role="status" tabIndex={-1} ref={status}>
         {desfeita ? (
           <FalaAgente agente="tula" estado="ocioso" tamanho="lista">
-            Importação desfeita: {n === 1 ? "o lançamento saiu" : `os ${n} saíram`}
-            {naConta}. O extrato pode entrar de novo.
+            {n === 0 ? (
+              <>
+                Importação desfeita: os que você já tinha lançado voltaram como estavam
+                {naConta}.
+              </>
+            ) : (
+              <>
+                Importação desfeita: {n === 1 ? "o lançamento saiu" : `os ${n} saíram`}
+                {naConta}.
+              </>
+            )}{" "}
+            O extrato pode entrar de novo.
           </FalaAgente>
         ) : (
           <FalaAgente agente="tula" estado="ocioso" tamanho="lista">
-            {anterior ? "Entraram" : "Lancei"} {lancamentosNoTexto(n)}
-            {naConta}.
-            {ignorados > 0 &&
-              (ignorados === 1
-                ? " 1 já existia e ficou de fora."
-                : ` ${ignorados} já existiam e ficaram de fora.`)}
+            {fala.inicio}
+            {naConta}.{fala.fim}
           </FalaAgente>
         )}
-        {!desfeita && jaEstavam > 0 && (
-          <p className="lanc-rot">
-            {jaEstavam === 1
-              ? "1 já estava na conta na hora de lançar e não entrou de novo."
-              : `${jaEstavam} já estavam na conta na hora de lançar e não entraram de novo.`}
-          </p>
-        )}
+        {!desfeita && fala.nota && <p className="lanc-rot">{fala.nota}</p>}
         {!desfeita && regras > 0 && (
           <p className="lanc-rot">
             {regras === 1
