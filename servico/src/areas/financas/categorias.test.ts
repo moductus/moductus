@@ -11,6 +11,7 @@ import { limparLixeira } from "../../banco/lixeira.ts";
 import {
   chaveDescricao,
   compararRegras,
+  cpuDaThread,
   ErroDasCategorias,
   MARCA_PROPOSTAS,
   MENSAGEM_REGRA_NAO_ENCONTRADA,
@@ -48,13 +49,14 @@ afterEach(() => {
 const DA_TULA = { origem: "agente", agenteId: "tula", execucaoId: null } as const;
 
 /**
- * Prazo de regex folgado para os testes que não são sobre o prazo: com a suíte inteira rodando, os
- * 50 ms de produção estouram por carga e tiram a regex boa do lote.
+ * Para os grupos com regex lenta: o prazo da regex é de CPU, e com a máquina carregada julgar a
+ * lenta (ou conferir de novo a boa que estourou parada) passa dos 5 s de padrão no relógio. Pelo
+ * mesmo motivo, o custo dela no lote se mede em CPU da thread.
  */
-const PRAZO_FOLGADO_MS = 2000;
+const PRAZO_DE_CPU = { timeout: 30_000 };
 
 /** Banco migrado de verdade (categorias semeadas) e um relógio que só anda quando o teste manda. */
-function montar(prazoRegexMs = PRAZO_FOLGADO_MS) {
+function montar(relogioCpu?: () => number) {
   const pasta = mkdtempSync(join(tmpdir(), "moductus-categorias-"));
   pastas.push(pasta);
   const db = abrirBanco(pasta, { duravel: false });
@@ -68,7 +70,7 @@ function montar(prazoRegexMs = PRAZO_FOLGADO_MS) {
   const servico = new ServicoCategorias(
     new RepositorioCategorias(db),
     { mudou: (m) => eventos.push(m) },
-    { agora: () => relogio.agora, prazoRegexMs, marcas },
+    { agora: () => relogio.agora, relogioCpu, marcas },
   );
   db.prepare("INSERT INTO contas (id, nome, tipo) VALUES ('nubank', 'Nubank', 'corrente')").run();
   db.prepare("INSERT INTO contas (id, nome, tipo) VALUES ('itau', 'Itaú', 'corrente')").run();
@@ -210,7 +212,7 @@ describe("ordem das regras (ADR-0045)", () => {
   });
 });
 
-describe("regex com limite de tamanho e de tempo", () => {
+describe("regex com limite de tamanho e de tempo", PRAZO_DE_CPU, () => {
   test("regex catastrófica é recusada antes de gravar", () => {
     const { servico, db } = montar();
     for (const padrao of ["(A+)+$", "(.*)*X", "^(\\w{2,})+!", "((AB)*C)+"]) {
@@ -247,7 +249,7 @@ describe("regex com limite de tamanho e de tempo", () => {
   });
 
   test("regex gravada por outro caminho que trava conta como 'não bate', sem travar a categorização", () => {
-    const { servico, db } = montar(PRAZO_REGEX_MS);
+    const { servico, db } = montar();
     servico.criarRegra({ padrao: "AAAA", tipoPadrao: "contem", categoriaId: "lazer" });
     db.prepare(
       `INSERT INTO regras_categoria (id, padrao, tipo_padrao, categoria_id) VALUES ('ruim', '^(A+)+$', 'regex', 'mercado')`,
@@ -255,10 +257,10 @@ describe("regex com limite de tamanho e de tempo", () => {
     const erro = console.error;
     console.error = () => {};
     try {
-      const inicio = performance.now();
+      const inicio = cpuDaThread();
       const [c] = servico.categorizar([{ contaId: "nubank", descricao: `${"A".repeat(40)}!` }]);
       expect(c?.categoriaId).toBe("lazer");
-      expect(performance.now() - inicio).toBeLessThan(1000);
+      expect(cpuDaThread() - inicio).toBeLessThan(1000);
     } finally {
       console.error = erro;
     }
@@ -415,7 +417,7 @@ describe("categorias de um nível", () => {
   });
 });
 
-describe("volta 1 da revisão", () => {
+describe("volta 1 da revisão", PRAZO_DE_CPU, () => {
   test("lançamento só na lixeira não pede confirmação e também fica sem categoria", () => {
     const { db, servico, lancar } = montar();
     const l = lancar({ data: "2026-11-01", descricao: "CINEMA", categoria: "lazer" });
@@ -438,7 +440,7 @@ describe("volta 1 da revisão", () => {
   });
 
   test("a regex lenta ao lado de uma boa: a boa vale na segunda tentativa e a lenta sai do lote", () => {
-    const { servico, db } = montar(PRAZO_REGEX_MS);
+    const { servico, db } = montar();
     db.prepare(
       `INSERT INTO regras_categoria (id, padrao, tipo_padrao, categoria_id, criado_em)
        VALUES ('lenta', '^(\\d|\\d)*$', 'regex', 'mercado', '2026-01-01T00:00:00.000Z'),
@@ -446,14 +448,63 @@ describe("volta 1 da revisão", () => {
     ).run();
     const erros = vi.spyOn(console, "error").mockImplementation(() => {});
     try {
-      const inicio = performance.now();
+      const inicio = cpuDaThread();
       const r = servico.categorizar([
         { contaId: "nubank", descricao: `${"1".repeat(40)}!` },
         { contaId: "nubank", descricao: `${"1".repeat(41)}!` },
         { contaId: "nubank", descricao: "1111" },
       ]);
       expect(r.map((c) => c.regraId)).toEqual(["boa", "boa", "boa"]);
-      expect(performance.now() - inicio).toBeLessThan(2000);
+      expect(cpuDaThread() - inicio).toBeLessThan(2000);
+      expect(erros.mock.calls.filter(([m]) => String(m).includes("saiu do lote"))).toHaveLength(1);
+    } finally {
+      erros.mockRestore();
+    }
+  });
+
+  test("o prazo estourado sem a regex gastar CPU é da máquina: confere de novo e só tira do lote quando ela gasta o prazo", () => {
+    // As duas primeiras tentativas da lenta estouram com a thread parada (nada de CPU); a terceira
+    // gasta o prazo. Depois o relógio fica parado: estouro da boa por carga também confere de novo.
+    const leituras = [0, 0, 0, 0, 0, PRAZO_REGEX_MS];
+    const { servico, db } = montar(() => leituras.shift() ?? PRAZO_REGEX_MS);
+    db.prepare(
+      `INSERT INTO regras_categoria (id, padrao, tipo_padrao, categoria_id, criado_em)
+       VALUES ('lenta', '^(\\d|\\d)*$', 'regex', 'mercado', '2026-01-01T00:00:00.000Z'),
+              ('boa', '^1+', 'regex', 'lazer', '2026-01-02T00:00:00.000Z')`,
+    ).run();
+    const erros = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const r = servico.categorizar([
+        { contaId: "nubank", descricao: `${"1".repeat(40)}!` },
+        { contaId: "nubank", descricao: `${"1".repeat(41)}!` },
+      ]);
+      expect(r.map((c) => c.regraId)).toEqual(["boa", "boa"]);
+      expect(leituras).toEqual([]);
+      expect(erros.mock.calls.filter(([m]) => String(m).includes("saiu do lote"))).toHaveLength(1);
+    } finally {
+      erros.mockRestore();
+    }
+  });
+
+  test("relógio de CPU que não anda: a lenta sai do lote no teto de tentativas, sem travar", () => {
+    let leituras = 0;
+    const { servico, db } = montar(() => {
+      leituras++;
+      return 0;
+    });
+    db.prepare(
+      `INSERT INTO regras_categoria (id, padrao, tipo_padrao, categoria_id)
+       VALUES ('lenta', '^(\\d|\\d)*$', 'regex', 'mercado')`,
+    ).run();
+    const erros = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const r = servico.categorizar([
+        { contaId: "nubank", descricao: `${"1".repeat(40)}!` },
+        { contaId: "nubank", descricao: `${"1".repeat(41)}!` },
+      ]);
+      expect(r.map((c) => c.regraId)).toEqual([null, null]);
+      // Dez tentativas, com o relógio lido antes e depois de cada uma; fora do lote, não lê mais.
+      expect(leituras).toBe(20);
       expect(erros.mock.calls.filter(([m]) => String(m).includes("saiu do lote"))).toHaveLength(1);
     } finally {
       erros.mockRestore();

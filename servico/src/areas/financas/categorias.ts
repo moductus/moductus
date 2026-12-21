@@ -87,8 +87,14 @@ export const PROPOSTAS_PENDENTES = 20;
 
 /** Tamanho máximo da expressão regular (o contrato aceita 200 nos outros tipos). */
 export const LIMITE_REGEX = 100;
-/** Prazo de uma conferência de regex, em ms: a que passa é tratada como "não bate". */
+/** Prazo de uma conferência de regex, em ms de CPU: a que gasta isso é tratada como "não bate". */
 export const PRAZO_REGEX_MS = 50;
+/**
+ * Quantas vezes, no máximo, a regex que estoura o prazo sem ter gastado a CPU dele é conferida de
+ * novo: o prazo do `node:vm` corre no relógio de parede, e com a máquina carregada a thread fica
+ * parada e a regex boa estoura sem ter rodado.
+ */
+const TENTATIVAS_REGEX = 10;
 /**
  * Prazo de cada texto de prova da regex nova. Folgado para uma pausa do coletor não recusar regex
  * boa: a catastrófica nos textos de prova leva segundos ou anos, não centenas de ms.
@@ -241,20 +247,36 @@ function conferirTodas(contexto: ContextoRegex, texto: string, prazo: number): b
   }
 }
 
-/** Uma expressão só; `null` quando o prazo estourou. */
+/** O tempo de CPU desta thread, em ms: o relógio que julga se a regex é lenta. */
+export function cpuDaThread(): number {
+  const { user, system } = process.threadCpuUsage();
+  return (user + system) / 1000;
+}
+
+/**
+ * Uma expressão só; `null` quando ela gastou o prazo em CPU. O estouro em que a thread não gastou o
+ * prazo é da máquina, não da regex: confere de novo.
+ */
 function conferirUma(
   contexto: ContextoRegex,
   indice: number,
   texto: string,
-  prazo = PRAZO_REGEX_MS,
+  prazo: number,
+  relogioCpu: () => number,
 ): boolean | null {
   contexto.texto = texto.slice(0, LIMITE_TEXTO_REGEX);
   contexto.indice = indice;
-  try {
-    return CONFERIR_UMA.runInContext(contexto, { timeout: prazo }) as boolean;
-  } catch {
-    return null;
+  let gasto = 0;
+  for (let tentativa = 0; tentativa < TENTATIVAS_REGEX; tentativa++) {
+    const antes = relogioCpu();
+    try {
+      return CONFERIR_UMA.runInContext(contexto, { timeout: prazo }) as boolean;
+    } catch {
+      gasto += relogioCpu() - antes;
+      if (gasto >= prazo) return null;
+    }
   }
+  return null;
 }
 
 /**
@@ -274,7 +296,7 @@ export function validarRegex(fonte: string): RegExp {
   if (temRepeticaoAninhada(fonte)) throw new ErroDasCategorias(MENSAGEM_REGEX_CATASTROFICA);
   const contexto = novoContexto([expressao]);
   for (const texto of textosDeProva(fonte)) {
-    if (conferirUma(contexto, 0, texto, PRAZO_PROVA_MS) === null)
+    if (conferirUma(contexto, 0, texto, PRAZO_PROVA_MS, cpuDaThread) === null)
       throw new ErroDasCategorias(MENSAGEM_REGEX_LENTA);
   }
   return expressao;
@@ -305,7 +327,7 @@ interface RegraPronta {
 
 /**
  * As regras compiladas na ordem de aplicação, para um lote. A regex que não compila mais (gravada
- * por outro caminho) fica de fora, e a que estoura o prazo uma vez sai do conjunto pelo resto do
+ * por outro caminho) fica de fora, e a que gasta o prazo uma vez sai do conjunto pelo resto do
  * lote: um extrato de 200 linhas não paga o prazo 200 vezes.
  */
 export class ConjuntoRegras {
@@ -313,10 +335,10 @@ export class ConjuntoRegras {
   private readonly expressoes: RegExp[] = [];
   private readonly contexto: ContextoRegex;
 
-  /** `prazoMs` é o de cada conferência; só os testes que não são sobre o prazo o folgam. */
+  /** `relogioCpu` julga se a regex que estourou o prazo gastou o prazo; só os testes o trocam. */
   constructor(
     regras: readonly RegraCategoria[],
-    private readonly prazoMs = PRAZO_REGEX_MS,
+    private readonly relogioCpu: () => number = cpuDaThread,
   ) {
     for (const regra of [...regras].sort(compararRegras)) {
       if (regra.tipoPadrao === "regex") {
@@ -354,11 +376,11 @@ export class ConjuntoRegras {
   /** Todas de uma vez; se o prazo estourar, uma a uma, e a lenta sai do conjunto. */
   private conferirRegex(texto: string): boolean[] {
     if (this.expressoes.length === 0) return [];
-    const todas = conferirTodas(this.contexto, texto, this.prazoMs);
+    const todas = conferirTodas(this.contexto, texto, PRAZO_REGEX_MS);
     if (todas) return todas;
     return this.expressoes.map((_, i) => {
       if (!this.contexto.ativas[i]) return false;
-      const r = conferirUma(this.contexto, i, texto, this.prazoMs);
+      const r = conferirUma(this.contexto, i, texto, PRAZO_REGEX_MS, this.relogioCpu);
       if (r !== null) return r;
       this.contexto.ativas[i] = false;
       const regra = this.prontas.find((p) => p.indiceRegex === i)?.regra;
@@ -755,8 +777,8 @@ export interface AvisosCategorias {
 export interface OpcoesCategorias {
   agora?: () => Date;
   gerarId?: () => string;
-  /** O prazo de cada conferência de regex na categorização; padrão `PRAZO_REGEX_MS`. */
-  prazoRegexMs?: number;
+  /** O tempo de CPU da thread, em ms, que julga o prazo das regex; padrão `cpuDaThread`. */
+  relogioCpu?: () => number;
   /** Onde as propostas de regra esperam resposta; sem ela, só na memória. */
   marcas?: MarcasDosVigias;
 }
@@ -779,7 +801,7 @@ const ORDEM_DO_TIPO: Record<TipoCategoria, number> = { gasto: 0, receita: 1, tra
 export class ServicoCategorias {
   private readonly agora: () => Date;
   private readonly gerarId: () => string;
-  private readonly prazoRegexMs: number;
+  private readonly relogioCpu: () => number;
   private readonly marcas: MarcasDosVigias;
   /** O último instante usado como marca da lixeira: a marca seguinte é sempre maior. */
   private ultimoInstante = 0;
@@ -791,7 +813,7 @@ export class ServicoCategorias {
   ) {
     this.agora = opcoes.agora ?? (() => new Date());
     this.gerarId = opcoes.gerarId ?? novoId;
-    this.prazoRegexMs = opcoes.prazoRegexMs ?? PRAZO_REGEX_MS;
+    this.relogioCpu = opcoes.relogioCpu ?? cpuDaThread;
     this.marcas = opcoes.marcas ?? marcasNaMemoria();
   }
 
@@ -1065,7 +1087,7 @@ export class ServicoCategorias {
    * ou a categoria foi apagada, arquivada ou virou de transferência.
    */
   propostasRegra(): PropostaPendente[] {
-    const regras = new ConjuntoRegras(this.repo.regras(true), this.prazoRegexMs);
+    const regras = new ConjuntoRegras(this.repo.regras(true), this.relogioCpu);
     return this.guardadas()
       .filter((g) => {
         const categoria = this.repo.linhaCategoria(g.categoriaId);
@@ -1102,7 +1124,7 @@ export class ServicoCategorias {
   categorizar(lancamentos: readonly ParaCategorizar[]): Categorizacao[] {
     if (lancamentos.length === 0) return [];
     // Nunca propõe categoria de transferência: o gasto sumiria do resumo sem o outro lado.
-    const regras = new ConjuntoRegras(this.repo.regras(true, true), this.prazoRegexMs);
+    const regras = new ConjuntoRegras(this.repo.regras(true, true), this.relogioCpu);
     const anteriores = new Map<string, Map<string, string>>();
     return lancamentos.map((l) => {
       const regra = regras.aplicar(l.descricao);
@@ -1144,7 +1166,7 @@ export class ServicoCategorias {
     const descricao = correcao.descricaoOriginal ?? correcao.descricao;
     const padrao = padraoDaDescricao(descricao);
     if (letrasENumeros(padrao) < MENOR_PADRAO) return null;
-    const vence = new ConjuntoRegras(this.repo.regras(true), this.prazoRegexMs).aplicar(descricao);
+    const vence = new ConjuntoRegras(this.repo.regras(true), this.relogioCpu).aplicar(descricao);
     if (vence?.categoriaId === categoriaDepois) return null;
     return { padrao, tipoPadrao: "contem", categoriaId: categoriaDepois };
   }
