@@ -54,12 +54,32 @@ export const TITULO_DO_AVISO = "Briefing da manhã";
 /** A referência do aviso do briefing: o clique nele abre o painel Hoje. */
 export const referenciaDoBriefing = (registroId: string) => `rotina:${registroId}`;
 
+/**
+ * A linha com o que não vai ao modelo nem aparece no modo privacidade: `paraModelo` sem o texto
+ * escrito pelo usuário (nome de conta, descrição), com os mesmos números; `privado` sem valor, nome
+ * nem descrição (ADR-0047).
+ */
+export interface LinhaDoResumo {
+  texto: string;
+  paraModelo?: string;
+  privado?: string;
+}
+
 /** O resumo que um agente manda ao briefing: uma linha, só com o que ele mesmo contou, ou `null`. */
 export interface ResumoDoAgente {
   agenteId: string;
   /** Como o agente aparece no pedido ao modelo ("Nuno"). */
   nome: string;
-  resumoDoDia(): string | null;
+  resumoDoDia(): string | LinhaDoResumo | null;
+}
+
+/** O resumo de um agente pronto para as linhas: o texto, o que vai ao modelo e o do modo privacidade. */
+export interface ResumoNaLinha {
+  agenteId: string;
+  nome: string;
+  texto: string;
+  paraModelo: string;
+  privado?: string;
 }
 
 /**
@@ -85,7 +105,7 @@ export interface DadosDoBriefing {
   /** As abertas de antes de hoje, sem as subtarefas: o "Ontem". */
   atrasadas: readonly Tarefa[];
   /** Os resumos que vieram, já na ordem e sem os vazios. */
-  resumos: readonly { agenteId: string; nome: string; texto: string }[];
+  resumos: readonly ResumoNaLinha[];
   /** O fechamento que não apareceu no último dia dele, se houve o que contar. */
   semFechamento?: DiaSemFechamento | null;
   /** O briefing mais curto que você escolheu: só as primeiras linhas, na mesma ordem. */
@@ -139,6 +159,13 @@ export function porPrioridade(a: Tarefa, b: Tarefa): number {
   if (a.prioridade !== b.prioridade) return b.prioridade - a.prioridade;
   if (a.hora !== b.hora) return a.hora === null ? 1 : b.hora === null ? -1 : a.hora < b.hora ? -1 : 1;
   return a.ordem - b.ordem;
+}
+
+/** A linha de um agente, com a versão do modo privacidade quando ele deu uma. */
+export function linhaDoResumo(r: ResumoNaLinha): LinhaRotina {
+  const linha: LinhaRotina = { agenteId: r.agenteId, rotulo: null, texto: r.texto, tarefaIds: [] };
+  if (r.privado !== undefined) linha.privado = r.privado;
+  return linha;
 }
 
 /** As linhas do briefing, por código: os números saem daqui, nunca do modelo. */
@@ -217,8 +244,8 @@ export function montarBriefing(d: DadosDoBriefing): Montagem {
 
   // 3 a 5. Tula, Nuno e Faina, cada um numa linha, só quando têm novidade.
   for (const r of d.resumos) {
-    linhas.push({ agenteId: r.agenteId, rotulo: null, texto: r.texto, tarefaIds: [] });
-    paraModelo.push(`${r.nome}: ${r.texto}`);
+    linhas.push(linhaDoResumo(r));
+    paraModelo.push(`${r.nome}: ${r.paraModelo}`);
   }
 
   // A frase de molde, na voz da Alba (AGENTS.md §2, "Abertura").
@@ -445,6 +472,9 @@ export async function trocarPelaFraseDaAlba(
   }
 }
 
+/** O que cabe numa linha de agente: o bastante para a semana e dois vencimentos. */
+const TAMANHO_DO_RESUMO = 200;
+
 /**
  * Os resumos dos agentes na ordem do AGENTS.md; o de agente pausado ou desligado não entra, e o
  * que falha fica de fora, sem levar os outros. Vale para o briefing e para o fechamento.
@@ -452,20 +482,30 @@ export async function trocarPelaFraseDaAlba(
 export function resumosDosAgentes(
   resumos: readonly ResumoDoAgente[],
   estadoDo: (agenteId: string) => EstadoAgente | null,
-): DadosDoBriefing["resumos"] {
+): ResumoNaLinha[] {
   const posicao = (id: string) => {
     const i = ORDEM_DOS_RESUMOS.indexOf(id);
     return i < 0 ? ORDEM_DOS_RESUMOS.length : i;
   };
   const ordenados = [...resumos].sort((a, b) => posicao(a.agenteId) - posicao(b.agenteId));
-  const saida: { agenteId: string; nome: string; texto: string }[] = [];
+  const saida: ResumoNaLinha[] = [];
   for (const r of ordenados) {
     try {
       const estado = estadoDo(r.agenteId);
       if (estado === "pausado" || estado === "desligado") continue;
-      const texto = r.resumoDoDia();
-      const limpo = texto === null ? "" : umaLinha(texto, 200);
-      if (limpo !== "") saida.push({ agenteId: r.agenteId, nome: r.nome, texto: limpo });
+      const resumo = r.resumoDoDia();
+      const linha = typeof resumo === "string" ? { texto: resumo } : resumo;
+      const texto = linha === null ? "" : umaLinha(linha.texto, TAMANHO_DO_RESUMO);
+      if (texto === "" || linha === null) continue;
+      const pronto: ResumoNaLinha = {
+        agenteId: r.agenteId,
+        nome: r.nome,
+        texto,
+        paraModelo: linha.paraModelo === undefined ? texto : umaLinha(linha.paraModelo, TAMANHO_DO_RESUMO),
+      };
+      const privado = linha.privado === undefined ? "" : umaLinha(linha.privado, TAMANHO_DO_RESUMO);
+      if (privado !== "") pronto.privado = privado;
+      saida.push(pronto);
     } catch (erro) {
       console.error(`rotinas: o resumo de ${r.agenteId} falhou: ${String(erro)}`);
     }

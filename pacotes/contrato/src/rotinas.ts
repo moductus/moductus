@@ -63,13 +63,15 @@ export type MudancaRotina = z.infer<typeof MudancaRotina>;
 /**
  * Uma linha, na ordem do AGENTS.md (Alba, Ontem, Tula, Nuno, Faina, ações). `agenteId` é de quem
  * é a linha; `rotulo`, o nome da seção quando não é um agente ("Ontem"); `tarefaIds`, as tarefas
- * que ela cita, para as ações.
+ * que ela cita, para as ações. `privado` é a linha como aparece com o modo privacidade ligado
+ * (ADR-0047), sem valor, nome de conta nem descrição; sem ele, a linha não tem o que esconder.
  */
 export const LinhaRotina = z.object({
   agenteId: Id.nullable(),
   rotulo: z.string().min(1).nullable(),
   texto: z.string().trim().min(1),
   tarefaIds: z.array(Id),
+  privado: z.string().trim().min(1).optional(),
 });
 export type LinhaRotina = z.infer<typeof LinhaRotina>;
 

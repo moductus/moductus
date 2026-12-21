@@ -11,7 +11,7 @@ import { encerrarInterrompidas, Runtime } from "./agentes/runtime.ts";
 import { redacaoPelaAlba, VigiaAlba } from "./agentes/vigias/alba.ts";
 import { RepositorioMarcasDosVigias } from "./agentes/vigias/marcas.ts";
 import { resumoDoDiaDoNuno, resumoDoFechamentoDoNuno, VigiaNuno } from "./agentes/vigias/nuno.ts";
-import { VigiaTula } from "./agentes/vigias/tula.ts";
+import { resumoDoDiaDaTula, resumoDoFechamentoDaTula, VigiaTula } from "./agentes/vigias/tula.ts";
 import { Agendador, RepositorioDisparos } from "./agendador/agendador.ts";
 import { abrirServidorWs, type ServidorWs } from "./api/servidor.ts";
 import { RepositorioAprovacoes, ServicoAprovacoes } from "./aprovacoes/aprovacoes.ts";
@@ -637,10 +637,27 @@ const repositorioAtividade = new RepositorioAtividade(banco);
 const registroRotinas = new RepositorioRegistroRotinas(banco);
 const painelDoDock = painelPelaCasca(canal);
 const painelHoje = { mostrar: () => painelDoDock.mostrar("hoje"), aberto: () => painelDoDock.aberto("hoje") };
-// O resumo de cada agente nas rotinas (ADR-0039); Tula e Faina chegam nas fases 4 e 5. No briefing,
-// o Nuno conta o que espera você no GitHub; no fechamento, as sessões ainda abertas, PRs e CI.
+// O resumo de cada agente nas rotinas (ADR-0039); a Faina chega na fase 5. No briefing, a Tula diz a
+// semana contra o previsto e o que vence em até 3 dias (F4-26), e o Nuno conta o que espera você no
+// GitHub; no fechamento, a Tula diz o gasto do dia e pergunta o que faltou lançar, e o Nuno, as
+// sessões ainda abertas, PRs e CI.
 const nomeDoNuno = () => agentesDoTime.agente("nuno")?.nome ?? "Nuno";
+const nomeDaTula = () => agentesDoTime.agente("tula")?.nome ?? "Tula";
+const fontesDaTula = {
+  lerFuso: () => repositorioConfig.ler().dia.fuso,
+  orcamento,
+  relatorios,
+  lancamentos,
+  contas,
+};
 const resumosDoTime: ResumoDoAgente[] = [
+  {
+    agenteId: "tula",
+    get nome() {
+      return nomeDaTula();
+    },
+    resumoDoDia: () => resumoDoDiaDaTula(fontesDaTula),
+  },
   {
     agenteId: "nuno",
     get nome() {
@@ -650,6 +667,13 @@ const resumosDoTime: ResumoDoAgente[] = [
   },
 ];
 const resumosDoFechamento: ResumoDoAgente[] = [
+  {
+    agenteId: "tula",
+    get nome() {
+      return nomeDaTula();
+    },
+    resumoDoDia: () => resumoDoFechamentoDaTula(fontesDaTula),
+  },
   {
     agenteId: "nuno",
     get nome() {

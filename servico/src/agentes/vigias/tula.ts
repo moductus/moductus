@@ -17,9 +17,11 @@ import {
 } from "../../areas/dia/tempo.ts";
 import type { ServicoCategorias } from "../../areas/financas/categorias.ts";
 import type { ServicoContas } from "../../areas/financas/contas.ts";
-import type { ServicoOrcamento } from "../../areas/financas/orcamento.ts";
+import type { ServicoLancamentos } from "../../areas/financas/lancamentos.ts";
+import { semanaNoMes, type ServicoOrcamento } from "../../areas/financas/orcamento.ts";
 import type { ServicoRecorrencias } from "../../areas/financas/recorrencias.ts";
 import type { ServicoRelatorios } from "../../areas/financas/relatorios.ts";
+import type { LinhaDoResumo } from "../../areas/dia/briefing.ts";
 import type { NovoAviso } from "../../notificacoes/notificacoes.ts";
 import type { MarcasDosVigias } from "./marcas.ts";
 
@@ -502,4 +504,123 @@ export class VigiaTula implements FonteDoRelogio {
       ),
     );
   }
+}
+
+// ---------- Linhas do briefing e do fechamento ----------
+
+/** O que as linhas da Tula leem: o orçamento da semana, o que vence, as saídas e as contas. */
+export interface FontesDasLinhasDaTula {
+  lerFuso: () => string;
+  orcamento: Pick<ServicoOrcamento, "orcamento">;
+  relatorios: Pick<ServicoRelatorios, "vencimentos">;
+  lancamentos: Pick<ServicoLancamentos, "saidasDoPeriodo">;
+  contas: Pick<ServicoContas, "contas">;
+  agora?: () => Date;
+}
+
+/** Quantos vencimentos a linha do briefing nomeia; o resto vira "e mais 2". */
+export const VENCIMENTOS_NA_LINHA = 2;
+
+/** O nome do que vence, aparado para a linha caber: título de fora não estica o briefing. */
+const NOME_NA_LINHA = 24;
+
+export const LANCAR_O_QUE_FALTOU = "Lançar algo que faltou?";
+
+const aparar = (texto: string) => {
+  const limpo = texto.replace(/\s+/g, " ").trim();
+  return limpo.length <= NOME_NA_LINHA ? limpo : `${limpo.slice(0, NOME_NA_LINHA - 1).trimEnd()}…`;
+};
+
+/** O nome no meio da frase: "a fatura do Nubank", "a parcela de Empréstimo", "Celular". */
+export function nomeNaLinha(v: Pick<Vencimento, "tipo" | "descricao">): string {
+  if (v.tipo === "divida") return `a parcela de ${aparar(v.descricao)}`;
+  if (v.tipo === "fatura")
+    return `a ${aparar(`${v.descricao.charAt(0).toLowerCase()}${v.descricao.slice(1)}`)}`;
+  return aparar(v.descricao);
+}
+
+const hojeNoFuso = (f: Pick<FontesDasLinhasDaTula, "lerFuso" | "agora">) =>
+  diaNoFuso(f.agora?.() ?? new Date(), f.lerFuso());
+
+const quantos = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um : varios}`;
+
+/**
+ * A linha da Tula no briefing (AGENTS.md §2, ADR-0039): a semana contra o previsto e o que vence em
+ * até 3 dias, numa linha ("Semana: R$ 688,40 de R$ 1.015,00 previstos. Vencem a fatura do Nubank
+ * hoje (R$ 452,10) e Celular no domingo (R$ 59,90)."). Sem orçamento, a semana é o que saiu dela,
+ * por moeda. Ao modelo vão os números sem os nomes, que o usuário escreveu; no modo privacidade, sem
+ * valor nem nome. Sem gasto na semana e sem nada vencendo, `null`: a Tula não aparece.
+ */
+export function resumoDoDiaDaTula(f: FontesDasLinhasDaTula): LinhaDoResumo | null {
+  const hoje = hojeNoFuso(f);
+  const mes = hoje.slice(0, 7);
+  const texto: string[] = [];
+  const paraModelo: string[] = [];
+  const privado: string[] = [];
+  const as = (frase: (m: Mostrar) => string) => {
+    texto.push(frase(mostrarValor));
+    paraModelo.push(frase(mostrarValor));
+    privado.push(frase(esconderValor));
+  };
+
+  const semana = f.orcamento.orcamento({ mes }).semana;
+  if (semana !== null) {
+    if (semana.gastoCentavos > 0)
+      as((m) => `Semana: ${m(semana.gastoCentavos)} de ${m(semana.previstoCentavos)} previstos.`);
+  } else {
+    const { inicio, fim } = semanaNoMes(hoje, mes);
+    const saidas = f.lancamentos.saidasDoPeriodo(inicio, fim);
+    if (saidas.length > 0)
+      as(
+        (m) =>
+          `Semana: ${listar(
+            saidas.map((s) => m(s.saidasCentavos, s.moeda)),
+            saidas.length,
+          )} em gastos.`,
+      );
+  }
+
+  const itens = f.relatorios.vencimentos().itens;
+  if (itens.length > 0) {
+    const quando = (v: Vencimento) => quandoVence(v.venceEm, hoje);
+    const valor = (v: Vencimento, m: Mostrar) => `(${m(v.valorCentavos, v.moeda)})`;
+    const verbo = itens.length === 1 ? "Vence" : "Vencem";
+    const contas = itens.length === 1 ? "Vence 1 conta" : `Vencem ${itens.length} contas`;
+    texto.push(
+      `${verbo} ${listar(
+        itens.map((v) => `${nomeNaLinha(v)} ${quando(v)} ${valor(v, mostrarValor)}`),
+        VENCIMENTOS_NA_LINHA,
+      )}.`,
+    );
+    paraModelo.push(
+      `${contas}: ${listar(
+        itens.map((v) => `${quando(v)} ${valor(v, mostrarValor)}`),
+        VENCIMENTOS_NA_LINHA,
+      )}.`,
+    );
+    privado.push(`${contas}: ${listar(itens.map(quando), VENCIMENTOS_NA_LINHA)}.`);
+  }
+
+  if (texto.length === 0) return null;
+  return { texto: texto.join(" "), paraModelo: paraModelo.join(" "), privado: privado.join(" ") };
+}
+
+/**
+ * A linha da Tula no fechamento (AGENTS.md §2): o gasto do dia, por moeda, e "Lançar algo que
+ * faltou?", que a janela liga à captura ("Hoje: R$ 86,40 em 3 lançamentos. Lançar algo que
+ * faltou?"). Sem lançamento hoje, a pergunta fica: é ela que lembra o gasto esquecido. Sem conta
+ * nenhuma, `null`: quem não usa as Finanças não vê a Tula no fechamento.
+ */
+export function resumoDoFechamentoDaTula(f: FontesDasLinhasDaTula): LinhaDoResumo | null {
+  if (f.contas.contas().length === 0) return null;
+  const hoje = hojeNoFuso(f);
+  const saidas = f.lancamentos.saidasDoPeriodo(hoje, hoje);
+  if (saidas.length === 0) return { texto: `Nada lançado hoje. ${LANCAR_O_QUE_FALTOU}` };
+  const n = saidas.reduce((total, s) => total + s.lancamentos, 0);
+  const frase = (m: Mostrar) =>
+    `Hoje: ${listar(
+      saidas.map((s) => m(s.saidasCentavos, s.moeda)),
+      saidas.length,
+    )} em ${quantos(n, "lançamento", "lançamentos")}. ${LANCAR_O_QUE_FALTOU}`;
+  return { texto: frase(mostrarValor), privado: frase(esconderValor) };
 }

@@ -15,7 +15,12 @@ import { ServicoRelatorios } from "../../areas/financas/relatorios.ts";
 import { abrirBanco } from "../../banco/conexao.ts";
 import { textoParaOWindows, type NovoAviso } from "../../notificacoes/notificacoes.ts";
 import { RepositorioMarcasDosVigias } from "./marcas.ts";
+import { montarFechamento } from "../../areas/dia/fechamento.ts";
+import { resumosDosAgentes } from "../../areas/dia/briefing.ts";
 import {
+  LANCAR_O_QUE_FALTOU,
+  resumoDoDiaDaTula,
+  resumoDoFechamentoDaTula,
   avisoDasRecorrencias,
   avisoDoAlerta,
   avisoDoLimite,
@@ -467,5 +472,163 @@ describe("a voz da Tula", () => {
     expect(avisos[8]!.corpo).toBe(
       "Fatura do Nubank hoje (R$ 123,45), Parcela de Empréstimo amanhã (R$ 123,45), Celular na quarta (R$ 123,45) e mais 1.",
     );
+  });
+});
+
+describe("as linhas da Tula no briefing e no fechamento", () => {
+  /** Segunda, 16/11/2026, 08:00: a semana do orçamento vai de 16 a 22. */
+  function comFinancas() {
+    const m = montar(sp("2026-11-16", "08:00"));
+    const fontes = {
+      lerFuso: () => FUSO,
+      orcamento: m.orcamento,
+      relatorios: new ServicoRelatorios({
+        lancamentos: m.lancamentos,
+        categorias: m.categorias,
+        contas: m.contas,
+        dividas: m.dividas,
+        recorrencias: m.recorrencias,
+        orcamento: m.orcamento,
+        lerFuso: () => FUSO,
+      }),
+      lancamentos: m.lancamentos,
+      contas: m.contas,
+    };
+    return { ...m, fontes };
+  }
+
+  test("briefing: a semana contra o previsto e o que vence; sem gasto na semana nem vencimento, nada", () => {
+    const m = comFinancas();
+    expect(resumoDoDiaDaTula(m.fontes)).toBeNull();
+    // Gasto de antes da semana não é novidade da semana.
+    m.gastar("2026-11-13", 9_000, "mercado");
+    expect(resumoDoDiaDaTula(m.fontes)).toBeNull();
+
+    m.gastar("2026-11-16", 23_000, "mercado", "Supermercado");
+    expect(resumoDoDiaDaTula(m.fontes)).toEqual({
+      texto: "Semana: R$ 230,00 em gastos.",
+      paraModelo: "Semana: R$ 230,00 em gastos.",
+      privado: "Semana: R$ ••• em gastos.",
+    });
+
+    // Com orçamento, contra o previsto da semana (R$ 450 no mês, 7 de 30 dias: R$ 105,00).
+    m.orcamento.definirOrcamento({ categoriaId: "mercado", mes: null, limiteCentavos: 45_000 });
+    const wise = m.contas.criarConta({ nome: "Wise", tipo: "corrente", moeda: "USD" });
+    m.recorrencias.criar({
+      descricao: "Celular",
+      valorCentavos: -5_990,
+      regra: "FREQ=MONTHLY;BYMONTHDAY=18",
+    });
+    m.recorrencias.criar({
+      descricao: "Spotify Família Premium Anual",
+      valorCentavos: -1_200,
+      contaId: wise.id,
+      regra: "FREQ=MONTHLY;BYMONTHDAY=16",
+    });
+    expect(resumoDoDiaDaTula(m.fontes)).toEqual({
+      texto:
+        "Semana: R$ 230,00 de R$ 105,00 previstos. Vencem Spotify Família Premium… hoje (US$ 12,00) e Celular na quarta (R$ 59,90).",
+      paraModelo:
+        "Semana: R$ 230,00 de R$ 105,00 previstos. Vencem 2 contas: hoje (US$ 12,00) e na quarta (R$ 59,90).",
+      privado: "Semana: R$ ••• de R$ ••• previstos. Vencem 2 contas: hoje e na quarta.",
+    });
+  });
+
+  test('briefing: a fatura e a parcela entram com o artigo; passando de dois, "e mais"', () => {
+    const m = comFinancas();
+    const nubank = m.contas.criarConta({
+      nome: "Nubank",
+      tipo: "cartao",
+      diaFechamento: 10,
+      diaVencimento: 17,
+      contaPagamentoId: m.itau.id,
+    });
+    m.lancamentos.lancar({
+      contaId: nubank.id,
+      data: "2026-11-05",
+      descricao: "Mercado no cartão",
+      valorCentavos: -120_000,
+      categoriaId: "mercado",
+    });
+    m.dividas.criar({
+      nome: "Empréstimo",
+      tipo: "emprestimo",
+      saldoCentavos: 400_000,
+      saldoEm: "2026-11-01",
+      parcelaCentavos: 45_210,
+      diaVencimento: 18,
+    });
+    expect(resumoDoDiaDaTula(m.fontes)?.texto).toBe(
+      "Vencem a fatura do Nubank amanhã (R$ 1.200,00) e a parcela de Empréstimo na quarta (R$ 452,10).",
+    );
+    m.recorrencias.criar({
+      descricao: "Celular",
+      valorCentavos: -5_990,
+      regra: "FREQ=MONTHLY;BYMONTHDAY=19",
+    });
+    expect(resumoDoDiaDaTula(m.fontes)).toMatchObject({
+      texto:
+        "Vencem a fatura do Nubank amanhã (R$ 1.200,00), a parcela de Empréstimo na quarta (R$ 452,10) e mais 1.",
+      paraModelo: "Vencem 3 contas: amanhã (R$ 1.200,00), na quarta (R$ 452,10) e mais 1.",
+    });
+  });
+
+  test("fechamento: o gasto do dia por moeda e a pergunta; sem lançamento, só a pergunta; sem conta, nada", () => {
+    const m = comFinancas();
+    m.contas.apagarConta({ id: m.itau.id });
+    expect(resumoDoFechamentoDaTula(m.fontes)).toBeNull();
+
+    const itau = m.contas.criarConta({ nome: "Itaú", tipo: "corrente" });
+    expect(resumoDoFechamentoDaTula(m.fontes)).toEqual({
+      texto: `Nada lançado hoje. ${LANCAR_O_QUE_FALTOU}`,
+    });
+
+    const lancar = (contaId: string, data: string, valorCentavos: number) =>
+      m.lancamentos.lancar({ contaId, data, descricao: "Compra", valorCentavos, categoriaId: "mercado" });
+    lancar(itau.id, "2026-11-16", -5_000);
+    lancar(itau.id, "2026-11-16", -3_640);
+    lancar(itau.id, "2026-11-15", -9_999);
+    lancar(itau.id, "2026-11-16", 10_000);
+    expect(resumoDoFechamentoDaTula(m.fontes)).toEqual({
+      texto: "Hoje: R$ 86,40 em 2 lançamentos. Lançar algo que faltou?",
+      privado: "Hoje: R$ ••• em 2 lançamentos. Lançar algo que faltou?",
+    });
+    const wise = m.contas.criarConta({ nome: "Wise", tipo: "corrente", moeda: "USD" });
+    lancar(wise.id, "2026-11-16", -1_200);
+    expect(resumoDoFechamentoDaTula(m.fontes)?.texto).toBe(
+      "Hoje: R$ 86,40 e US$ 12,00 em 3 lançamentos. Lançar algo que faltou?",
+    );
+  });
+
+  test("no fechamento, a linha da Tula vem antes da do Nuno e leva a versão do modo privacidade", () => {
+    const m = comFinancas();
+    m.gastar("2026-11-16", 8_640, "mercado");
+    const resumos = resumosDosAgentes(
+      [
+        { agenteId: "nuno", nome: "Nuno", resumoDoDia: () => "1 sessão aberta." },
+        { agenteId: "tula", nome: "Tula", resumoDoDia: () => resumoDoFechamentoDaTula(m.fontes) },
+      ],
+      () => "ativo",
+    );
+    const montagem = montarFechamento({
+      fuso: FUSO,
+      feitas: 0,
+      focoMin: 0,
+      abertas: [],
+      ocorrenciasDeAmanha: [],
+      tarefasDeAmanha: [],
+      resumos,
+    });
+    expect(montagem.linhas.slice(1)).toEqual([
+      {
+        agenteId: "tula",
+        rotulo: null,
+        texto: "Hoje: R$ 86,40 em 1 lançamento. Lançar algo que faltou?",
+        tarefaIds: [],
+        privado: "Hoje: R$ ••• em 1 lançamento. Lançar algo que faltou?",
+      },
+      { agenteId: "nuno", rotulo: null, texto: "1 sessão aberta.", tarefaIds: [] },
+    ]);
+    expect(montagem.paraModelo).toContain("Tula: Hoje: R$ 86,40 em 1 lançamento. Lançar algo que faltou?");
   });
 });

@@ -21,6 +21,7 @@ import {
   ESPERA_DO_AVISO_MS,
   TITULO_NA_LINHA,
   duracao,
+  linhaDoResumo,
   oQueFoiFeito,
   oQueFoiFeitoParaModelo,
   porPrioridade,
@@ -160,8 +161,8 @@ export function montarFechamento(d: DadosDoFechamento): MontagemFechamento {
 
   // 3 a 5. Tula, Nuno e Faina, cada um numa linha, só quando têm novidade.
   for (const r of d.resumos) {
-    linhas.push({ agenteId: r.agenteId, rotulo: null, texto: r.texto, tarefaIds: [] });
-    paraModelo.push(`${r.nome}: ${r.texto}`);
+    linhas.push(linhaDoResumo(r));
+    paraModelo.push(`${r.nome}: ${r.paraModelo}`);
   }
 
   // A frase de molde, na voz da Alba: até duas frases, o feito antes do aberto, sem cobrar.

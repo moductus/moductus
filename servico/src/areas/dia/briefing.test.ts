@@ -2,12 +2,19 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
-import { ApresentacaoRotina, LINHAS_DO_BRIEFING, type EstadoAgente } from "@moductus/contrato";
+import {
+  ApresentacaoRotina,
+  LINHAS_DO_BRIEFING,
+  formatarCentavos,
+  type EstadoAgente,
+} from "@moductus/contrato";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { RepositorioAgentes } from "../../agentes/agentes.ts";
 import { RepositorioExecucoes } from "../../agentes/execucoes.ts";
 import { Runtime } from "../../agentes/runtime.ts";
+import { RepositorioMarcasDosVigias } from "../../agentes/vigias/marcas.ts";
 import { FIM_DADO, INICIO_DADO } from "../../agentes/vigias/nuno.ts";
+import { resumoDoDiaDaTula, type FontesDasLinhasDaTula } from "../../agentes/vigias/tula.ts";
 import {
   PRAZO_REDACAO_MS,
   redacaoPelaAlba,
@@ -21,6 +28,13 @@ import { ProvedorFalso, roteiros, type PassoRoteiro } from "../../provedores/fal
 import { RegistroProvedores } from "../../provedores/registro.ts";
 import { RepositorioAgenda, ServicoAgenda } from "../agenda/agenda.ts";
 import { RepositorioTarefasDoDia } from "../agenda/tarefas-do-dia.ts";
+import { RepositorioCategorias, ServicoCategorias } from "../financas/categorias.ts";
+import { RepositorioContas, ServicoContas } from "../financas/contas.ts";
+import { RepositorioDividas, ServicoDividas } from "../financas/dividas.ts";
+import { RepositorioLancamentos, ServicoLancamentos } from "../financas/lancamentos.ts";
+import { RepositorioOrcamento, ServicoOrcamento } from "../financas/orcamento.ts";
+import { RepositorioRecorrencias, ServicoRecorrencias } from "../financas/recorrencias.ts";
+import { ServicoRelatorios } from "../financas/relatorios.ts";
 import { RepositorioTarefas } from "../tarefas/repositorio.ts";
 import { ServicoTarefas } from "../tarefas/tarefas.ts";
 import { PrimeiraAtividade, RepositorioAtividade, type InicioDoDia } from "./atividade.ts";
@@ -172,7 +186,21 @@ async function montar(
       diaInteiro: false,
     });
   const ate = (instante: Date) => vi.advanceTimersByTimeAsync(instante.getTime() - Date.now());
-  return { db, agenda, tarefas, alba, briefing, pedidos, painel, mostrados, avisos, apareceram, evento, ate };
+  return {
+    db,
+    agenda,
+    tarefas,
+    alba,
+    redigir,
+    briefing,
+    pedidos,
+    painel,
+    mostrados,
+    avisos,
+    apareceram,
+    evento,
+    ate,
+  };
 }
 
 const resumo = (agenteId: string, nome: string, texto: string | null): ResumoDoAgente => ({
@@ -513,5 +541,119 @@ describe("aviso do Windows depois de 10 minutos", () => {
     m.briefing.aoClicarNoAviso(null);
     m.briefing.aoClicarNoAviso(referenciaDoBriefing("01K7A0000000000000000000R1"));
     await vi.waitFor(() => expect(m.painel.mostradas).toBe(1));
+  });
+});
+
+describe("a linha da Tula", () => {
+  /** As áreas do dinheiro no banco do briefing, como no `main.ts`. */
+  function financas(db: DatabaseSync) {
+    const lerFuso = () => FUSO;
+    const avisos = { mudou: () => {} };
+    const contas = new ServicoContas(new RepositorioContas(db), { lerFuso }, avisos);
+    const categorias = new ServicoCategorias(new RepositorioCategorias(db), avisos);
+    const lancamentos = new ServicoLancamentos(
+      new RepositorioLancamentos(db),
+      { contas, categorias, lerFuso },
+      avisos,
+    );
+    const dividas = new ServicoDividas(new RepositorioDividas(db), { lancamentos, lerFuso }, avisos);
+    const recorrencias = new ServicoRecorrencias(
+      new RepositorioRecorrencias(db),
+      { lerFuso, marcas: new RepositorioMarcasDosVigias(db) },
+      avisos,
+    );
+    const orcamento = new ServicoOrcamento(new RepositorioOrcamento(db), { lancamentos, lerFuso }, avisos);
+    const relatorios = new ServicoRelatorios({
+      lancamentos,
+      categorias,
+      contas,
+      dividas,
+      recorrencias,
+      orcamento,
+      lerFuso,
+    });
+    const fontes: FontesDasLinhasDaTula = { lerFuso, orcamento, relatorios, lancamentos, contas };
+    return { contas, lancamentos, orcamento, recorrencias, fontes };
+  }
+
+  /** O briefing com a Tula de verdade (a linha do `resumoDoDiaDaTula`) e o Nuno. */
+  async function comTula(comProvedor = false) {
+    let fontes: FontesDasLinhasDaTula | null = null;
+    const tula: ResumoDoAgente = {
+      agenteId: "tula",
+      nome: "Tula",
+      resumoDoDia: () => (fontes ? resumoDoDiaDaTula(fontes) : null),
+    };
+    const m = await montar({
+      comProvedor,
+      resumos: [resumo("nuno", "Nuno", "2 PRs esperam seu review."), tula],
+    });
+    const f = financas(m.db);
+    fontes = f.fontes;
+    /** Uma conta, o mercado com limite, R$ 230 gastos hoje e o Celular vencendo na quarta. */
+    const usar = () => {
+      const itau = f.contas.criarConta({ nome: "Itaú", tipo: "corrente" });
+      f.orcamento.definirOrcamento({ categoriaId: "mercado", mes: null, limiteCentavos: 45_000 });
+      f.lancamentos.lancar({
+        contaId: itau.id,
+        data: DIA,
+        descricao: "Supermercado",
+        valorCentavos: -23_000,
+        categoriaId: "mercado",
+      });
+      f.recorrencias.criar({
+        descricao: "Celular",
+        valorCentavos: -5_990,
+        regra: "FREQ=MONTHLY;BYMONTHDAY=21",
+      });
+      return formatarCentavos(f.orcamento.orcamento({}).semana!.previstoCentavos);
+    };
+    return { ...m, ...f, usar };
+  }
+
+  test("sem finanças, ou sem lançamento, a linha some; com elas, vem entre a Alba e o Nuno", async () => {
+    const m = await comTula();
+    m.tarefas.criar({ titulo: "Pagar o IPTU", venceEm: DIA });
+    const quem = () => m.briefing.montar(DIA).linhas.map((l) => l.agenteId);
+    expect(quem()).toEqual(["alba", "nuno"]);
+    m.contas.criarConta({ nome: "Inter", tipo: "corrente" });
+    expect(quem()).toEqual(["alba", "nuno"]);
+
+    const previsto = m.usar();
+    const a = await m.briefing.aparecer(INICIO);
+    expect(a.linhas.map((l) => l.agenteId)).toEqual(["alba", "tula", "nuno"]);
+    expect(a.linhas[1]).toEqual({
+      agenteId: "tula",
+      rotulo: null,
+      texto: `Semana: R$ 230,00 de ${previsto} previstos. Vence Celular na quarta (R$ 59,90).`,
+      tarefaIds: [],
+      privado: "Semana: R$ ••• de R$ ••• previstos. Vence 1 conta: na quarta.",
+    });
+    expect(ApresentacaoRotina.parse(a)).toEqual(a);
+    expect(new RepositorioRegistroRotinas(m.db).porId(a.id)).toEqual(a);
+  });
+
+  test("a abertura da Alba continua recusando número que não está nas linhas, e o nome não vai ao modelo", async () => {
+    const m = await comTula(true);
+    const previsto = m.usar();
+    const montagem = m.briefing.montar(DIA);
+    expect(montagem.paraModelo).toContain(
+      `Tula: Semana: R$ 230,00 de ${previsto} previstos. Vence 1 conta: na quarta (R$ 59,90).`,
+    );
+    expect(montagem.paraModelo.join("\n")).not.toContain("Celular");
+    const pedido: PedidoRedacao = {
+      gatilho: "evento",
+      pedido: PEDIDO_DA_ABERTURA,
+      linhas: montagem.paraModelo,
+      dados: montagem.dados,
+      molde: montagem.molde,
+    };
+
+    m.alba.roteirizar(roteiros.resposta("Bom dia. A semana vai em R$ 700,00."));
+    expect(await m.redigir(pedido)).toMatchObject({ texto: montagem.molde, doModelo: false });
+
+    const frase = "Bom dia. A semana vai em R$ 230,00, e uma conta vence na quarta.";
+    m.alba.roteirizar(roteiros.resposta(frase));
+    expect(await m.redigir(pedido)).toMatchObject({ texto: frase, doModelo: true });
   });
 });

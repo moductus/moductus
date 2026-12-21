@@ -690,6 +690,25 @@ export class ServicoLancamentos {
       .map((l) => ({ mes: l.mes, gastoCentavos: l.saidas, lancamentos: l.n }));
   }
 
+  /**
+   * As saídas do período por moeda da conta, sem sinal e sem transferências, com quantos
+   * lançamentos somaram: o real primeiro, as outras em ordem de código, só as moedas com saída.
+   */
+  saidasDoPeriodo(
+    inicio: string,
+    fim: string,
+  ): { moeda: string; saidasCentavos: number; lancamentos: number }[] {
+    return this.repo
+      .totais(inicio, fim)
+      .filter((t) => t.nSaidas > 0)
+      .sort(
+        (a, b) =>
+          Number(b.moeda === MOEDA_PADRAO) - Number(a.moeda === MOEDA_PADRAO) ||
+          a.moeda.localeCompare(b.moeda),
+      )
+      .map((t) => ({ moeda: t.moeda, saidasCentavos: t.saidas, lancamentos: t.nSaidas }));
+  }
+
   /** O detalhe: o lançamento, as outras parcelas da compra, o outro lado e a importação. */
   obterLancamento(pedido: PedidoLancamento): DetalheLancamento {
     const lancamento = this.exigirVivo(pedido.id);
