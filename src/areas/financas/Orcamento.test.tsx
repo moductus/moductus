@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PrivacidadeContexto } from "../../componentes/privacidade.ts";
 import { auditar } from "../../teste/acessibilidade.ts";
 import { Financas } from "./Financas.tsx";
-import { SugestaoRemanejar } from "./Orcamento.tsx";
+import { SugestaoRemanejar } from "./FalaRemanejar.tsx";
 import { pedirRemanejar, type Sugestao } from "./orcamento.ts";
 
 // O serviço é falso: responde pelo `servidor` (valor ou função do pedido) e guarda os ouvintes.

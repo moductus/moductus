@@ -1,12 +1,16 @@
 import type { IdBlocoInicio, Lista } from "@moductus/contrato";
 import type { EstadoConexao } from "@moductus/contrato/cliente";
 import { useId, useState, type ReactNode, type Ref } from "react";
+import { BarraOrcamento } from "../../componentes/BarraOrcamento.tsx";
 import { Botao } from "../../componentes/Botao.tsx";
 import { Personagem } from "../../componentes/personagem/Personagem.tsx";
 import { Progresso } from "../../componentes/Progresso.tsx";
 import { Selo } from "../../componentes/Selo.tsx";
+import { Valor } from "../../componentes/Valor.tsx";
 import { useFuso, useListas, useTarefasDoDia } from "../../janelas/painel/dados.ts";
 import { diaNoFuso, duracao, fusoLocal, horaNoFuso, minutosDaHora } from "../../janelas/painel/dia.ts";
+import { categoriasDoInicio, nomeDoMesNoBloco, useFinancasDoMes } from "../../janelas/painel/financas.ts";
+import { OutrasMoedas } from "../../janelas/painel/FinancasDoMes.tsx";
 import {
   chaveDoAviso,
   LinhaDesfazer,
@@ -33,6 +37,7 @@ import {
 import type { IdArea } from "../areas.ts";
 import { referencia, useDadosDev } from "../dev/dev.ts";
 import { AbrirConexoes } from "../FaixaNuno.tsx";
+import { nomeDaCategoria, nomeDoMes } from "../financas/lancamentos.ts";
 import { estadoDaSessao, nomesDosProjetos, useDadosSessoes } from "../sessoes/sessoes.ts";
 import { CampoFrase } from "../tarefas/CampoFrase.tsx";
 import {
@@ -64,7 +69,7 @@ export function BlocosDoInicio({ canal, agora, lista, refTarefas }: PropsBlocos)
       case "foco":
         return <BlocoFoco key={id} canal={canal} />;
       case "financas":
-        return <BlocoFinancas key={id} />;
+        return <BlocoFinancas key={id} canal={canal} agora={agora} />;
       case "dev":
         return <BlocoDev key={id} canal={canal} />;
       case "sessoes":
@@ -332,13 +337,89 @@ function BlocoFoco({ canal }: { canal: EstadoConexao }) {
 }
 
 /**
- * Finanças, vazio honesto: a Tula chega na fase 4 e, sem lançamento, não há número (DESIGN.md §5,
- * "Ainda não vale"). Nada de orçamento inventado.
+ * Finanças (Sistema.dc.html): o mês com "R$ 1.240 de R$ 1.980" e as categorias que mais gastaram do
+ * limite, cada uma com a barra no tom da situação. As contas (o total, o percentual, a situação) são
+ * do serviço. Sem limite no mês, diz o que saiu e leva ao Orçamento; sem conta, leva às Finanças.
  */
-function BlocoFinancas() {
+function BlocoFinancas({ canal, agora }: { canal: EstadoConexao; agora: Date }) {
+  const { ir } = useAcoesSistema();
+  const fuso = useFuso(canal) ?? fusoLocal();
+  const mes = diaNoFuso(agora, fuso).slice(0, 7);
+  const leitura = useFinancasDoMes(canal, mes, { comLinhas: true });
+  if (leitura.estado === "esperando") {
+    return (
+      <Bloco id="financas">
+        <Vazio texto="Lendo as finanças." lendo />
+      </Bloco>
+    );
+  }
+  if (leitura.estado === "falhou") {
+    return (
+      <Bloco id="financas">
+        <Vazio
+          texto="Não consegui ler as finanças agora."
+          acao={<TentarDeNovo aoClicar={leitura.tentarDeNovo} />}
+        />
+      </Bloco>
+    );
+  }
+  const { resumo, linhas } = leitura.dados;
+  if (resumo.contas.length === 0) {
+    return (
+      <Bloco id="financas">
+        <Vazio
+          texto="Nenhuma conta ainda. Importe um extrato ou lance um gasto para a Tula começar."
+          acao={
+            <Botao tamanho="pequeno" onClick={() => ir({ area: "financas" })}>
+              Abrir Finanças
+            </Botao>
+          }
+        />
+      </Bloco>
+    );
+  }
+  const total = resumo.orcamento;
+  const mesNoBloco = <span>{nomeDoMesNoBloco(mes)}</span>;
+  if (!total || total.limiteCentavos === 0 || !linhas) {
+    return (
+      <Bloco id="financas" direita={mesNoBloco}>
+        <p className="inicio-texto">
+          <Valor centavos={resumo.totais.saidasCentavos} semCentavos />{" "}
+          {`saíram em ${nomeDoMes(mes)}, sem limite no mês.`}
+        </p>
+        <OutrasMoedas className="inicio-meta" totais={resumo.outrasMoedas} />
+        <Botao
+          tamanho="pequeno"
+          className="inicio-mais"
+          onClick={() => ir({ area: "financas", secao: "orcamento" })}
+        >
+          Pôr limite
+        </Botao>
+      </Bloco>
+    );
+  }
+  const naTela = categoriasDoInicio(linhas.orcamento);
   return (
-    <Bloco id="financas" direita={<Selo tom="apagado">chega com Finanças</Selo>}>
-      <p className="inicio-texto">O orçamento do mês aparece aqui quando a Tula chegar.</p>
+    <Bloco
+      id="financas"
+      direita={
+        <span className="inicio-financas-total">
+          {mesNoBloco} <Valor centavos={total.gastoCentavos} semCentavos /> de{" "}
+          <Valor centavos={total.limiteCentavos} semCentavos />
+        </span>
+      }
+    >
+      <div className="inicio-financas">
+        {naTela.map((l) => (
+          <BarraOrcamento
+            key={l.orcamentoId}
+            nome={nomeDaCategoria(linhas.categorias, l.categoriaId) ?? "Sem nome"}
+            linha={l}
+          />
+        ))}
+      </div>
+      <OutrasMoedas className="inicio-meta" totais={resumo.outrasMoedas} />
+      <MaisNaArea quantos={linhas.orcamento.linhas.length - naTela.length} area="financas" nome="Finanças" />
     </Bloco>
   );
 }

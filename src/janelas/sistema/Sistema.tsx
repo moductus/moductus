@@ -11,6 +11,7 @@ import {
   useState,
 } from "react";
 import { AREA_INICIAL, areaDoAtalho, escreverDestino, lerDestino, type Destino } from "../../areas/areas.ts";
+import { useExtratoDoPainel } from "../../areas/financas/extratoDoPainel.ts";
 import { useConfig } from "../../areas/configuracoes/useConfig.ts";
 import { PrimeirosPassos, useMostrarPrimeirosPassos } from "../../areas/inicio/PrimeirosPassos.tsx";
 import { registrar } from "../../nativo/eventos.ts";
@@ -104,6 +105,8 @@ export function Sistema() {
   const configurando = primeiroUso !== null && !primeiroUso.concluido;
   const tour = useTour();
   const emTour = tour.parada !== null;
+  // O extrato escolhido no painel Finanças do dock chega antes do `sistema:ir` da importação.
+  useExtratoDoPainel();
 
   // Em transição: a área que ainda não veio deixa a atual na tela até chegar, sem piscar vazio.
   const ir = useCallback((novo: Destino) => {

@@ -338,9 +338,9 @@ describe("relógio e navegação (funções puras)", () => {
 describe("Painel", () => {
   it("mostra cabeçalho e o estado vazio da área aberta", async () => {
     const el = await montar(<Painel />);
-    await emitir("painel:area", "financas");
-    expect(el.querySelector("h1")?.textContent).toBe("Finanças");
-    expect(el.querySelector(".painel-vazio-titulo")?.textContent).toBe("0 lançamentos");
+    await emitir("painel:area", "arquivos");
+    expect(el.querySelector("h1")?.textContent).toBe("Arquivos");
+    expect(el.querySelector(".painel-vazio-titulo")?.textContent).toBe("Nenhuma pasta indexada");
     act(() => el.querySelector<HTMLButtonElement>('[aria-label="Fechar painel"]')!.click());
     expect(chamadas.map((c) => c.comando)).toContain("painel_fechar");
   });

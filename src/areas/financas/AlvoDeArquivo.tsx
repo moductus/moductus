@@ -90,7 +90,7 @@ interface PropsArquivo {
 }
 
 /** Depois da escolha: conferindo, o arquivo recebido ou o motivo da recusa. */
-function EstadoDoArquivo({ estado }: { estado: Estado }) {
+export function EstadoDoArquivo({ estado }: { estado: Estado }) {
   return (
     <>
       {estado.fase === "conferindo" && (

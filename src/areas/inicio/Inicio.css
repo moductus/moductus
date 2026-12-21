@@ -135,6 +135,17 @@
   color: var(--texto-2);
 }
 
+/* ---------- Finanças: o mês e o total à direita, as categorias contra o limite ---------- */
+.inicio-financas {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-10);
+}
+
+.inicio-financas-total .valor {
+  font-family: var(--fonte-mono);
+}
+
 /* ---------- Dev e Sessões: listas de linhas curtas ---------- */
 .inicio-lista {
   display: flex;

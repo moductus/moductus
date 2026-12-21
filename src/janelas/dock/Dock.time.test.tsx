@@ -467,6 +467,22 @@ describe("badges das áreas (Dock.dc.html), contados no serviço", () => {
     expect(botao("tarefas").getAttribute("aria-label")).toBe("Tarefas");
   });
 
+  it("Finanças conta o que vence em até 3 dias; lançar ou pagar reconta no serviço e o número troca", async () => {
+    canal.contagens = async () => ({ ...ZERO, financasVencendo: 2 });
+    await montar();
+    expect(botao("financas").querySelector('.contagem [aria-hidden="true"]')?.textContent).toBe("2");
+    expect(botao("financas").getAttribute("aria-label")).toBe("Finanças, 2 contas vencendo");
+    // A fatura paga sai da conta: o serviço manda o areas.contagens junto do financas.mudou.
+    await act(async () => {
+      ouvintes.get("areas.contagens")?.forEach((fn) => fn({ ...ZERO, financasVencendo: 1 }));
+    });
+    expect(botao("financas").getAttribute("aria-label")).toBe("Finanças, 1 conta vencendo");
+    await act(async () => {
+      ouvintes.get("areas.contagens")?.forEach((fn) => fn(ZERO));
+    });
+    expect(botao("financas").querySelector(".contagem")).toBeNull();
+  });
+
   it("canal caído ou serviço sem a contagem: nenhum badge", async () => {
     canal.contagens = async () => ({ ...ZERO, tarefasPendentes: 3 });
     await montar();

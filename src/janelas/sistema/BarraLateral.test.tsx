@@ -112,6 +112,17 @@ describe("contagens na barra lateral do Sistema (Sistema.dc.html)", () => {
     expect(item("tarefas").querySelector(".navegacao-atalho")?.textContent).toBe("Ctrl 4");
   });
 
+  it("Finanças mostra o que vence em até 3 dias, e o aviso do serviço troca o número", async () => {
+    canal.contagens = async () => ({ ...ZERO, financasVencendo: 3 });
+    await montar();
+    expect(numero("financas")).toBe("3");
+    expect(nomeAcessivel(item("financas"))).toBe("Finanças, 3 contas vencendo");
+    await avisar({ ...ZERO, financasVencendo: 1 });
+    expect(nomeAcessivel(item("financas"))).toBe("Finanças, 1 conta vencendo");
+    await avisar(ZERO);
+    expect(numero("financas")).toBeNull();
+  });
+
   it("acima de 99 mostra 99+, e o leitor de tela ouve o número inteiro", async () => {
     canal.contagens = async () => ({ ...ZERO, devPrecisando: 120 });
     await montar();
