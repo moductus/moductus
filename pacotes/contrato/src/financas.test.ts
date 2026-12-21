@@ -5,8 +5,10 @@ import {
   Centavos,
   ComprovanteLido,
   Conta,
+  DIAS_VENCENDO,
   DefinicaoOrcamento,
   Fatura,
+  FimDoMes,
   Lancamento,
   LancamentoEditado,
   Mes,
@@ -387,6 +389,25 @@ describe("resumo, relatórios e vencimentos", () => {
     const entrada = { ...vencimentos.itens[0]!, tipo: "recorrente", valorCentavos: -500_000 };
     expect(Vencimentos.safeParse({ ...vencimentos, itens: [entrada] }).success).toBe(false);
     expect(METODOS["financas.vencimentos"].entrada.safeParse({ dias: 0 }).success).toBe(false);
+    // Um corte só para "vence em breve": hoje e os próximos 3 dias.
+    expect(DIAS_VENCENDO).toBe(3);
+  });
+
+  test("o fim do mês traz o texto e o mesmo sem valor; fora da janela, nada", () => {
+    const fim = {
+      mes: "2026-10",
+      saidasCentavos: 321_400,
+      limiteCentavos: 420_000,
+      texto: "Outubro fechou com R$ 3.214,00 de R$ 4.200,00 previstos.",
+      privado: "Outubro fechou com R$ ••• de R$ ••• previstos.",
+    };
+    expect(FimDoMes.parse(fim)).toEqual(fim);
+    expect(FimDoMes.safeParse({ ...fim, limiteCentavos: null }).success).toBe(true);
+    expect(FimDoMes.safeParse({ ...fim, privado: "" }).success).toBe(false);
+    expect(FimDoMes.safeParse({ ...fim, saidasCentavos: -1 }).success).toBe(false);
+    expect(METODOS["financas.fimDoMes"].entrada.safeParse(undefined).success).toBe(true);
+    expect(METODOS["financas.fimDoMes"].saida.parse(null)).toBeNull();
+    expect(METODOS["financas.fimDoMes"].saida.parse(fim)).toEqual(fim);
   });
 });
 
@@ -414,10 +435,29 @@ describe("orçamento", () => {
         fim: "2026-10-11",
         previstoCentavos: 60_000,
         gastoCentavos: 42_000,
+        percentual: 70,
+        sobraCentavos: 18_000,
+        situacao: "ok",
         diasRestantes: 4,
       },
     };
     expect(OrcamentoMes.parse(mes)).toEqual(mes);
+    // A semana traz as contas do serviço: sem o percentual e a situação, a tela teria de fazê-las.
+    const { percentual: _p, situacao: _s, ...semanaSemConta } = mes.semana;
+    expect(OrcamentoMes.safeParse({ ...mes, semana: semanaSemConta }).success).toBe(false);
+    // Passou do previsto: a sobra fica negativa.
+    expect(
+      OrcamentoMes.safeParse({
+        ...mes,
+        semana: {
+          ...mes.semana,
+          gastoCentavos: 66_000,
+          percentual: 110,
+          sobraCentavos: -6000,
+          situacao: "estourado",
+        },
+      }).success,
+    ).toBe(true);
     expect(
       OrcamentoMes.safeParse({
         mes: "2026-09",

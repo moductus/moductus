@@ -628,7 +628,13 @@ export const Vencimento = z.object({
 });
 export type Vencimento = z.infer<typeof Vencimento>;
 
-/** O que vence a partir de hoje, até `dias` adiante (3 sem o campo, como os avisos da Tula). */
+/**
+ * O que vence "em breve": hoje e os próximos 3 dias. Um corte só para os avisos da Tula, o número
+ * do dock e da barra lateral (`financasVencendo`) e o tom de aviso no painel Finanças.
+ */
+export const DIAS_VENCENDO = 3;
+
+/** O que vence a partir de hoje, até `dias` adiante (`DIAS_VENCENDO` sem o campo). */
 export const PedidoVencimentos = z.object({ dias: z.number().int().min(1).max(60).optional() });
 export type PedidoVencimentos = z.infer<typeof PedidoVencimentos>;
 
@@ -677,7 +683,9 @@ export type LinhaOrcamento = z.infer<typeof LinhaOrcamento>;
 /**
  * O orçamento do mês: as linhas, a soma dos limites e do gasto ("R$ 3.214 de 4.200") e a semana de
  * hoje contra o previsto ("R$ 420 de R$ 600, sobram R$ 180 para 4 dias"), só no mês corrente. Mês
- * sem orçamento volta sem linhas, sem limite inventado.
+ * sem orçamento volta sem linhas, sem limite inventado. Na semana, o percentual, a sobra (negativa
+ * quando passou) e a situação são do serviço, com as mesmas contas da linha (ADR-0046): a tela só
+ * mostra.
  */
 export const OrcamentoMes = z.object({
   mes: Mes,
@@ -690,11 +698,28 @@ export const OrcamentoMes = z.object({
       fim: Dia,
       previstoCentavos: Quantia,
       gastoCentavos: Quantia,
+      percentual: z.number().int().nonnegative(),
+      sobraCentavos: Centavos,
+      situacao: SituacaoOrcamento,
       diasRestantes: z.number().int().nonnegative(),
     })
     .nullable(),
 });
 export type OrcamentoMes = z.infer<typeof OrcamentoMes>;
+
+/**
+ * O mês que fechou, para a fala da Tula no painel Finanças, enquanto o mês seguinte não acaba:
+ * "Outubro fechou com R$ 3.214,00 de R$ 4.200,00 previstos." `privado` é o mesmo texto sem valor,
+ * para o modo privacidade (ADR-0047). Sem limite no mês, `limiteCentavos` vem vazio.
+ */
+export const FimDoMes = z.object({
+  mes: Mes,
+  saidasCentavos: Quantia,
+  limiteCentavos: Quantia.nullable(),
+  texto: z.string().min(1),
+  privado: z.string().min(1),
+});
+export type FimDoMes = z.infer<typeof FimDoMes>;
 
 /**
  * Como a categoria fica no mês com um gasto a mais, antes de lançar ("Casa › Móveis: R$ 120 de

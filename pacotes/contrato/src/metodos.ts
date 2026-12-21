@@ -76,6 +76,7 @@ import {
   DefinicaoOrcamento,
   DetalheLancamento,
   Fatura,
+  FimDoMes,
   GastoCom,
   Lancamento,
   LancamentoEditado,
@@ -459,6 +460,8 @@ export const METODOS = {
   "financas.relatorio": metodo(PedidoMes, RelatorioMes),
   "financas.gastoCom": metodo(PedidoGastoCom, GastoCom),
   "financas.vencimentos": metodo(PedidoVencimentos, Vencimentos),
+  /** O mês que fechou, para a fala da Tula no painel, ou nada fora da janela do mês seguinte. */
+  "financas.fimDoMes": metodo(z.undefined(), FimDoMes.nullable()),
   /** Lê a imagem no próprio PC e devolve a prévia; nada é lançado daqui (ADR-0043). */
   "financas.lerComprovante": metodo(PedidoLerComprovante, ComprovanteLido),
 

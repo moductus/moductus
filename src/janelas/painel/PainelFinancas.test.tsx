@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import type { OrcamentoMes, SugestaoRemanejar, Vencimentos } from "@moductus/contrato";
+import type { FimDoMes, OrcamentoMes, SugestaoRemanejar, Vencimentos } from "@moductus/contrato";
 import { RecusaDoServico } from "@moductus/contrato/cliente";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -20,7 +20,7 @@ import { categoria, lancamento, linhaOrcamento, orcamentoMes, vencimento } from 
  */
 const eventosCasca = new Map<string, (e: { payload: unknown }) => void>();
 const chamadasCasca: { comando: string; args: unknown }[] = [];
-const casca = { falharCaptura: false };
+const casca = { falharCaptura: false, falharEnvio: false };
 const mandados: { janela: string; evento: string; dados: unknown }[] = [];
 vi.mock("@tauri-apps/api/webview", () => ({
   getCurrentWebview: () => ({ onDragDropEvent: async () => () => undefined }),
@@ -45,6 +45,7 @@ vi.mock("@tauri-apps/api/event", () => ({
     return () => eventosCasca.delete(nome);
   }),
   emitTo: vi.fn(async (janela: string, evento: string, dados: unknown) => {
+    if (casca.falharEnvio) throw new Error("janela sistema não existe");
     mandados.push({ janela, evento, dados });
   }),
 }));
@@ -69,6 +70,9 @@ const OUTUBRO: OrcamentoMes = orcamentoMes("2026-10", {
     fim: "2026-10-11",
     previstoCentavos: 60_000,
     gastoCentavos: 42_000,
+    percentual: 70,
+    sobraCentavos: 18_000,
+    situacao: "ok",
     diasRestantes: 4,
   },
 });
@@ -116,6 +120,7 @@ const servidor = {
   sugestao: SUGESTAO as SugestaoRemanejar,
   vencimentos: VENCE,
   lancamentos: ULTIMOS,
+  fimDoMes: null as FimDoMes | null | "sem atendente",
   falharLeitura: false,
   remanejar: async (): Promise<unknown> => ({ id: "r1", orcamento: OUTUBRO }),
 };
@@ -136,6 +141,9 @@ const pedir = vi.fn(async (metodo: string, _dados?: unknown): Promise<unknown> =
       return servidor.vencimentos;
     case "financas.lancamentos":
       return { itens: servidor.lancamentos, proximo: null };
+    case "financas.fimDoMes":
+      if (servidor.fimDoMes === "sem atendente") throw new Error("método financas.fimDoMes sem atendente");
+      return servidor.fimDoMes;
     case "financas.categorias":
       return CATEGORIAS;
     case "financas.remanejar":
@@ -179,9 +187,11 @@ beforeEach(() => {
   servidor.sugestao = SUGESTAO;
   servidor.vencimentos = VENCE;
   servidor.lancamentos = ULTIMOS;
+  servidor.fimDoMes = null;
   servidor.falharLeitura = false;
   servidor.remanejar = async () => ({ id: "r1", orcamento: OUTUBRO });
   casca.falharCaptura = false;
+  casca.falharEnvio = false;
   pedir.mockClear();
   chamadasCasca.length = 0;
   mandados.length = 0;
@@ -296,7 +306,15 @@ describe("painel Finanças (PainelFinancas.dc.html)", () => {
   it("passou do previsto da semana: diz quanto, e a barra fica no tom de perigo", async () => {
     servidor.orcamento = {
       ...OUTUBRO,
-      semana: { ...OUTUBRO.semana!, gastoCentavos: 66_000, diasRestantes: 1, fim: "2026-10-08" },
+      semana: {
+        ...OUTUBRO.semana!,
+        gastoCentavos: 66_000,
+        percentual: 110,
+        sobraCentavos: -6_000,
+        situacao: "estourado",
+        diasRestantes: 1,
+        fim: "2026-10-08",
+      },
     };
     await montar();
     expect(texto(por(".pfin-semana"))).toBe(
@@ -402,6 +420,80 @@ describe("painel Finanças (PainelFinancas.dc.html)", () => {
     expect(lido.join(" ")).not.toMatch(/Nubank|1\.312|mil/);
   });
 
+  it("perto do previsto: a barra fica no tom de aviso, com o percentual e a sobra do serviço", async () => {
+    servidor.orcamento = {
+      ...OUTUBRO,
+      semana: {
+        ...OUTUBRO.semana!,
+        gastoCentavos: 51_000,
+        percentual: 85,
+        sobraCentavos: 9_000,
+        situacao: "alerta",
+      },
+    };
+    await montar();
+    expect(texto(por(".pfin-semana"))).toBe(
+      "Esta semana até domingo R$ 510 de R$ 600 Sobram R$ 90 para 4 dias.",
+    );
+    expect(por(".pfin-semana .progresso")?.className).toContain("progresso--aviso");
+    expect(por(".pfin-semana [role=progressbar]")?.getAttribute("aria-valuetext")).toBe("85% do previsto");
+  });
+
+  it("sem o que remanejar, a Tula fala do mês que fechou; no modo privacidade, o texto sem valor", async () => {
+    servidor.sugestao = null;
+    servidor.fimDoMes = {
+      mes: "2026-09",
+      saidasCentavos: 321_400,
+      limiteCentavos: 420_000,
+      texto: "Setembro fechou com R$ 3.214,00 de R$ 4.200,00 previstos.",
+      privado: "Setembro fechou com R$ ••• de R$ ••• previstos.",
+    };
+    await montar();
+    expect(texto(por(".pfin-fim-do-mes"))).toBe(
+      "Tula Setembro fechou com R$ 3.214,00 de R$ 4.200,00 previstos.",
+    );
+    expect(pedidosDe("financas.fimDoMes")).toHaveLength(1);
+    act(() => raiz?.unmount());
+    recipiente.remove();
+
+    await montar(true);
+    expect(texto(por(".pfin-fim-do-mes"))).toBe("Tula Setembro fechou com R$ ••• de R$ ••• previstos.");
+    expect(recipiente.textContent).not.toContain("3.214");
+  });
+
+  it("com o que remanejar, a fala é a do remanejar; deixada, volta a do fim do mês", async () => {
+    servidor.fimDoMes = {
+      mes: "2026-09",
+      saidasCentavos: 321_400,
+      limiteCentavos: null,
+      texto: "Setembro fechou com R$ 3.214,00 em gastos.",
+      privado: "Setembro fechou com R$ ••• em gastos.",
+    };
+    await montar();
+    expect(por(".pfin-fim-do-mes")).toBeNull();
+    await clicar(botao("Deixar assim"));
+    expect(texto(por(".pfin-fim-do-mes"))).toBe("Tula Setembro fechou com R$ 3.214,00 em gastos.");
+  });
+
+  it("serviço sem a fala do fim do mês: o painel segue sem ela", async () => {
+    servidor.sugestao = null;
+    servidor.fimDoMes = "sem atendente";
+    await montar();
+    expect(por(".pfin-semana")).not.toBeNull();
+    expect(por(".pfin-fim-do-mes")).toBeNull();
+  });
+
+  it("nada vence em real: o total some em vez de mostrar R$ 0,00", async () => {
+    servidor.vencimentos = {
+      itens: [vencimento("aws", { descricao: "AWS", moeda: "USD", valorCentavos: 5_000 })],
+      totalCentavos: 0,
+    };
+    await montar();
+    const vence = secao("Vence em breve");
+    expect(texto(por(".pfin-rot", vence))).toBe("Vence em breve");
+    expect(texto(por(".pfin-vence-linha", vence))).toBe("seg AWS US$ 50,00");
+  });
+
   it("conta em outra moeda: a linha leva a moeda dela e o total diz que é em real", async () => {
     servidor.vencimentos = {
       itens: [...VENCE.itens, vencimento("aws", { descricao: "AWS", moeda: "USD", valorCentavos: 5_000 })],
@@ -458,5 +550,16 @@ describe("painel Finanças (PainelFinancas.dc.html)", () => {
     expect(texto(por(".pfin-acoes [role=alert]"))).toBe(
       "recibo.png é um comprovante: leia em Finanças › Comprovante, no Sistema.",
     );
+  });
+
+  it("o extrato que não chega ao Sistema diz isso e não abre a importação", async () => {
+    casca.falharEnvio = true;
+    await montar();
+    await clicar(botao("Importar extrato"));
+    expect(mandados).toEqual([]);
+    expect(texto(por(".pfin-acoes [role=alert]"))).toBe(
+      "Não consegui levar o extrato ao Sistema. Tente de novo.",
+    );
+    expect(chamadasCasca.map((c) => c.comando)).not.toContain("sistema_abrir");
   });
 });

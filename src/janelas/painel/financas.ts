@@ -1,5 +1,6 @@
 import type {
   Categoria,
+  FimDoMes,
   Lancamento,
   OrcamentoMes,
   ParteFinancas,
@@ -8,7 +9,7 @@ import type {
   Vencimento,
   Vencimentos,
 } from "@moductus/contrato";
-import { MOEDA_PADRAO } from "@moductus/contrato";
+import { DIAS_VENCENDO, MOEDA_PADRAO } from "@moductus/contrato";
 import type { EstadoConexao } from "@moductus/contrato/cliente";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { diaCurto, diasEntre, partesDoDia, somarDias } from "../../areas/dia.ts";
@@ -24,9 +25,6 @@ import { servico } from "../../servico/conexao.ts";
 
 /** Quantos dias à frente o painel lista o que vence: a semana, como a fala da semana. */
 export const DIAS_NO_PAINEL = 7;
-
-/** O que vence até aqui fica no tom de aviso: os mesmos 3 dias da contagem do dock e da lateral. */
-export const DIAS_PERTO = 3;
 
 /** Quantos lançamentos o painel mostra, dos mais recentes até hoje. */
 export const LANCAMENTOS_NO_PAINEL = 3;
@@ -55,8 +53,8 @@ export function nomeDoMesNoBloco(mes: string): string {
   return `${nome.charAt(0).toUpperCase()}${nome.slice(1)}`;
 }
 
-/** Vence em até 3 dias: conta no número do dock e fica no tom de aviso. */
-export const vencePerto = (dia: string, hoje: string): boolean => diasEntre(hoje, dia) <= DIAS_PERTO;
+/** Vence em até 3 dias (o corte do contrato): conta no número do dock e fica no tom de aviso. */
+export const vencePerto = (dia: string, hoje: string): boolean => diasEntre(hoje, dia) <= DIAS_VENCENDO;
 
 /**
  * A semana do mês ("semana 2"), de segunda a domingo como a do orçamento: a primeira vai do dia 1
@@ -78,6 +76,10 @@ export function ateOFim(fim: string, hoje: string): string {
 /** Algo vence em outra moeda: o total, que o serviço soma só em real, diz que é em real. */
 export const temOutraMoeda = (itens: readonly Pick<Vencimento, "moeda">[]): boolean =>
   itens.some((v) => v.moeda !== MOEDA_PADRAO);
+
+/** Algo vence em real: sem nenhum, o total (só em real) seria um zero que não diz nada. */
+export const temReal = (itens: readonly Pick<Vencimento, "moeda">[]): boolean =>
+  itens.some((v) => v.moeda === MOEDA_PADRAO);
 
 /** As linhas do orçamento que o Início mostra: as que mais gastaram do limite primeiro. */
 export function categoriasDoInicio(
@@ -169,6 +171,8 @@ export interface DadosPainelFinancas {
   orcamento: OrcamentoMes;
   /** `null` sem o que sugerir, ou quando o serviço não respondeu: a fala só some. */
   sugestao: SugestaoRemanejar;
+  /** O mês que fechou, para a fala da Tula quando não há o que remanejar; `null` fora da janela. */
+  fimDoMes: FimDoMes | null;
   vencimentos: Vencimentos;
   lancamentos: Lancamento[];
   categorias: Categoria[];
@@ -192,9 +196,11 @@ export function usePainelFinancas(
         // Até hoje: as parcelas de meses à frente não são "últimos lançamentos".
         servico.pedir("financas.lancamentos", { fim: hoje, limite: LANCAMENTOS_NO_PAINEL }),
         servico.pedir("financas.categorias"),
-      ]).then(([orcamento, sugestao, vencimentos, pagina, categorias]) => ({
+        servico.pedir("financas.fimDoMes").catch(() => null),
+      ]).then(([orcamento, sugestao, vencimentos, pagina, categorias, fimDoMes]) => ({
         orcamento,
         sugestao,
+        fimDoMes,
         vencimentos,
         lancamentos: pagina.itens,
         categorias,

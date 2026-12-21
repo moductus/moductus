@@ -1,4 +1,11 @@
-import type { AutorizacaoArquivo, OrcamentoMes, PedidoRemanejar, Vencimentos } from "@moductus/contrato";
+import type {
+  AutorizacaoArquivo,
+  FimDoMes,
+  OrcamentoMes,
+  PedidoRemanejar,
+  SituacaoOrcamento,
+  Vencimentos,
+} from "@moductus/contrato";
 import type { EstadoConexao } from "@moductus/contrato/cliente";
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useId, useRef, useState } from "react";
@@ -15,9 +22,11 @@ import { pedirRemanejar, type Remanejado } from "../../areas/financas/orcamento.
 import { mensagemDaRecusa } from "../../areas/tarefas/tarefas.ts";
 import { useAgora } from "../../areas/tempo.ts";
 import { Botao } from "../../componentes/Botao.tsx";
+import { FalaAgente } from "../../componentes/FalaAgente.tsx";
 import { Lista } from "../../componentes/ItemLista.tsx";
 import { LinhaLancamento } from "../../componentes/LinhaLancamento.tsx";
-import { Progresso } from "../../componentes/Progresso.tsx";
+import { usePrivacidade } from "../../componentes/privacidade.ts";
+import { Progresso, type TomProgresso } from "../../componentes/Progresso.tsx";
 import { TextoSensivel } from "../../componentes/TextoSensivel.tsx";
 import { Valor } from "../../componentes/Valor.tsx";
 import { CabecalhoPainel } from "./Cabecalho.tsx";
@@ -29,6 +38,7 @@ import {
   quandoNoPainel,
   semanaDoMes,
   temOutraMoeda,
+  temReal,
   usePainelFinancas,
   vencePerto,
   type DadosPainelFinancas,
@@ -41,6 +51,30 @@ import "./PainelFinancas.css";
 const ACAO_ESTAVEL = "[data-acao-estavel]";
 
 const focarEstavel = () => setTimeout(() => document.querySelector<HTMLElement>(ACAO_ESTAVEL)?.focus(), 0);
+
+/**
+ * O mês que fechou, na fala da Tula, quando não há o que remanejar ("Outubro fechou com R$ 3.214,00
+ * de R$ 4.200,00 previstos."). O texto vem pronto do serviço, com e sem valor (ADR-0047).
+ */
+function FalaDoFimDoMes({ fim }: { fim: FimDoMes }) {
+  const mascarado = usePrivacidade();
+  return (
+    <div className="pfin-fala pfin-fim-do-mes">
+      <div className="orc-sugestao">
+        <FalaAgente agente="tula" tamanho="faixa">
+          {mascarado ? fim.privado : fim.texto}
+        </FalaAgente>
+      </div>
+    </div>
+  );
+}
+
+/** Perto do previsto (o alerta padrão) fica no tom de aviso; passou, de perigo. */
+const TOM_DA_SEMANA: Readonly<Record<SituacaoOrcamento, TomProgresso>> = {
+  ok: "sucesso",
+  alerta: "aviso",
+  estourado: "perigo",
+};
 
 /**
  * A semana contra o previsto (PainelFinancas.dc.html): "R$ 420 de R$ 600", a barra e "Sobram R$ 180
@@ -71,9 +105,15 @@ function Semana({ orcamento, hoje }: { orcamento: OrcamentoMes; hoje: string }) 
       </section>
     );
   }
-  const { gastoCentavos: gasto, previstoCentavos: previsto, diasRestantes } = semana;
-  const passou = gasto > previsto;
-  const percentual = previsto > 0 ? Math.round((gasto * 100) / previsto) : gasto > 0 ? 100 : 0;
+  // As contas da semana são do serviço (ADR-0046): a tela só escolhe o texto e o tom.
+  const {
+    gastoCentavos: gasto,
+    previstoCentavos: previsto,
+    percentual,
+    sobraCentavos,
+    diasRestantes,
+  } = semana;
+  const passou = semana.situacao === "estourado";
   return (
     <section className="pfin-semana" aria-labelledby={idTitulo}>
       {cabeca}
@@ -87,16 +127,16 @@ function Semana({ orcamento, hoje }: { orcamento: OrcamentoMes; hoje: string }) 
         rotulo="Gasto da semana contra o previsto"
         valor={Math.min(percentual, 100)}
         textoValor={`${percentual}% do previsto`}
-        tom={passou ? "perigo" : "sucesso"}
+        tom={TOM_DA_SEMANA[semana.situacao]}
       />
       <p className="pfin-rot pfin-semana-nota" data-passou={passou || undefined}>
         {passou ? (
           <>
-            Passou <Valor centavos={gasto - previsto} semCentavos /> do previsto da semana.
+            Passou <Valor centavos={-sobraCentavos} semCentavos /> do previsto da semana.
           </>
         ) : (
           <>
-            Sobram <Valor centavos={previsto - gasto} semCentavos />{" "}
+            Sobram <Valor centavos={sobraCentavos} semCentavos />{" "}
             {diasRestantes <= 1 ? "para hoje" : `para ${diasRestantes} dias`}.
           </>
         )}
@@ -119,7 +159,7 @@ function VenceEmBreve({ vencimentos, hoje }: { vencimentos: Vencimentos; hoje: s
         <h2 id={idTitulo} className="pfin-titulo">
           Vence em breve
         </h2>
-        {itens.length > 0 && (
+        {temReal(itens) && (
           <span className="pfin-total">
             <Valor centavos={totalCentavos} />
             {temOutraMoeda(itens) && " em real"}
@@ -299,6 +339,7 @@ export function PainelFinancas({ canal, abertura }: { canal: EstadoConexao; aber
   const dados = leitura.estado === "pronta" ? leitura.dados : null;
   const sugestao = dados?.sugestao ?? null;
   const chave = sugestao ? JSON.stringify(sugestao.pedido) : null;
+  const comSugestao = sugestao !== null && chave !== null && !deixadas.has(chave);
 
   return (
     <>
@@ -318,7 +359,7 @@ export function PainelFinancas({ canal, abertura }: { canal: EstadoConexao; aber
         {dados && (
           <>
             <Semana orcamento={dados.orcamento} hoje={hoje} />
-            {sugestao && chave && !deixadas.has(chave) && !remanejado && (
+            {comSugestao && !remanejado && (
               <div className="pfin-fala">
                 <SugestaoRemanejar
                   sugestao={sugestao}
@@ -338,6 +379,7 @@ export function PainelFinancas({ canal, abertura }: { canal: EstadoConexao; aber
                 )}
               </div>
             )}
+            {!comSugestao && !remanejado && dados.fimDoMes && <FalaDoFimDoMes fim={dados.fimDoMes} />}
             {remanejado && (
               <div className="pfin-remanejado">
                 <AvisoRemanejado

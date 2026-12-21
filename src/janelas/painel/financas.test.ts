@@ -1,3 +1,4 @@
+import { DIAS_VENCENDO } from "@moductus/contrato";
 import { describe, expect, it } from "vitest";
 import { linhaOrcamento, orcamentoMes, vencimento } from "../../teste/financas.ts";
 import {
@@ -7,6 +8,7 @@ import {
   quandoNoPainel,
   semanaDoMes,
   temOutraMoeda,
+  temReal,
   vencePerto,
 } from "./financas.ts";
 
@@ -21,7 +23,8 @@ describe("o que o painel Finanças escreve", () => {
     expect(quandoNoPainel("2026-10-15", HOJE)).toBe("15 out");
   });
 
-  it("perto é até 3 dias, o mesmo corte do número do dock", () => {
+  it("perto é até 3 dias, o mesmo corte do contrato que o número do dock usa", () => {
+    expect(vencePerto(`2026-10-${String(8 + DIAS_VENCENDO).padStart(2, "0")}`, HOJE)).toBe(true);
     expect(vencePerto("2026-10-11", HOJE)).toBe(true);
     expect(vencePerto("2026-10-12", HOJE)).toBe(false);
   });
@@ -50,6 +53,9 @@ describe("o que o painel Finanças escreve", () => {
   it("outra moeda é qualquer uma que não o real", () => {
     expect(temOutraMoeda([vencimento("a")])).toBe(false);
     expect(temOutraMoeda([vencimento("a"), vencimento("b", { moeda: "USD" })])).toBe(true);
+    // Sem nada em real, o total em real não tem o que dizer.
+    expect(temReal([vencimento("b", { moeda: "USD" })])).toBe(false);
+    expect(temReal([vencimento("a"), vencimento("b", { moeda: "USD" })])).toBe(true);
   });
 
   it("o Início mostra as categorias que mais gastaram do limite; no empate, a que gastou mais", () => {

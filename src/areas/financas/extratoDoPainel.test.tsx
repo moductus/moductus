@@ -59,6 +59,13 @@ describe("o extrato escolhido no painel vai à importação do Sistema", () => {
     expect(falso.registros).toEqual(["financas:extrato ignorado: fora do formato"]);
   });
 
+  it("comprovante não vai à importação: só extrato passa, o resto fica no log", async () => {
+    await act(async () => raiz.render(<Sistema />));
+    await mandarExtratoAoSistema({ ...AUTORIZACAO, finalidade: "comprovante", nome: "recibo.png" });
+    expect(tomarExtratoPendente()).toBeNull();
+    expect(falso.registros).toEqual(["financas:extrato ignorado: finalidade comprovante"]);
+  });
+
   it("o Sistema fechado não ouve mais", async () => {
     await act(async () => raiz.render(<Sistema />));
     await act(async () => raiz.render(null));

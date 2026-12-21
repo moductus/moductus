@@ -22,8 +22,11 @@ export function useExtratoDoPainel(): void {
     const parar = eventos
       .listen<unknown>(EVENTO_EXTRATO, (e) => {
         const lida = AutorizacaoArquivo.safeParse(e.payload);
-        if (lida.success) entregarExtrato(lida.data);
-        else registrar(`${EVENTO_EXTRATO} ignorado: fora do formato`);
+        if (!lida.success) registrar(`${EVENTO_EXTRATO} ignorado: fora do formato`);
+        // Só extrato vai à importação; um comprovante não tem o que importar.
+        else if (lida.data.finalidade !== "extrato")
+          registrar(`${EVENTO_EXTRATO} ignorado: finalidade ${lida.data.finalidade}`);
+        else entregarExtrato(lida.data);
       })
       .catch(() => () => undefined);
     return () => {

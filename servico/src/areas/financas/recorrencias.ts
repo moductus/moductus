@@ -1,5 +1,6 @@
 import type { DatabaseSync } from "node:sqlite";
 import {
+  DIAS_VENCENDO,
   MOEDA_PADRAO,
   type Apagados,
   type MudancaFinancas,
@@ -43,8 +44,6 @@ export const MENSAGEM_CATEGORIA_NAO_ENCONTRADA = "categoria não encontrada";
 export const MENSAGEM_CATEGORIA_ARQUIVADA = "a categoria está arquivada";
 export const MENSAGEM_SUGESTAO_NAO_ENCONTRADA = "essa sugestão não está mais na lista";
 
-/** O que vence "em breve": hoje e os próximos 3 dias (os avisos da Tula e o resumo). */
-export const DIAS_VENCENDO = 3;
 /** Quantos meses de lançamentos, além do atual, a detecção lê. */
 export const JANELA_MESES = 6;
 /** Quantos meses seguidos fazem uma recorrência (ADR-0046). */

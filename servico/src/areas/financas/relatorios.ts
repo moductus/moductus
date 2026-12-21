@@ -1,4 +1,5 @@
 import {
+  DIAS_VENCENDO,
   MOEDA_PADRAO,
   type Fatura,
   type FaturaDaVez,
@@ -19,7 +20,7 @@ import type { ServicoContas } from "./contas.ts";
 import { proximaParcela, type ServicoDividas } from "./dividas.ts";
 import { periodoDoMes, type ServicoLancamentos } from "./lancamentos.ts";
 import { totalDoOrcamento, type ServicoOrcamento } from "./orcamento.ts";
-import { DIAS_VENCENDO, type ServicoRecorrencias } from "./recorrencias.ts";
+import type { ServicoRecorrencias } from "./recorrencias.ts";
 
 /**
  * Resumo e relatórios da Tula (AGENTS.md §2 "Relatórios", ADR-0046): o resumo do mês com o saldo das

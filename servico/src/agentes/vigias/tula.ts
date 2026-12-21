@@ -1,7 +1,9 @@
 import {
+  DIAS_VENCENDO,
   MOEDA_PADRAO,
   formatarCentavos,
   simboloDaMoeda,
+  type FimDoMes,
   type LinhaOrcamento,
   type Vencimento,
 } from "@moductus/contrato";
@@ -48,7 +50,7 @@ import type { MarcasDosVigias } from "./marcas.ts";
 export const TULA = "tula";
 
 /** Até onde à frente o lembrete de vencimento olha: o mesmo "vence em até 3 dias" dos relatórios. */
-export const DIAS_DO_LEMBRETE = 3;
+export const DIAS_DO_LEMBRETE = DIAS_VENCENDO;
 
 /** Quantos itens um aviso que junta vários nomeia; o resto vira "e mais 2". */
 export const ITENS_NO_AVISO = 3;
@@ -82,17 +84,8 @@ export interface DependenciasVigiaTula {
   relogio: { mudou(): void };
 }
 
-/** O mês que fechou, como o painel Finanças mostra (a fala da Tula). */
-export interface FimDoMes {
-  mes: string;
-  /** As saídas em real do mês, sem transferências. */
-  saidasCentavos: number;
-  /** A soma dos limites do mês; vazia sem orçamento. */
-  limiteCentavos: number | null;
-  texto: string;
-  /** O mesmo, sem valor, para o modo privacidade (ADR-0047). */
-  privado: string;
-}
+/** O mês que fechou, como o painel Finanças mostra (a fala da Tula); o formato é do contrato. */
+export type { FimDoMes };
 
 // ---------- Textos ----------
 

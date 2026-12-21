@@ -366,6 +366,11 @@ export class ServicoOrcamento {
           : null,
       };
     });
+    // Arredondado uma vez sobre o total, não somando as linhas já arredondadas.
+    const previsto = semana ? proporcional(limiteTotal, semana.dias, diasDoMes) : 0;
+    // A semana com as contas da linha (ADR-0046): o previsto faz o papel do limite e o alerta é o
+    // padrão, porque a semana não tem um próprio.
+    const percentualSemana = percentualDo(gastoTotalSemana, previsto);
     return {
       mes,
       linhas,
@@ -375,9 +380,11 @@ export class ServicoOrcamento {
         ? {
             inicio: semana.inicio,
             fim: semana.fim,
-            // Arredondado uma vez sobre o total, não somando as linhas já arredondadas.
-            previstoCentavos: proporcional(limiteTotal, semana.dias, diasDoMes),
+            previstoCentavos: previsto,
             gastoCentavos: gastoTotalSemana,
+            percentual: percentualSemana,
+            sobraCentavos: previsto - gastoTotalSemana,
+            situacao: situacaoDo(gastoTotalSemana, previsto, percentualSemana, ALERTA_PADRAO),
             diasRestantes: semana.diasRestantes,
           }
         : null,
