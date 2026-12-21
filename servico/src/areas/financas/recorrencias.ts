@@ -759,6 +759,30 @@ export class ServicoRecorrencias {
   }
 
   /**
+   * O que venceu de `inicio` a `fim` e segue em aberto: cada data das recorrentes ativas de saída
+   * que nenhum lançamento pagou, pela mesma conciliação da previsão ({@link previstas}). O valor
+   * estimado vem sem sinal, na moeda da conta (real, sem conta).
+   */
+  vencidas(inicio: string, fim: string): Vencimento[] {
+    const porId = new Map(this.repo.listar().map((l) => [l.id, l]));
+    const vencidas: Vencimento[] = [];
+    for (const p of this.previstas(inicio, fim)) {
+      const l = porId.get(p.recorrenteId);
+      if (!l || p.valorCentavos >= 0) continue;
+      vencidas.push({
+        tipo: "recorrente",
+        itemId: l.id,
+        descricao: l.descricao,
+        venceEm: p.dia,
+        valorCentavos: -p.valorCentavos,
+        moeda: p.moeda,
+        contaId: l.conta_id,
+      });
+    }
+    return vencidas;
+  }
+
+  /**
    * Cada data das recorrentes ativas de `inicio` a `fim`, inclusive, que nenhum lançamento pagou,
    * com o valor estimado com sinal (a de entrada, positivo) e a moeda da conta (real, sem conta): a
    * previsão do mês. Cada data D tem a janela (anterior + 5, D + 5], com a anterior pela mesma

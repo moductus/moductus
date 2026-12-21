@@ -572,7 +572,7 @@ describe("a linha da Tula", () => {
       orcamento,
       lerFuso,
     });
-    const fontes: FontesDasLinhasDaTula = { lerFuso, orcamento, relatorios, lancamentos, contas };
+    const fontes: FontesDasLinhasDaTula = { lerFuso, orcamento, relatorios, lancamentos };
     return { contas, lancamentos, orcamento, recorrencias, fontes };
   }
 

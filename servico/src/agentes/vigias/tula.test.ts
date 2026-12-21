@@ -4,7 +4,7 @@ import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import type { Vencimento } from "@moductus/contrato";
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { RelogioDoDia } from "../../areas/dia/relogio.ts";
+import { ESPERA_DEPOIS_DA_FALHA_MS, RelogioDoDia } from "../../areas/dia/relogio.ts";
 import { RepositorioCategorias, ServicoCategorias } from "../../areas/financas/categorias.ts";
 import { RepositorioContas, ServicoContas } from "../../areas/financas/contas.ts";
 import { RepositorioDividas, ServicoDividas } from "../../areas/financas/dividas.ts";
@@ -18,14 +18,16 @@ import { RepositorioMarcasDosVigias } from "./marcas.ts";
 import { montarFechamento } from "../../areas/dia/fechamento.ts";
 import { resumosDosAgentes } from "../../areas/dia/briefing.ts";
 import {
-  LANCAR_O_QUE_FALTOU,
+  MARCA_ORCAMENTO,
   resumoDoDiaDaTula,
   resumoDoFechamentoDaTula,
   avisoDasRecorrencias,
   avisoDoAlerta,
   avisoDoLimite,
+  lembreteDosVencidos,
   lembreteDosVencimentos,
   textoDoFimDoMes,
+  type DependenciasVigiaTula,
   mostrarValor,
   VigiaTula,
 } from "./tula.ts";
@@ -82,8 +84,8 @@ function montar(inicio: Date) {
     lerFuso,
   });
   const avisados: NovoAviso[] = [];
-  /** Uma subida do serviço: vigia e relógio novos, com o mesmo banco. */
-  const ligar = async () => {
+  /** Uma subida do serviço: vigia e relógio novos, com o mesmo banco; `trocar` troca dependências. */
+  const ligar = async (trocar: Partial<DependenciasVigiaTula> = {}) => {
     const relogio = new RelogioDoDia({ guardaMs: UM_DIA_MS });
     relogios.push(relogio);
     vigia = new VigiaTula({
@@ -96,6 +98,7 @@ function montar(inicio: Date) {
       marcas,
       avisar: async (aviso) => avisados.push(aviso),
       relogio,
+      ...trocar,
     });
     relogio.registrar(vigia);
     await relogio.ligar();
@@ -121,6 +124,7 @@ function montar(inicio: Date) {
     dividas,
     recorrencias,
     orcamento,
+    relatorios,
     marcas,
     avisados,
     itau,
@@ -178,7 +182,7 @@ describe("orçamento no alerta e no limite", () => {
     expect(m.avisados[1]).toMatchObject({
       tipo: "aviso",
       titulo: "Mercado passou R$ 80,00 do previsto",
-      corpo: "Dá para cobrir com o que sobrou de Lazer. Quer remanejar?",
+      corpo: "Dá para cobrir com o que sobrou de Lazer.",
     });
     m.parar();
     await m.ligar();
@@ -305,7 +309,13 @@ describe("o que vence em até 3 dias", () => {
     // O serviço fica parado de segunda a quinta: Academia, Internet e Celular entraram na janela.
     vi.setSystemTime(sp("2026-11-19", "08:00"));
     await m.ligar();
+    // A fatura (terça) e a parcela (quarta) venceram com ele parado e seguem em aberto.
     expect(m.avisados.slice(1)).toEqual([
+      expect.objectContaining({
+        tipo: "lembrete",
+        titulo: "2 contas venceram e seguem em aberto",
+        corpo: "Fatura do Nubank na terça (R$ 1.200,00) e Parcela de Empréstimo ontem (R$ 452,10).",
+      }),
       expect.objectContaining({
         tipo: "lembrete",
         titulo: "3 contas vencem até domingo",
@@ -317,8 +327,156 @@ describe("o que vence em até 3 dias", () => {
     m.parar();
     vi.setSystemTime(sp("2026-12-21", "08:00"));
     await m.ligar();
-    expect(m.avisados.slice(2)).toEqual([expect.objectContaining({ titulo: "2 contas vencem até amanhã" })]);
-    expect(m.avisados[2]!.corpo).toBe("Internet hoje (R$ 120,00) e Celular amanhã (R$ 59,90).");
+    expect(titulos(m.avisados.slice(3))).toEqual([
+      "4 contas venceram e seguem em aberto",
+      "2 contas vencem até amanhã",
+    ]);
+    expect(m.avisados[4]!.corpo).toBe("Internet hoje (R$ 120,00) e Celular amanhã (R$ 59,90).");
+  });
+
+  test("PC parado mais de 3 dias: o que venceu e segue em aberto lembra uma vez, num lembrete só", async () => {
+    const m = comContas();
+    await m.ligar();
+    expect(m.avisados).toHaveLength(1);
+    m.parar();
+    // Parado de segunda (16) a quarta da semana seguinte (25). A Internet foi paga no caminho.
+    vi.setSystemTime(sp("2026-11-25", "08:00"));
+    m.gastar("2026-11-22", 12_000, "mercado", "Internet");
+    await m.ligar();
+    expect(m.avisados.slice(1)).toEqual([
+      expect.objectContaining({
+        tipo: "lembrete",
+        titulo: "4 contas venceram e seguem em aberto",
+        corpo:
+          "Fatura do Nubank em 17/11 (R$ 1.200,00), Parcela de Empréstimo em 18/11 (R$ 452,10), Academia na sexta (R$ 99,00) e mais 1.",
+        semValor: {
+          titulo: "4 contas venceram e seguem em aberto",
+          corpo: "Fatura do Nubank em 17/11, Parcela de Empréstimo em 18/11, Academia na sexta e mais 1.",
+        },
+      }),
+    ]);
+    // Reiniciar no mesmo dia e a meia-noite seguinte não repetem: cada data fica numa janela só.
+    m.parar();
+    await m.ligar();
+    await m.ate(sp("2026-11-26", "09:00"));
+    expect(m.avisados).toHaveLength(2);
+  });
+
+  test("um vencido só diz quando venceu; a primeira subida não procura nada para trás", async () => {
+    const m = comContas();
+    vi.setSystemTime(sp("2026-11-19", "08:00"));
+    await m.ligar();
+    expect(titulos(m.avisados)).toEqual(["3 contas vencem até domingo"]);
+    expect(
+      lembreteDosVencidos(
+        [
+          {
+            tipo: "recorrente",
+            itemId: "r1",
+            descricao: "Academia",
+            venceEm: "2026-11-17",
+            valorCentavos: 9_900,
+            moeda: "BRL",
+            contaId: null,
+          },
+        ],
+        "2026-11-19",
+      ),
+    ).toMatchObject({
+      tipo: "lembrete",
+      titulo: "Academia venceu na terça",
+      corpo: "R$ 99,00 em 17/11. Segue em aberto.",
+      semValor: { titulo: "Academia venceu na terça", corpo: "Em 17/11. Segue em aberto." },
+    });
+  });
+
+  test("a recorrente diária lembra uma vez, na primeira data, e não volta a cada dia", async () => {
+    const m = montar(sp("2026-11-16", "09:00"));
+    m.recorrencias.criar({ descricao: "Estacionamento", valorCentavos: -1_500, regra: "FREQ=DAILY" });
+    await m.ligar();
+    expect(m.avisados).toEqual([
+      expect.objectContaining({ titulo: "Estacionamento vence hoje", corpo: "R$ 15,00 em 16/11." }),
+    ]);
+    await m.ate(sp("2026-11-19", "09:00"));
+    m.parar();
+    await m.ligar();
+    expect(m.avisados).toHaveLength(1);
+  });
+});
+
+describe("a conferência que falha", () => {
+  test("repete na próxima volta do relógio, sem esperar o dia seguinte, e cada aviso sai uma vez", async () => {
+    const m = montar(sp("2026-11-16", "09:00"));
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    m.recorrencias.criar({
+      descricao: "Academia",
+      valorCentavos: -9_900,
+      regra: "FREQ=MONTHLY;BYMONTHDAY=17",
+    });
+    m.orcamento.definirOrcamento({ categoriaId: "mercado", mes: null, limiteCentavos: 45_000 });
+    m.orcamento.definirOrcamento({ categoriaId: "lazer", mes: null, limiteCentavos: 30_000 });
+    m.gastar("2026-11-10", 50_000, "mercado");
+    for (const mes of ["08", "09", "10"]) m.gastar(`2026-${mes}-10`, 5_590, "lazer", "Netflix");
+    let falhas = 1;
+    const falhaUmaVez = <T>(f: () => T): T => {
+      if (falhas-- > 0) throw new Error("banco ocupado");
+      return f();
+    };
+    await m.ligar({
+      relatorios: {
+        vencimentos: (p) => falhaUmaVez(() => m.relatorios.vencimentos(p)),
+        vencidos: (i, f) => m.relatorios.vencidos(i, f),
+        resumo: (p) => m.relatorios.resumo(p),
+      },
+    });
+    // Os outros vigias avisaram; o dos vencimentos falhou e não marcou nada.
+    expect(titulos(m.avisados)).toEqual([
+      "Mercado passou R$ 50,00 do previsto",
+      "Netflix se repete todo mês",
+    ]);
+    await vi.advanceTimersByTimeAsync(ESPERA_DEPOIS_DA_FALHA_MS);
+    expect(titulos(m.avisados.slice(2))).toEqual(["Academia vence amanhã"]);
+    await vi.advanceTimersByTimeAsync(ESPERA_DEPOIS_DA_FALHA_MS);
+    expect(m.avisados).toHaveLength(3);
+  });
+
+  test("o aviso que falha ao ser montado não grava a marca: a volta seguinte avisa, uma vez", async () => {
+    const m = montar(sp("2026-11-16", "09:00"));
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    m.orcamento.definirOrcamento({ categoriaId: "mercado", mes: null, limiteCentavos: 45_000 });
+    m.orcamento.definirOrcamento({ categoriaId: "lazer", mes: null, limiteCentavos: 30_000 });
+    m.gastar("2026-11-10", 50_000, "mercado");
+    for (const mes of ["08", "09", "10"]) m.gastar(`2026-${mes}-10`, 5_590, "lazer", "Netflix");
+    let sugestaoFalha = 1;
+    let contasFalham = 1;
+    await m.ligar({
+      orcamento: {
+        orcamento: (p) => m.orcamento.orcamento(p),
+        sugestaoRemanejar: (p) => {
+          if (sugestaoFalha-- > 0) throw new Error("banco ocupado");
+          return m.orcamento.sugestaoRemanejar(p);
+        },
+      },
+      contas: {
+        contas: (p) => {
+          if (contasFalham-- > 0) throw new Error("banco ocupado");
+          return m.contas.contas(p);
+        },
+      },
+    });
+    expect(m.avisados).toEqual([]);
+    expect(m.marcas.ler(MARCA_ORCAMENTO) ?? "").not.toContain("mercado:limite");
+    await vi.advanceTimersByTimeAsync(ESPERA_DEPOIS_DA_FALHA_MS);
+    expect(m.avisados).toEqual([
+      expect.objectContaining({
+        titulo: "Mercado passou R$ 50,00 do previsto",
+        corpo: "Dá para cobrir com o que sobrou de Lazer.",
+      }),
+      expect.objectContaining({ titulo: "Netflix se repete todo mês" }),
+    ]);
+    m.parar();
+    await m.ligar();
+    expect(m.avisados).toHaveLength(2);
   });
 });
 
@@ -332,7 +490,7 @@ describe("recorrência detectada", () => {
         agenteId: "tula",
         tipo: "aviso",
         titulo: "Netflix se repete todo mês",
-        corpo: "R$ 55,90 nos últimos 3 meses. Quer criar a recorrente?",
+        corpo: "R$ 55,90 nos últimos 3 meses.",
       }),
     ]);
     m.parar();
@@ -445,6 +603,14 @@ describe("a voz da Tula", () => {
       avisoDasRecorrencias([
         { chave: "netflix", descricao: "Netflix", valorCentavos: -5_590, moeda: "BRL", meses: 3 },
       ]),
+      lembreteDosVencidos([vencimento("recorrente", "Spotify", "2026-11-12", "USD")], "2026-11-16"),
+      lembreteDosVencidos(
+        [
+          vencimento("fatura", "Fatura do Nubank", "2026-11-10"),
+          vencimento("divida", "Empréstimo", "2026-11-15"),
+        ],
+        "2026-11-16",
+      ),
       avisoDasRecorrencias([
         { chave: "netflix", descricao: "Netflix", valorCentavos: -5_590, moeda: "BRL", meses: 3 },
         { chave: "salario", descricao: "Salário", valorCentavos: 500_000, moeda: "BRL", meses: 4 },
@@ -458,6 +624,8 @@ describe("a voz da Tula", () => {
         aviso.semValor?.corpo ?? "",
       ];
       for (const texto of textos) expect(texto).not.toMatch(PROIBIDO);
+      // Pergunta só onde há botão: o aviso do Windows não tem, a ação fica no painel Finanças.
+      for (const texto of textos) expect(texto).not.toContain("?");
       const windows = textoParaOWindows({ ...aviso, corpo: aviso.corpo ?? null }, true);
       expect(`${windows.titulo} ${windows.corpo ?? ""}`).not.toMatch(/\d,\d\d/);
     }
@@ -482,17 +650,8 @@ describe("as linhas da Tula no briefing e no fechamento", () => {
     const fontes = {
       lerFuso: () => FUSO,
       orcamento: m.orcamento,
-      relatorios: new ServicoRelatorios({
-        lancamentos: m.lancamentos,
-        categorias: m.categorias,
-        contas: m.contas,
-        dividas: m.dividas,
-        recorrencias: m.recorrencias,
-        orcamento: m.orcamento,
-        lerFuso: () => FUSO,
-      }),
+      relatorios: m.relatorios,
       lancamentos: m.lancamentos,
-      contas: m.contas,
     };
     return { ...m, fontes };
   }
@@ -573,15 +732,20 @@ describe("as linhas da Tula no briefing e no fechamento", () => {
     });
   });
 
-  test("fechamento: o gasto do dia por moeda e a pergunta; sem lançamento, só a pergunta; sem conta, nada", () => {
+  test("briefing: a recorrente diária aparece uma vez, na primeira data", () => {
     const m = comFinancas();
-    m.contas.apagarConta({ id: m.itau.id });
-    expect(resumoDoFechamentoDaTula(m.fontes)).toBeNull();
-
-    const itau = m.contas.criarConta({ nome: "Itaú", tipo: "corrente" });
-    expect(resumoDoFechamentoDaTula(m.fontes)).toEqual({
-      texto: `Nada lançado hoje. ${LANCAR_O_QUE_FALTOU}`,
+    m.recorrencias.criar({ descricao: "Estacionamento", valorCentavos: -1_500, regra: "FREQ=DAILY" });
+    expect(resumoDoDiaDaTula(m.fontes)).toEqual({
+      texto: "Vence Estacionamento hoje (R$ 15,00).",
+      paraModelo: "Vence 1 conta: hoje (R$ 15,00).",
+      privado: "Vence 1 conta: hoje.",
     });
+  });
+
+  test("fechamento: o gasto do dia por moeda e a pergunta; sem gasto lançado hoje, a linha some", () => {
+    const m = comFinancas();
+    const itau = m.itau;
+    expect(resumoDoFechamentoDaTula(m.fontes)).toBeNull();
 
     const lancar = (contaId: string, data: string, valorCentavos: number) =>
       m.lancamentos.lancar({ contaId, data, descricao: "Compra", valorCentavos, categoriaId: "mercado" });
@@ -589,6 +753,9 @@ describe("as linhas da Tula no briefing e no fechamento", () => {
     lancar(itau.id, "2026-11-16", -3_640);
     lancar(itau.id, "2026-11-15", -9_999);
     lancar(itau.id, "2026-11-16", 10_000);
+    // O apagado não conta.
+    const [apagado] = lancar(itau.id, "2026-11-16", -8_640);
+    m.lancamentos.apagarLancamento({ id: apagado!.id });
     expect(resumoDoFechamentoDaTula(m.fontes)).toEqual({
       texto: "Hoje: R$ 86,40 em 2 lançamentos. Lançar algo que faltou?",
       privado: "Hoje: R$ ••• em 2 lançamentos. Lançar algo que faltou?",

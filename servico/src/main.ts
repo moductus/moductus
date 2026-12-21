@@ -148,7 +148,7 @@ let servidor: ServidorWs | null = null;
 let vigiaNuno: VigiaNuno | null = null;
 // Os vigias da Alba (F3-28) nascem com o relógio do dia; a agenda que muda antes disso não perde nada.
 let vigiaAlba: VigiaAlba | null = null;
-// Os vigias da Tula (F4-25) nascem com as áreas do dinheiro; o que muda antes disso não perde nada.
+// Os vigias da Tula nascem com as áreas do dinheiro; o que muda antes disso não perde nada.
 let vigiaTula: VigiaTula | null = null;
 // O foco (F3-18) nasce com o relógio do dia, mais adiante; até lá, ninguém está em foco.
 let foco: ServicoFoco | null = null;
@@ -587,7 +587,7 @@ const relatorios = new ServicoRelatorios({
   orcamento,
   lerFuso: () => repositorioConfig.ler().dia.fuso,
 });
-// Os vigias da Tula (F4-25, AGENTS.md §6): orçamento no alerta e no limite, o que vence em até 3
+// Os vigias da Tula (AGENTS.md §6): orçamento no alerta e no limite, o que vence em até 3
 // dias, a recorrente detectada e a virada do mês, no relógio do dia, sem modelo. Conferem quando o
 // dinheiro muda e a cada dia novo; o que já avisou fica em `vigias_marcas`.
 vigiaTula = new VigiaTula({
@@ -637,8 +637,8 @@ const repositorioAtividade = new RepositorioAtividade(banco);
 const registroRotinas = new RepositorioRegistroRotinas(banco);
 const painelDoDock = painelPelaCasca(canal);
 const painelHoje = { mostrar: () => painelDoDock.mostrar("hoje"), aberto: () => painelDoDock.aberto("hoje") };
-// O resumo de cada agente nas rotinas (ADR-0039); a Faina chega na fase 5. No briefing, a Tula diz a
-// semana contra o previsto e o que vence em até 3 dias (F4-26), e o Nuno conta o que espera você no
+// O resumo de cada agente nas rotinas (ADR-0039); a Faina ainda não tem o dela. No briefing, a Tula
+// diz a semana contra o previsto e o que vence em até 3 dias, e o Nuno conta o que espera você no
 // GitHub; no fechamento, a Tula diz o gasto do dia e pergunta o que faltou lançar, e o Nuno, as
 // sessões ainda abertas, PRs e CI.
 const nomeDoNuno = () => agentesDoTime.agente("nuno")?.nome ?? "Nuno";
@@ -648,7 +648,6 @@ const fontesDaTula = {
   orcamento,
   relatorios,
   lancamentos,
-  contas,
 };
 const resumosDoTime: ResumoDoAgente[] = [
   {

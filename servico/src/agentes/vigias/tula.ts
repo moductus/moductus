@@ -33,14 +33,16 @@ import type { MarcasDosVigias } from "./marcas.ts";
  *   vez por categoria e mês em cada nível; a que passa do limite sem ter avisado o alerta avisa só
  *   o limite. Quando a sobra de outra categoria cobre, o aviso diz de onde dá para remanejar.
  * - **Vencimentos:** a fatura, a parcela de dívida e a recorrente que vencem em até 3 dias lembram
- *   (`lembrete`), uma vez por item e data. Os de uma mesma conferência, como os que entraram na
- *   janela com o PC parado, saem num aviso só.
+ *   (`lembrete`), uma vez por item e data; a recorrente diária, uma vez só. Os de uma mesma
+ *   conferência, como os que entraram na janela com o PC parado, saem num aviso só. Na volta de um
+ *   PC parado, o que venceu nesse tempo e segue em aberto sai num lembrete só ("venceu na terça").
  * - **Recorrência detectada:** a sugestão nova da detecção por código avisa uma vez (`aviso`).
  * - **Fim do mês:** a virada do mês guarda o mês que fechou, e o resumo dele fica para o painel
  *   ({@link VigiaTula.fimDoMes}), sem aviso do Windows.
  *
- * O que já avisou fica em `vigias_marcas`, gravado antes do aviso: o serviço que reinicia, ou que
- * cai depois de avisar, não repete. O vigia confere quando o dinheiro muda e a cada dia novo.
+ * O que já avisou fica em `vigias_marcas`, gravado depois de o aviso estar montado e antes de ele
+ * sair: o serviço que reinicia, ou que cai depois de avisar, não repete. O vigia confere quando o
+ * dinheiro muda e a cada dia novo; a conferência que falha se repete na próxima volta do relógio.
  */
 
 export const TULA = "tula";
@@ -59,6 +61,11 @@ export const MARCA_VENCIMENTOS = "tula.vencimentos";
 export const MARCA_RECORRENCIAS = "tula.recorrencias_avisadas";
 export const MARCA_MES = "tula.mes";
 export const MARCA_FIM_DO_MES = "tula.fim_do_mes";
+/** O último dia em que os vencimentos foram conferidos: a volta de um PC parado se mede por ele. */
+export const MARCA_DIA = "tula.dia";
+
+/** Até quantos dias para trás a volta de um PC parado procura o que venceu. */
+export const MAXIMO_DIAS_PARADO = 31;
 
 export interface DependenciasVigiaTula {
   /** O fuso de `config` (`dia.fuso`), lido a cada conta. */
@@ -67,7 +74,7 @@ export interface DependenciasVigiaTula {
   categorias: Pick<ServicoCategorias, "categorias">;
   /** A moeda da conta de cada sugestão de recorrente. */
   contas: Pick<ServicoContas, "contas">;
-  relatorios: Pick<ServicoRelatorios, "vencimentos" | "resumo">;
+  relatorios: Pick<ServicoRelatorios, "vencimentos" | "vencidos" | "resumo">;
   recorrencias: Pick<ServicoRecorrencias, "sugestoes">;
   marcas: MarcasDosVigias;
   avisar: (aviso: NovoAviso) => Promise<unknown>;
@@ -124,6 +131,14 @@ export function quandoVence(dia: string, hoje: string): string {
   if (dia === hoje) return "hoje";
   if (dia === somarDias(hoje, 1)) return "amanhã";
   const dias = diasEntre(hoje, dia);
+  if (dias > 0 && dias < 7) return DIAS_COM_ARTIGO[diaDaSemana(dia)]!;
+  return `em ${ddmm(dia)}`;
+}
+
+/** "ontem", "na terça" (até uma semana para trás) ou "em 12/11": quando venceu. */
+export function quandoVenceu(dia: string, hoje: string): string {
+  if (dia === somarDias(hoje, -1)) return "ontem";
+  const dias = diasEntre(dia, hoje);
   if (dias > 0 && dias < 7) return DIAS_COM_ARTIGO[diaDaSemana(dia)]!;
   return `em ${ddmm(dia)}`;
 }
@@ -191,8 +206,9 @@ export function avisoDoAlerta(itens: readonly CategoriaNoAviso[], mes: string): 
 
 /**
  * A categoria que passou do limite ("Mercado passou R$ 80,00 do previsto"): primeiro o impacto,
- * depois a saída, se a sobra de outra categoria cobre ("Dá para cobrir com o que sobrou de Lazer.
- * Quer remanejar?"). Várias juntas, uma lista com quanto cada uma passou.
+ * depois a saída, se a sobra de outra categoria cobre ("Dá para cobrir com o que sobrou de Lazer.").
+ * O aviso do Windows não tem botão: remanejar fica no painel Finanças. Várias juntas, uma lista
+ * com quanto cada uma passou.
  */
 export function avisoDoLimite(
   itens: readonly CategoriaNoAviso[],
@@ -205,7 +221,7 @@ export function avisoDoLimite(
     const passou = -linha.sobraCentavos;
     const saida =
       cobrir !== null && cobrir.paraCategoriaId === linha.categoriaId
-        ? `Dá para cobrir com o que sobrou de ${cobrir.deNome}. Quer remanejar?`
+        ? `Dá para cobrir com o que sobrou de ${cobrir.deNome}.`
         : null;
     return {
       agenteId: TULA,
@@ -234,6 +250,21 @@ export function avisoDoLimite(
 /** A chave de um vencimento na marca: o item e a data, porque a recorrente vence todo mês. */
 export const chaveDoVencimento = (v: Pick<Vencimento, "tipo" | "itemId" | "venceEm">) =>
   `${v.tipo}:${v.itemId}:${v.venceEm}`;
+
+const itemDoVencimento = (v: Pick<Vencimento, "tipo" | "itemId">) => `${v.tipo}:${v.itemId}`;
+const itemDaChave = (chave: string) => chave.slice(0, chave.lastIndexOf(":"));
+const dataDaChave = (chave: string) => chave.slice(chave.lastIndexOf(":") + 1);
+
+/** A primeira data de cada item, na ordem em que vieram: a recorrente diária aparece uma vez. */
+export function primeiraDeCada<T extends Pick<Vencimento, "tipo" | "itemId">>(itens: readonly T[]): T[] {
+  const vistos = new Set<string>();
+  return itens.filter((v) => {
+    const item = itemDoVencimento(v);
+    if (vistos.has(item)) return false;
+    vistos.add(item);
+    return true;
+  });
+}
 
 /**
  * O lembrete do que vence ("Fatura do Nubank vence amanhã", com o valor no corpo); vários, um só
@@ -267,6 +298,37 @@ export function lembreteDosVencimentos(itens: readonly Vencimento[], hoje: strin
   };
 }
 
+/**
+ * O que venceu com o PC parado e segue em aberto ("Academia venceu na terça", com o valor e
+ * "Segue em aberto." no corpo); vários, um lembrete só com cada um, quando e quanto.
+ */
+export function lembreteDosVencidos(itens: readonly Vencimento[], hoje: string): NovoAviso {
+  const referencia = `tula:venceu:${itens.map(chaveDoVencimento).join(",")}`;
+  if (itens.length === 1) {
+    const v = itens[0]!;
+    const titulo = `${nomeDoVencimento(v)} venceu ${quandoVenceu(v.venceEm, hoje)}`;
+    return {
+      agenteId: TULA,
+      tipo: "lembrete",
+      titulo,
+      corpo: `${mostrarValor(v.valorCentavos, v.moeda)} em ${ddmm(v.venceEm)}. Segue em aberto.`,
+      semValor: { titulo, corpo: `Em ${ddmm(v.venceEm)}. Segue em aberto.` },
+      referencia,
+    };
+  }
+  const titulo = `${itens.length} contas venceram e seguem em aberto`;
+  const item = (v: Vencimento, mostrar: Mostrar | null) =>
+    `${nomeDoVencimento(v)} ${quandoVenceu(v.venceEm, hoje)}${mostrar ? ` (${mostrar(v.valorCentavos, v.moeda)})` : ""}`;
+  return {
+    agenteId: TULA,
+    tipo: "lembrete",
+    titulo,
+    corpo: `${listar(itens.map((v) => item(v, mostrarValor)))}.`,
+    semValor: { titulo, corpo: `${listar(itens.map((v) => item(v, null)))}.` },
+    referencia,
+  };
+}
+
 /** Uma sugestão de recorrente para o aviso, com a moeda da conta. */
 interface SugestaoNoAviso {
   chave: string;
@@ -277,8 +339,8 @@ interface SugestaoNoAviso {
 }
 
 /**
- * A recorrência que a detecção achou ("Netflix se repete todo mês"), com a pergunta; várias, um
- * aviso só com os nomes.
+ * A recorrência que a detecção achou ("Netflix se repete todo mês"); várias, um aviso só com os
+ * nomes. Sem pergunta: criar a recorrente fica no painel Finanças.
  */
 export function avisoDasRecorrencias(itens: readonly SugestaoNoAviso[]): NovoAviso {
   const referencia = `tula:recorrente:${itens.map((s) => s.chave).join(",")}`;
@@ -289,8 +351,8 @@ export function avisoDasRecorrencias(itens: readonly SugestaoNoAviso[]): NovoAvi
       agenteId: TULA,
       tipo: "aviso",
       titulo,
-      corpo: `${mostrarValor(Math.abs(s.valorCentavos), s.moeda)} nos últimos ${s.meses} meses. Quer criar a recorrente?`,
-      semValor: { titulo, corpo: `Nos últimos ${s.meses} meses. Quer criar a recorrente?` },
+      corpo: `${mostrarValor(Math.abs(s.valorCentavos), s.moeda)} nos últimos ${s.meses} meses.`,
+      semValor: { titulo, corpo: `Nos últimos ${s.meses} meses.` },
       referencia,
     };
   }
@@ -298,7 +360,7 @@ export function avisoDasRecorrencias(itens: readonly SugestaoNoAviso[]): NovoAvi
     agenteId: TULA,
     tipo: "aviso",
     titulo: `Achei ${itens.length} lançamentos que se repetem todo mês`,
-    corpo: `${listar(itens.map((s) => s.descricao))}. Quer revisar as recorrentes?`,
+    corpo: `${listar(itens.map((s) => s.descricao))}.`,
     referencia,
   };
 }
@@ -373,7 +435,7 @@ export class VigiaTula implements FonteDoRelogio {
 
   /**
    * Olha tudo quando o dinheiro mudou ou o dia virou; nas outras voltas do relógio, nada. Um vigia
-   * que falha não leva os outros: a falha volta ao relógio no fim.
+   * que falha não leva os outros: a falha volta ao relógio no fim, e a conferência fica por fazer.
    */
   async conferir({ agora }: Conferencia): Promise<void> {
     const hoje = diaNoFuso(agora, this.deps.lerFuso());
@@ -393,7 +455,11 @@ export class VigiaTula implements FonteDoRelogio {
         falha ??= erro;
       }
     }
-    if (falha !== null) throw falha;
+    if (falha !== null) {
+      // A próxima volta do relógio (depois da espera de falha dele) confere de novo.
+      this.sujo = true;
+      throw falha;
+    }
   }
 
   /**
@@ -452,33 +518,60 @@ export class VigiaTula implements FonteDoRelogio {
       if (marca?.mes !== mes) this.deps.marcas.gravar(MARCA_ORCAMENTO, JSON.stringify({ mes, avisados: [] }));
       return;
     }
-    // A marca antes do aviso: o serviço que cai depois dele não avisa de novo.
-    this.deps.marcas.gravar(MARCA_ORCAMENTO, JSON.stringify({ mes, avisados: [...avisados] }));
+    const avisos: NovoAviso[] = [];
     if (limites.length > 0) {
       const sugestao = this.deps.orcamento.sugestaoRemanejar({ mes });
       const cobrir = sugestao
         ? { paraCategoriaId: sugestao.pedido.paraCategoriaId, deNome: nome(sugestao.pedido.deCategoriaId) }
         : null;
-      await this.deps.avisar(avisoDoLimite(limites, mes, cobrir));
+      avisos.push(avisoDoLimite(limites, mes, cobrir));
     }
-    if (alertas.length > 0) await this.deps.avisar(avisoDoAlerta(alertas, mes));
+    if (alertas.length > 0) avisos.push(avisoDoAlerta(alertas, mes));
+    // A marca com os avisos já montados e antes de eles saírem: o que falha ao montar tenta de
+    // novo, e o serviço que cai depois de avisar não avisa de novo.
+    this.deps.marcas.gravar(MARCA_ORCAMENTO, JSON.stringify({ mes, avisados: [...avisados] }));
+    for (const aviso of avisos) await this.deps.avisar(aviso);
   }
 
-  /** O que vence em até 3 dias e ainda não lembrou; os desta conferência, num lembrete só. */
+  /**
+   * O que vence em até 3 dias e ainda não lembrou, os desta conferência num lembrete só; a
+   * recorrente com uma data ainda por vencer já lembrada não lembra a seguinte. Na volta de um PC
+   * parado (o último dia conferido antes de ontem), o que venceu nesse tempo, até 31 dias para trás,
+   * e segue em aberto, num lembrete só: cada data fica numa janela só, então lembra uma vez.
+   */
   private async vencimentos(hoje: string): Promise<void> {
-    const itens = this.deps.relatorios.vencimentos({ dias: DIAS_DO_LEMBRETE }).itens;
+    const ontem = somarDias(hoje, -1);
+    const visto = this.deps.marcas.ler(MARCA_DIA);
+    const marcados = lerLista(this.deps.marcas.ler(MARCA_VENCIMENTOS));
     // A data que passou não volta: a marca guarda só o que ainda pode vencer.
-    const lembrados = lerLista(this.deps.marcas.ler(MARCA_VENCIMENTOS)).filter(
-      (chave) => (chave.split(":").at(-1) ?? "") >= hoje,
-    );
+    const lembrados = marcados.filter((chave) => dataDaChave(chave) >= hoje);
     const ja = new Set(lembrados);
-    const novos = itens.filter((v) => !ja.has(chaveDoVencimento(v)));
-    if (novos.length === 0) return;
-    this.deps.marcas.gravar(
-      MARCA_VENCIMENTOS,
-      JSON.stringify([...lembrados, ...novos.map(chaveDoVencimento)]),
-    );
-    await this.deps.avisar(lembreteDosVencimentos(novos, hoje));
+    const pendentes = new Set(lembrados.map(itemDaChave));
+
+    let vencidos: Vencimento[] = [];
+    if (visto !== null && visto < ontem) {
+      const depoisDoVisto = somarDias(visto, 1);
+      const limite = somarDias(hoje, -MAXIMO_DIAS_PARADO);
+      vencidos = primeiraDeCada(
+        this.deps.relatorios.vencidos(depoisDoVisto > limite ? depoisDoVisto : limite, ontem),
+      );
+    }
+    const itens = this.deps.relatorios
+      .vencimentos({ dias: DIAS_DO_LEMBRETE })
+      .itens.filter((v) => !ja.has(chaveDoVencimento(v)));
+    const novos = primeiraDeCada(itens).filter((v) => !pendentes.has(itemDoVencimento(v)));
+
+    const avisos: NovoAviso[] = [];
+    if (vencidos.length > 0) avisos.push(lembreteDosVencidos(vencidos, hoje));
+    if (novos.length > 0) avisos.push(lembreteDosVencimentos(novos, hoje));
+    // Toda data da janela fica marcada, também a que não entrou no lembrete (a diária).
+    if (itens.length > 0 || lembrados.length !== marcados.length)
+      this.deps.marcas.gravar(
+        MARCA_VENCIMENTOS,
+        JSON.stringify([...lembrados, ...itens.map(chaveDoVencimento)]),
+      );
+    if (visto !== hoje) this.deps.marcas.gravar(MARCA_DIA, hoje);
+    for (const aviso of avisos) await this.deps.avisar(aviso);
   }
 
   /** A sugestão de recorrente que ainda não avisou; as desta conferência, num aviso só. */
@@ -489,32 +582,30 @@ export class VigiaTula implements FonteDoRelogio {
     const ja = new Set(avisadas);
     const novas = sugestoes.filter((s) => !ja.has(s.chave));
     if (novas.length === 0) return;
+    const moedas = new Map(this.deps.contas.contas({ todas: true }).map((c) => [c.id, c.moeda]));
+    const aviso = avisoDasRecorrencias(
+      novas.map((s) => ({
+        chave: s.chave,
+        descricao: s.descricao,
+        valorCentavos: s.valorCentavos,
+        moeda: moedas.get(s.contaId) ?? MOEDA_PADRAO,
+        meses: s.ocorrencias.length,
+      })),
+    );
     const todas = [...avisadas, ...novas.map((s) => s.chave)].slice(-RECORRENCIAS_NA_MARCA);
     this.deps.marcas.gravar(MARCA_RECORRENCIAS, JSON.stringify(todas));
-    const moedas = new Map(this.deps.contas.contas({ todas: true }).map((c) => [c.id, c.moeda]));
-    await this.deps.avisar(
-      avisoDasRecorrencias(
-        novas.map((s) => ({
-          chave: s.chave,
-          descricao: s.descricao,
-          valorCentavos: s.valorCentavos,
-          moeda: moedas.get(s.contaId) ?? MOEDA_PADRAO,
-          meses: s.ocorrencias.length,
-        })),
-      ),
-    );
+    await this.deps.avisar(aviso);
   }
 }
 
 // ---------- Linhas do briefing e do fechamento ----------
 
-/** O que as linhas da Tula leem: o orçamento da semana, o que vence, as saídas e as contas. */
+/** O que as linhas da Tula leem: o orçamento da semana, o que vence e as saídas. */
 export interface FontesDasLinhasDaTula {
   lerFuso: () => string;
   orcamento: Pick<ServicoOrcamento, "orcamento">;
   relatorios: Pick<ServicoRelatorios, "vencimentos">;
   lancamentos: Pick<ServicoLancamentos, "saidasDoPeriodo">;
-  contas: Pick<ServicoContas, "contas">;
   agora?: () => Date;
 }
 
@@ -548,8 +639,9 @@ const quantos = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um 
  * A linha da Tula no briefing (AGENTS.md §2, ADR-0039): a semana contra o previsto e o que vence em
  * até 3 dias, numa linha ("Semana: R$ 688,40 de R$ 1.015,00 previstos. Vencem a fatura do Nubank
  * hoje (R$ 452,10) e Celular no domingo (R$ 59,90)."). Sem orçamento, a semana é o que saiu dela,
- * por moeda. Ao modelo vão os números sem os nomes, que o usuário escreveu; no modo privacidade, sem
- * valor nem nome. Sem gasto na semana e sem nada vencendo, `null`: a Tula não aparece.
+ * por moeda; a recorrente diária, só na primeira data. Ao modelo vão os números sem os nomes, que o
+ * usuário escreveu; no modo privacidade, sem valor nem nome. Sem gasto na semana e sem nada
+ * vencendo, `null`: a Tula não aparece.
  */
 export function resumoDoDiaDaTula(f: FontesDasLinhasDaTula): LinhaDoResumo | null {
   const hoje = hojeNoFuso(f);
@@ -580,7 +672,7 @@ export function resumoDoDiaDaTula(f: FontesDasLinhasDaTula): LinhaDoResumo | nul
       );
   }
 
-  const itens = f.relatorios.vencimentos().itens;
+  const itens = primeiraDeCada(f.relatorios.vencimentos().itens);
   if (itens.length > 0) {
     const quando = (v: Vencimento) => quandoVence(v.venceEm, hoje);
     const valor = (v: Vencimento, m: Mostrar) => `(${m(v.valorCentavos, v.moeda)})`;
@@ -608,14 +700,12 @@ export function resumoDoDiaDaTula(f: FontesDasLinhasDaTula): LinhaDoResumo | nul
 /**
  * A linha da Tula no fechamento (AGENTS.md §2): o gasto do dia, por moeda, e "Lançar algo que
  * faltou?", que a janela liga à captura ("Hoje: R$ 86,40 em 3 lançamentos. Lançar algo que
- * faltou?"). Sem lançamento hoje, a pergunta fica: é ela que lembra o gasto esquecido. Sem conta
- * nenhuma, `null`: quem não usa as Finanças não vê a Tula no fechamento.
+ * faltou?"). Sem gasto lançado hoje, `null`: a Tula só aparece com novidade (AGENTS.md §2).
  */
 export function resumoDoFechamentoDaTula(f: FontesDasLinhasDaTula): LinhaDoResumo | null {
-  if (f.contas.contas().length === 0) return null;
   const hoje = hojeNoFuso(f);
   const saidas = f.lancamentos.saidasDoPeriodo(hoje, hoje);
-  if (saidas.length === 0) return { texto: `Nada lançado hoje. ${LANCAR_O_QUE_FALTOU}` };
+  if (saidas.length === 0) return null;
   const n = saidas.reduce((total, s) => total + s.lancamentos, 0);
   const frase = (m: Mostrar) =>
     `Hoje: ${listar(

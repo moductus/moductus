@@ -53,7 +53,7 @@ export interface DepsRelatorios {
   /** As dívidas em aberto com a próxima parcela (F4-13). */
   dividas: Pick<ServicoDividas, "listar">;
   /** As datas das recorrentes de saída no período e as previstas no resto do mês (F4-12). */
-  recorrencias: Pick<ServicoRecorrencias, "vencendo" | "previstas">;
+  recorrencias: Pick<ServicoRecorrencias, "vencendo" | "previstas" | "vencidas">;
   /** O orçamento do mês, para o total e a situação dele (F4-11). */
   orcamento: Pick<ServicoOrcamento, "orcamento">;
   /** O fuso de `config`, lido a cada pergunta: "hoje" muda quando o fuso muda. */
@@ -237,6 +237,27 @@ export class ServicoRelatorios {
   }
 
   /**
+   * O que venceu de `inicio` a `fim` (até ontem, no máximo) e segue em aberto: a fatura com gasto
+   * sem pagamento, a parcela de dívida depois do último saldo registrado e a data de recorrente de
+   * saída que nenhum lançamento pagou. Em ordem de vencimento.
+   */
+  vencidos(inicio: string, fim: string): Vencimento[] {
+    const ontem = somarDias(this.hoje(), -1);
+    const ate = fim < ontem ? fim : ontem;
+    if (ate < inicio) return [];
+    return [
+      ...this.faturasVencendo(inicio, ate),
+      ...this.parcelasVencidas(inicio, ate),
+      ...this.deps.recorrencias.vencidas(inicio, ate),
+    ].sort(
+      (a, b) =>
+        a.venceEm.localeCompare(b.venceEm) ||
+        a.descricao.localeCompare(b.descricao, "pt-BR") ||
+        a.itemId.localeCompare(b.itemId),
+    );
+  }
+
+  /**
    * A contagem `financasVencendo`: quantas faturas, dívidas e recorrentes vencem nos próximos 3
    * dias. Conta o item, não a data: a recorrente diária é uma conta vencendo, não quatro.
    */
@@ -311,6 +332,38 @@ export class ServicoRelatorios {
       let venceEm = divida.proximaParcelaEm;
       while (venceEm < hoje) venceEm = proximaParcela(venceEm, divida.diaVencimento);
       for (; venceEm <= ate && restante > 0; venceEm = proximaParcela(venceEm, divida.diaVencimento)) {
+        const valor = Math.min(divida.parcelaCentavos ?? restante, restante);
+        restante -= valor;
+        if (venceEm < de) continue;
+        vencimentos.push({
+          tipo: "divida",
+          itemId: divida.id,
+          descricao: divida.nome,
+          venceEm,
+          valorCentavos: valor,
+          moeda: MOEDA_PADRAO,
+          contaId: null,
+        });
+      }
+    }
+    return vencimentos;
+  }
+
+  /**
+   * As parcelas das dívidas em aberto de `de` até `ate` que nenhum pagamento cobriu: da próxima
+   * depois do saldo registrado em diante, cada uma abatendo o que resta, como em
+   * {@link parcelasVencendo}.
+   */
+  private parcelasVencidas(de: string, ate: string): Vencimento[] {
+    const vencimentos: Vencimento[] = [];
+    for (const divida of this.deps.dividas.listar()) {
+      if (divida.proximaParcelaEm === null || divida.diaVencimento === null) continue;
+      let restante = divida.saldoCentavos;
+      for (
+        let venceEm = divida.proximaParcelaEm;
+        venceEm <= ate && restante > 0;
+        venceEm = proximaParcela(venceEm, divida.diaVencimento)
+      ) {
         const valor = Math.min(divida.parcelaCentavos ?? restante, restante);
         restante -= valor;
         if (venceEm < de) continue;
