@@ -633,6 +633,8 @@ export interface AvisosImportacao {
   mudou: (mudanca: MudancaFinancas) => void;
   /** Por onde a importação vai (`importacao.progresso`). */
   progresso: (progresso: ProgressoImportacao) => void;
+  /** Uma importação terminou lançada: a missão "mande um extrato para a Tula" fica feita. */
+  concluiu?: () => void;
 }
 
 export interface OpcoesImportacao {
@@ -1224,6 +1226,12 @@ export class ServicoImportacao {
     if (feito.conta.tipo === "cartao") partes.push("faturas");
     if (feito.regras.length > 0 || feito.usadas.length > 0) partes.push("regras");
     this.avisar(partes, this.mudados([...feito.ids, ...feito.conciliados.map((c) => c.id)]), []);
+    try {
+      this.avisos.concluiu?.();
+    } catch (erro) {
+      // A missão do tutorial não desfaz o que já foi lançado.
+      console.error(`importação: missão do extrato não marcada: ${String(erro)}`);
+    }
     return { importacao: this.exigirImportacao(previa.id), regras: feito.regras, jaEstavam: feito.jaEstavam };
   }
 

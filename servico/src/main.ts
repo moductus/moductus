@@ -774,6 +774,7 @@ const importacao = new ServicoImportacao(
   {
     mudou: financasMudaram,
     progresso: (progresso) => servidor?.emitir("importacao.progresso", progresso),
+    concluiu: () => primeiroUso.extratoImportado(),
   },
 );
 

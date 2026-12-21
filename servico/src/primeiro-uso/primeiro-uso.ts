@@ -127,6 +127,16 @@ export class ServicoPrimeiroUso {
     }
   }
 
+  /**
+   * Uma importação de extrato terminou lançada: a missão da Tula ("mande um extrato para a Tula")
+   * está feita. Grava e avisa só na primeira vez; feita ou pulada, fica como está.
+   */
+  extratoImportado(): void {
+    if (this.obter().missoes["tula-extrato"] === "pendente") {
+      this.marcar({ alvo: "missao", missao: "tula-extrato", estado: "feito" });
+    }
+  }
+
   private publicar(): EstadoPrimeiroUso {
     const estado = this.obter();
     this.emitir(estado);

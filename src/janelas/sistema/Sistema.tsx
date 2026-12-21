@@ -194,7 +194,8 @@ export function Sistema() {
               aoConcluir={(estado, depois) => {
                 setPrimeiroUso(estado);
                 ir(depois);
-                // O tour começa logo depois da configuração; quem vai importar de outro PC segue lá.
+                // O tour começa logo depois da configuração; quem vai importar (o arquivo de outro PC,
+                // o primeiro extrato) segue lá, e o tour fica nos Primeiros passos.
                 if (depois.area === "inicio") andar(1);
               }}
             />

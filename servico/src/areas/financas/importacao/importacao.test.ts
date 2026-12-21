@@ -95,7 +95,7 @@ function ofx(transacoes: readonly Transacao[], opcoes: { conta?: string; cartao?
  * Banco migrado de verdade, com as áreas reais ao lado; a importação usa as mesmas tabelas por
  * instâncias caladas, como no `main.ts`. Os avisos da importação e os das áreas ficam separados.
  */
-function montar(opcoes: { sugerir?: Sugeridor } = {}) {
+function montar(opcoes: { sugerir?: Sugeridor; concluiu?: () => void } = {}) {
   const pasta = mkdtempSync(join(tmpdir(), "moductus-importacao-"));
   pastas.push(pasta);
   const db = abrirBanco(pasta, { duravel: false });
@@ -118,6 +118,7 @@ function montar(opcoes: { sugerir?: Sugeridor } = {}) {
   const calado = { mudou: () => {} };
   const eventos: MudancaFinancas[] = [];
   const progresso: ProgressoImportacao[] = [];
+  const concluidas = { n: 0 };
   const autorizacoes = new AutorizacoesDeArquivo();
   const importacao = new ServicoImportacao(
     {
@@ -129,7 +130,14 @@ function montar(opcoes: { sugerir?: Sugeridor } = {}) {
       lancamentos: new RepositorioLancamentos(db),
       ...(opcoes.sugerir ? { sugerir: opcoes.sugerir } : {}),
     },
-    { mudou: (m) => eventos.push(m), progresso: (p) => progresso.push(p) },
+    {
+      mudou: (m) => eventos.push(m),
+      progresso: (p) => progresso.push(p),
+      concluiu: () => {
+        concluidas.n += 1;
+        opcoes.concluiu?.();
+      },
+    },
     { agora: relogio },
   );
   const corrente = contas.criarConta({ nome: "Itaú", tipo: "corrente" });
@@ -164,6 +172,7 @@ function montar(opcoes: { sugerir?: Sugeridor } = {}) {
     cartao,
     eventos,
     progresso,
+    concluidas,
     daArea,
     escolher,
     vivos,
@@ -505,6 +514,27 @@ describe("confirmar e desfazer", () => {
     expect(() => m.importacao.confirmar({ importacaoId: previa.importacaoId, linhas: [] })).toThrow(
       MENSAGEM_PREVIA_VENCIDA,
     );
+  });
+
+  test("a importação que termina lançada avisa o tutorial; ler e cancelar não; a falha do aviso não desfaz", async () => {
+    const m = montar();
+    const previa = await previaDe(m, ofx([{ data: "20261001", valor: "-1,00", memo: "A" }]));
+    m.importacao.cancelar({ id: previa.importacaoId });
+    expect(m.concluidas.n).toBe(0);
+    await importar(m, ofx([{ data: "20261002", valor: "-2,00", memo: "B" }]));
+    expect(m.concluidas.n).toBe(1);
+
+    const quebrado = montar({
+      concluiu: () => {
+        throw new Error("banco travado");
+      },
+    });
+    const erro = vi.spyOn(console, "error").mockImplementation(() => {});
+    const { concluida } = await importar(quebrado, ofx([{ data: "20261003", valor: "-3,00", memo: "C" }]));
+    expect(concluida.importacao.estado).toBe("concluida");
+    expect(quebrado.vivos(quebrado.corrente.id)).toHaveLength(1);
+    expect(erro).toHaveBeenCalledWith(expect.stringContaining("missão do extrato"));
+    erro.mockRestore();
   });
 
   test("desfazer remove só o que a importação trouxe; o extrato pode entrar de novo", async () => {
