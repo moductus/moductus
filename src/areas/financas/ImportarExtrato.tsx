@@ -37,7 +37,7 @@ import { Pagina } from "../Pagina.tsx";
 import { mensagemDaRecusa } from "../tarefas/tarefas.ts";
 import { ListaSuspensa, PainelDetalhe } from "../tarefas/PecasDetalhe.tsx";
 import { useAgora } from "../tempo.ts";
-import { tamanhoLegivel } from "./AlvoDeArquivo.tsx";
+import { tamanhoLegivel } from "./arquivo.ts";
 import { nomeDoArquivo } from "./comprovante.ts";
 import { TIPOS_DE_CONTA } from "./contas.ts";
 import {

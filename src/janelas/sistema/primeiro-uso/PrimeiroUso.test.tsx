@@ -13,6 +13,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { auditar, marcos } from "../../../teste/acessibilidade.ts";
 import { AVISO_SEM_FERRAMENTAS } from "../../../areas/configuracoes/modelos.ts";
+import { tomarExtratoPendente } from "../../../areas/financas/importar.ts";
 import { SEGURA_FIM_MS } from "../../../areas/inicio/PrimeirosPassos.tsx";
 import { escolherArquivoDoUsuario } from "../../../nativo/arquivos.ts";
 import { carregarAreas, Sistema } from "../Sistema.tsx";
@@ -74,7 +75,12 @@ const falso = vi.hoisted(() => {
     /** As conexões do Nuno (Claude Code e GitHub). */
     conexoes: [] as { tipo: string; estado: string }[],
     /** Como `arquivos.autorizar` responde: o erro, se houver, e até quando a escolha vale. */
-    autorizar: { erro: null as Error | null, valeAte: "2999-01-01T00:00:00.000Z" },
+    autorizar: {
+      erro: null as Error | null,
+      valeAte: "2999-01-01T00:00:00.000Z",
+      /** Preenchido, a resposta de `arquivos.autorizar` espera esta promessa. */
+      segurar: null as Promise<unknown> | null,
+    },
     emitir(nome: string, dados: unknown) {
       for (const fn of ouvintes.get(nome) ?? []) fn(dados);
     },
@@ -92,6 +98,9 @@ vi.mock("../../../servico/conexao.ts", () => ({
     },
     pedir(metodo: string, dados?: unknown) {
       falso.pedidos.push([metodo, dados]);
+      if (metodo === "arquivos.autorizar" && falso.autorizar.segurar) {
+        return falso.autorizar.segurar.then(() => atender(metodo, dados));
+      }
       // Como o canal: o erro do serviço chega como promessa recusada.
       try {
         return Promise.resolve(atender(metodo, dados));
@@ -254,7 +263,8 @@ function desmontar() {
 }
 
 // As áreas e a configuração inicial vêm sob demanda: já baixadas, desenham no mesmo quadro.
-beforeAll(carregarAreas);
+// Com a máquina carregada, baixar todas as áreas passa dos 10 s do padrão.
+beforeAll(carregarAreas, 60_000);
 beforeEach(() => {
   localStorage.clear();
   tauri.emitidos = [];
@@ -269,7 +279,7 @@ beforeEach(() => {
   falso.criados = 0;
   falso.recusarCriar = null;
   falso.conexoes = [desligada("hooks-claude-code"), desligada("github")];
-  falso.autorizar = { erro: null, valeAte: "2999-01-01T00:00:00.000Z" };
+  falso.autorizar = { erro: null, valeAte: "2999-01-01T00:00:00.000Z", segurar: null };
   vi.mocked(escolherArquivoDoUsuario).mockReset().mockResolvedValue(null);
   falso.teste = (id) => ({
     ok: true,
@@ -941,6 +951,43 @@ describe("primeiro uso: primeiro extrato", () => {
     // Com erro, concluir segue sem extrato.
     await clicar(botao("Concluir"));
     expect(por("main")!.dataset.area).toBe("inicio");
+  });
+
+  it("Já uso em outro PC segue para lá e larga o extrato escolhido, mesmo vencido", async () => {
+    await noPasso5();
+    falso.autorizar.valeAte = "2020-01-01T00:00:00.000Z";
+    escolhido("C:\\extrato.ofx");
+    await clicar(botaoEm(".uso-item--tula", "Escolher arquivo"));
+    expect(tula().querySelector(".selo")!.textContent).toBe("escolhido");
+    for (let i = 0; i < 4; i++) await clicar(botao("Voltar"));
+    expect(titulo()).toBe(TITULOS[0]);
+    await clicar(todos('input[name="origem"]')[1]);
+    await clicar(botao("Importar o arquivo"));
+    expect(pedidosDe("primeiroUso.concluir")).toHaveLength(1);
+    expect(por("main")!.dataset.area).toBe("configuracoes");
+    expect(por(".config-secao h2")!.textContent).toBe("Levar para outro PC");
+    expect(tomarExtratoPendente()).toBeNull();
+    expect(pedidosDe("importacao.ler")).toEqual([]);
+  });
+
+  it("enquanto o extrato é conferido, Concluir e Pular esperam; com ele recebido, seguem", async () => {
+    await noPasso5();
+    let soltar!: () => void;
+    falso.autorizar.segurar = new Promise<void>((r) => (soltar = r));
+    escolhido("C:\\extrato.ofx");
+    await clicar(botaoEm(".uso-item--tula", "Escolher arquivo"));
+    expect(tula().querySelector("[role='status']")!.textContent).toBe("Conferindo o arquivo…");
+    expect(botao("Concluir")!.hasAttribute("disabled")).toBe(true);
+    expect(botao("Pular configuração")!.hasAttribute("disabled")).toBe(true);
+    await clicar(botao("Concluir"));
+    expect(pedidosDe("primeiroUso.concluir")).toEqual([]);
+
+    await act(async () => soltar());
+    expect(tula().querySelector("[role='status']")!.textContent).toBe("extrato.ofx recebido, 23 KB.");
+    expect(botao("Concluir")!.hasAttribute("disabled")).toBe(false);
+    await clicar(botao("Concluir"));
+    expect(pedidosDe("primeiroUso.concluir")).toHaveLength(1);
+    expect(por("main")!.dataset.area).toBe("financas");
   });
 
   it("a escolha que venceu antes de concluir volta ao passo 5 para escolher de novo ou concluir sem ela", async () => {

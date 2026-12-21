@@ -27,7 +27,7 @@ import { LeituraPendente } from "../FaixaNuno.tsx";
 import { Pagina } from "../Pagina.tsx";
 import { ListaSuspensa, PainelDetalhe, useGravacao } from "../tarefas/PecasDetalhe.tsx";
 import { useAgora } from "../tempo.ts";
-import { tamanhoLegivel } from "./AlvoDeArquivo.tsx";
+import { tamanhoLegivel } from "./arquivo.ts";
 import {
   camposNoTexto,
   centavosDoFormulario,

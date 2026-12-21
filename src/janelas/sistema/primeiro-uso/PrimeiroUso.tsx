@@ -27,7 +27,7 @@ import type { Destino } from "../../../areas/areas.ts";
 import { CartaoClaudeCode, CartaoGithub } from "../../../areas/configuracoes/Conexoes.tsx";
 import { AVISO_SEM_FERRAMENTAS } from "../../../areas/configuracoes/modelos.ts";
 import { useConexoes } from "../../../areas/configuracoes/useConexoes.ts";
-import { tamanhoLegivel } from "../../../areas/financas/AlvoDeArquivo.tsx";
+import { tamanhoLegivel } from "../../../areas/financas/arquivo.ts";
 import { autorizacaoVencida, entregarExtrato } from "../../../areas/financas/importar.ts";
 import { Botao } from "../../../componentes/Botao.tsx";
 import { Campo } from "../../../componentes/Campo.tsx";
@@ -106,9 +106,12 @@ export function PrimeiroUso({ aoConcluir }: PropsPrimeiroUso) {
   useEffect(() => titulo.current?.focus(), [indice]);
 
   const concluir = (finais: Fins, destino: Destino) => {
-    // O extrato escolhido no passo 5 abre a importação; a escolha vale 10 minutos (ADR-0044) e,
-    // vencida, volta ao passo para escolher de novo ou concluir sem ele.
-    const autorizacao = extrato.estado.fase === "pronto" ? extrato.estado.autorizacao : null;
+    // O extrato escolhido no passo 5 abre a importação no lugar do Início (Concluir, Pular); quem
+    // vai importar o arquivo de outro PC segue para lá e larga a escolha. Ela vale 10 minutos
+    // (ADR-0044) e, vencida, volta ao passo para escolher de novo ou concluir sem ela.
+    const levaExtrato = destino.area === "inicio";
+    if (levaExtrato && extrato.estado.fase === "conferindo") return;
+    const autorizacao = levaExtrato && extrato.estado.fase === "pronto" ? extrato.estado.autorizacao : null;
     if (autorizacao && autorizacaoVencida(autorizacao, new Date())) {
       extrato.setEstado({ fase: "erro", mensagem: escolhaVencida(autorizacao.nome), caminho: null });
       setIndice(PASSOS_PRIMEIRO_USO.indexOf("conexoes"));
@@ -187,6 +190,8 @@ export function PrimeiroUso({ aoConcluir }: PropsPrimeiroUso) {
           : "Continuar";
 
   const cabecalho = { idTitulo, refTitulo: titulo };
+  // Enquanto o extrato é conferido, concluir esperaria a resposta: os botões do fim esperam junto.
+  const parado = gravando || extrato.estado.fase === "conferindo";
 
   return (
     <div className="uso" onKeyDown={aoTeclar}>
@@ -242,7 +247,7 @@ export function PrimeiroUso({ aoConcluir }: PropsPrimeiroUso) {
             Passo {indice + 1} de {PASSOS_PRIMEIRO_USO.length}
           </span>
           <span className="uso-espaco" />
-          <Botao variante="fantasma" disabled={gravando} onClick={() => concluir(fins, { area: "inicio" })}>
+          <Botao variante="fantasma" disabled={parado} onClick={() => concluir(fins, { area: "inicio" })}>
             Pular configuração
           </Botao>
           {indice > 0 && (
@@ -250,7 +255,7 @@ export function PrimeiroUso({ aoConcluir }: PropsPrimeiroUso) {
               Voltar
             </Botao>
           )}
-          <Botao variante="primario" disabled={gravando} onClick={avancar}>
+          <Botao variante="primario" disabled={parado} onClick={avancar}>
             {rotuloAvancar}
           </Botao>
         </footer>

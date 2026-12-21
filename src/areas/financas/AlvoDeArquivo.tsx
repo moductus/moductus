@@ -5,6 +5,7 @@ import { Icone } from "../../componentes/Icone.tsx";
 import { escolherArquivoDoUsuario, finalidadeDoCaminho } from "../../nativo/arquivos.ts";
 import { useSoltarArquivo } from "../../nativo/soltar.ts";
 import { servico } from "../../servico/conexao.ts";
+import { tamanhoLegivel } from "./arquivo.ts";
 import "./AlvoDeArquivo.css";
 
 type Estado =
@@ -12,14 +13,6 @@ type Estado =
   | { fase: "conferindo" }
   | { fase: "pronto"; autorizacao: AutorizacaoArquivo }
   | { fase: "erro"; mensagem: string };
-
-const MB = 1024 * 1024;
-
-/** "23 KB", "1,4 MB": o tamanho que a pessoa reconhece no Explorer. */
-export function tamanhoLegivel(bytes: number): string {
-  if (bytes < MB) return `${Math.max(1, Math.ceil(bytes / 1024))} KB`;
-  return `${(Math.ceil((bytes / MB) * 10) / 10).toLocaleString("pt-BR")} MB`;
-}
 
 function mensagem(erro: unknown): string {
   return erro instanceof Error ? erro.message : String(erro);

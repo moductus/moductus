@@ -4,7 +4,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { auditar } from "../../teste/acessibilidade.ts";
-import { AlvoDeArquivo, EscolherArquivo, tamanhoLegivel } from "./AlvoDeArquivo.tsx";
+import { AlvoDeArquivo, EscolherArquivo } from "./AlvoDeArquivo.tsx";
 
 type EventoSoltar =
   | { type: "enter"; paths: string[] }
@@ -224,14 +224,5 @@ describe("Escolher arquivo do painel Finanças (plano B do ADR-0044)", () => {
     expect(aoAutorizar).toHaveBeenCalledWith(AUTORIZACAO);
     expect(estado()?.getAttribute("data-autorizacao")).toBe(AUTORIZACAO.id);
     expect(estado()?.textContent).toBe("Extrato Nubank.ofx recebido, 23 KB.");
-  });
-});
-
-describe("tamanhoLegivel", () => {
-  it("KB abaixo de 1 MB, MB com uma casa acima", () => {
-    expect(tamanhoLegivel(13)).toBe("1 KB");
-    expect(tamanhoLegivel(23_552)).toBe("23 KB");
-    expect(tamanhoLegivel(10 * 1024 * 1024)).toBe("10 MB");
-    expect(tamanhoLegivel(1.4 * 1024 * 1024)).toBe("1,4 MB");
   });
 });
