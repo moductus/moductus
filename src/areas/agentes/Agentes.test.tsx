@@ -46,9 +46,6 @@ vi.mock("../../nativo/eventos.ts", () => ({
 }));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-// Cada teste monta a área inteira no jsdom, e o primeiro ainda aquece o React: com a máquina
-// carregada, os 5 s de padrão não bastam.
-vi.setConfig({ testTimeout: 30_000 });
 
 const INSTANTE = new Date().toISOString();
 
@@ -209,7 +206,13 @@ describe("onde a área está", () => {
   });
 });
 
-describe("conversa com o time", () => {
+/**
+ * O primeiro grupo que monta a área no jsdom paga o aquecimento do React: com a máquina carregada,
+ * os 5 s de padrão não bastam.
+ */
+const COM_AQUECIMENTO = { timeout: 30_000 };
+
+describe("conversa com o time", COM_AQUECIMENTO, () => {
   it("pergunta com duas áreas: as duas respostas chegam em pedaços, assinadas, na mesma conversa", async () => {
     servicoDeConversas();
     await montar();

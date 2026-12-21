@@ -486,6 +486,31 @@ describe("volta 1 da revisão", PRAZO_DE_CPU, () => {
     }
   });
 
+  test("relógio de CPU que não anda: a lenta sai do lote no teto de tentativas, sem travar", () => {
+    let leituras = 0;
+    const { servico, db } = montar(() => {
+      leituras++;
+      return 0;
+    });
+    db.prepare(
+      `INSERT INTO regras_categoria (id, padrao, tipo_padrao, categoria_id)
+       VALUES ('lenta', '^(\\d|\\d)*$', 'regex', 'mercado')`,
+    ).run();
+    const erros = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const r = servico.categorizar([
+        { contaId: "nubank", descricao: `${"1".repeat(40)}!` },
+        { contaId: "nubank", descricao: `${"1".repeat(41)}!` },
+      ]);
+      expect(r.map((c) => c.regraId)).toEqual([null, null]);
+      // Dez tentativas, com o relógio lido antes e depois de cada uma; fora do lote, não lê mais.
+      expect(leituras).toBe(20);
+      expect(erros.mock.calls.filter(([m]) => String(m).includes("saiu do lote"))).toHaveLength(1);
+    } finally {
+      erros.mockRestore();
+    }
+  });
+
   test("a regex perde os acentos como a descrição comparada", () => {
     const { servico } = montar();
     servico.criarRegra({ padrao: "^AÇOUGUE", tipoPadrao: "regex", categoriaId: "mercado" });
