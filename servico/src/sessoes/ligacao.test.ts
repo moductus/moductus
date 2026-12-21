@@ -15,7 +15,7 @@ import {
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { MudancaArquivo } from "@moductus/contrato";
-import { afterEach, describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import {
   caminhoSettingsClaude,
   COPIAS_GUARDADAS,
@@ -31,6 +31,10 @@ import {
   trocarChaveRaiz,
   VARIAVEL_TOKEN,
 } from "./ligacao.ts";
+
+// Cada teste grava de verdade no disco (cópias, temporário e troca de nome): com a máquina
+// carregada, os 5 s de padrão não bastam.
+vi.setConfig({ testTimeout: 30_000 });
 
 const PORTA = 47821;
 const pastas: string[] = [];

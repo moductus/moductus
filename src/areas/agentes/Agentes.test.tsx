@@ -46,6 +46,9 @@ vi.mock("../../nativo/eventos.ts", () => ({
 }));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+// Cada teste monta a área inteira no jsdom, e o primeiro ainda aquece o React: com a máquina
+// carregada, os 5 s de padrão não bastam.
+vi.setConfig({ testTimeout: 30_000 });
 
 const INSTANTE = new Date().toISOString();
 

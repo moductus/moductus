@@ -271,10 +271,13 @@ describe("expansão", () => {
   });
 
   test("regra anual com ordem que nunca acerta, ou com muitos itens, não trava o serviço", () => {
+    // Travar o serviço é gastar a thread: mede-se o tempo de CPU dela, que a carga da máquina não
+    // infla como o relógio de parede.
     const prazo = (f: () => unknown) => {
-      const antes = performance.now();
+      const antes = process.threadCpuUsage();
       f();
-      return performance.now() - antes;
+      const { user, system } = process.threadCpuUsage(antes);
+      return (user + system) / 1000;
     };
     const doMes = Array.from({ length: 28 }, (_, i) => i + 1).join(",");
     // A 53ª segunda nunca cai de 1 a 28: mil anos sem acerto.
