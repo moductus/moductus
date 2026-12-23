@@ -1,5 +1,5 @@
 /* Finanças · Orçamento (OrcamentoEditar.dc.html). A página, os totais, o mês e o detalhe ao lado
-   são os dos Lançamentos (Lancamentos.css); aqui a tabela, a fala da Tula e os dois formulários. */
+   são os dos Lançamentos (Lancamentos.css); aqui a tabela e os dois formulários. */
 
 /* "Já foi" no tom de quanto do limite passou contra quanto do mês passou. */
 .orc-total-valor[data-situacao="alerta"] .valor {
@@ -8,14 +8,6 @@
 
 .orc-total-valor[data-situacao="estourado"] .valor {
   color: var(--perigo);
-}
-
-/* ---------- A fala da Tula ---------- */
-.orc-sugestao {
-  padding: var(--esp-12) var(--esp-14);
-  border: var(--espessura-borda) solid var(--borda);
-  border-radius: var(--raio-cartao);
-  background: var(--fundo-cartao);
 }
 
 /* ---------- Tabela ---------- */

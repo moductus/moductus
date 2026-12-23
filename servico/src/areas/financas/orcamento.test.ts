@@ -150,10 +150,11 @@ describe("a fala do quadro sai dos números", () => {
       fim: "2027-02-14",
       previstoCentavos: 60_000,
       gastoCentavos: 42_000,
+      percentual: 70,
+      sobraCentavos: 18_000,
+      situacao: "ok",
       diasRestantes: 4,
     });
-    const semana = mes.semana;
-    expect(semana && semana.previstoCentavos - semana.gastoCentavos).toBe(18_000);
 
     const mercado = mes.linhas.find((l) => l.categoriaId === "mercado");
     expect(mercado?.semana).toEqual({ previstoCentavos: 30_000, gastoCentavos: 38_000 });
@@ -292,6 +293,24 @@ describe("a semana dentro do mês", () => {
     expect(mes.semana).toMatchObject({ previstoCentavos: 12_000, gastoCentavos: 3_000, diasRestantes: 3 });
   });
 
+  test("a semana tem as contas da linha: perto do previsto é alerta, passou é estourado com sobra negativa", () => {
+    // Sexta, 01/01/2027: a semana tem 3 dias em janeiro e prevê R$ 120.
+    const { servico, gasto } = montar("2027-01-01T15:00:00.000Z");
+    servico.definirOrcamento({ categoriaId: "mercado", mes: null, limiteCentavos: 124_000 });
+    gasto("2027-01-01", 9_600, "mercado");
+    // R$ 96 de R$ 120: 80%, o alerta padrão.
+    expect(servico.orcamento().semana).toMatchObject({
+      percentual: 80,
+      sobraCentavos: 2_400,
+      situacao: "alerta",
+    });
+    gasto("2027-01-01", 3_000, "mercado");
+    // R$ 126 de R$ 120: passou R$ 6, 105%.
+    const semana = servico.orcamento().semana;
+    expect(semana).toMatchObject({ percentual: 105, sobraCentavos: -600, situacao: "estourado" });
+    confere("financas.orcamento", servico.orcamento());
+  });
+
   test("a semana que acaba no mês seguinte fica só com os dias deste", () => {
     // Quarta, 31/03/2027: a semana vai de 29/03 a 04/04, 3 dias em março.
     const { servico, gasto } = montar("2027-03-31T15:00:00.000Z");
@@ -305,6 +324,9 @@ describe("a semana dentro do mês", () => {
       fim: "2027-03-31",
       previstoCentavos: 12_000,
       gastoCentavos: 4_000,
+      percentual: 33,
+      sobraCentavos: 8_000,
+      situacao: "ok",
       diasRestantes: 1,
     });
     expect(mes.linhas[0]?.semana).toEqual({ previstoCentavos: 12_000, gastoCentavos: 4_000 });

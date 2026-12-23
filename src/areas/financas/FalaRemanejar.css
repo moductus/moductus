@@ -1,0 +1,7 @@
+/* A fala da Tula com o "Remanejar" (OrcamentoEditar.dc.html, PainelFinancas.dc.html). */
+.orc-sugestao {
+  padding: var(--esp-12) var(--esp-14);
+  border: var(--espessura-borda) solid var(--borda);
+  border-radius: var(--raio-cartao);
+  background: var(--fundo-cartao);
+}

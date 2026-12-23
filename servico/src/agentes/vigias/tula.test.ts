@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
-import type { Vencimento } from "@moductus/contrato";
+import { DIAS_VENCENDO, METODOS, type Vencimento } from "@moductus/contrato";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { ESPERA_DEPOIS_DA_FALHA_MS, RelogioDoDia } from "../../areas/dia/relogio.ts";
 import { RepositorioCategorias, ServicoCategorias } from "../../areas/financas/categorias.ts";
@@ -18,6 +18,7 @@ import { RepositorioMarcasDosVigias } from "./marcas.ts";
 import { montarFechamento } from "../../areas/dia/fechamento.ts";
 import { resumosDosAgentes } from "../../areas/dia/briefing.ts";
 import {
+  DIAS_DO_LEMBRETE,
   MARCA_ORCAMENTO,
   resumoDoDiaDaTula,
   resumoDoFechamentoDaTula,
@@ -503,6 +504,10 @@ describe("recorrência detectada", () => {
   });
 });
 
+test("o lembrete do que vence olha o mesmo corte do contrato, do dock e do painel", () => {
+  expect(DIAS_DO_LEMBRETE).toBe(DIAS_VENCENDO);
+});
+
 describe("fim do mês", () => {
   test("a virada guarda o mês que fechou para o painel, sem aviso; a primeira subida não fecha nada", async () => {
     const m = montar(sp("2026-11-30", "22:00"));
@@ -515,6 +520,8 @@ describe("fim do mês", () => {
     m.gastar("2026-11-30", 32_140, "mercado");
     const { vigia } = await m.ligar();
     expect(vigia.fimDoMes()).toBeNull();
+    // O que o canal financas.fimDoMes devolve ao painel passa pelo contrato, vazio ou não.
+    expect(METODOS["financas.fimDoMes"].saida.safeParse(vigia.fimDoMes()).success).toBe(true);
 
     await m.ate(sp("2026-12-01", "00:00"));
     expect(vigia.fimDoMes()).toEqual({
@@ -524,6 +531,7 @@ describe("fim do mês", () => {
       texto: "Novembro fechou com R$ 321,40 de R$ 450,00 previstos.",
       privado: "Novembro fechou com R$ ••• de R$ ••• previstos.",
     });
+    expect(METODOS["financas.fimDoMes"].saida.safeParse(vigia.fimDoMes()).success).toBe(true);
     expect(m.avisados).toEqual([]);
 
     // Reiniciar no meio de dezembro não perde o resumo; janeiro já é outro mês.

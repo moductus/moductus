@@ -20,6 +20,7 @@ const ITENS: readonly ItemNavegacao<IdArea>[] = AREAS.map((a) => ({
 const CONTAGENS: Partial<Record<IdArea, CampoContagem>> = {
   sessoes: "sessoesEsperando",
   tarefas: "tarefasPendentes",
+  financas: "financasVencendo",
   dev: "devPrecisando",
 };
 

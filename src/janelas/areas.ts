@@ -41,6 +41,7 @@ export const DADOS_AREAS: Readonly<Record<AreaPainel, DadosArea>> = {
   financas: {
     nome: "Finanças",
     icone: "financas",
+    contagem: "financasVencendo",
     vazio: { titulo: "0 lançamentos", texto: "Importe um extrato para a Tula conferir os gastos com você." },
   },
   dev: {

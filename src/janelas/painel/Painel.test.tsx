@@ -52,10 +52,15 @@ vi.mock("@tauri-apps/api/core", () => ({
     return undefined;
   }),
 }));
+// O que o painel manda a outra janela (o extrato escolhido vai ao Sistema).
+const mandados: { janela: string; evento: string; dados: unknown }[] = [];
 vi.mock("@tauri-apps/api/event", () => ({
   listen: vi.fn(async (nome: string, fn: (e: { payload: unknown }) => void) => {
     eventosCasca.set(nome, fn);
     return () => eventosCasca.delete(nome);
+  }),
+  emitTo: vi.fn(async (janela: string, evento: string, dados: unknown) => {
+    mandados.push({ janela, evento, dados });
   }),
 }));
 
@@ -286,6 +291,7 @@ beforeEach(() => {
   servidor.falhasAtalhos = {};
   pedir.mockClear();
   chamadasCasca.length = 0;
+  mandados.length = 0;
   casca.areaAberta = null;
 });
 
@@ -379,11 +385,11 @@ describe("painel: encostado no dock e o clique fora", () => {
     expect(fechou()).toBe(true);
   });
 
-  it("nas Finanças, só o Escolher arquivo, sem alvo nem convite a soltar, e o clique fora fecha", async () => {
+  it("nas Finanças, só o Importar extrato pelo diálogo, sem alvo nem convite a soltar, e o clique fora fecha", async () => {
     servidor.pendentes = [];
     await montar();
     await abrir("financas");
-    expect(botaoCom(recipiente, "Escolher arquivo")).toBeDefined();
+    expect(botaoCom(recipiente, "Importar extrato")).toBeDefined();
     expect(recipiente.querySelector(".alvo-arquivo")).toBeNull();
     expect(recipiente.textContent).not.toMatch(/solte|soltar|arraste/i);
     // A janela do painel não recebe o arquivo solto: nem se inscreve no arrastar.
@@ -392,17 +398,27 @@ describe("painel: encostado no dock e o clique fora", () => {
     expect(fechou()).toBe(true);
   });
 
-  it("nas Finanças, o arquivo escolhido não fica na tela da abertura seguinte", async () => {
+  it("nas Finanças, o extrato escolhido vai à importação do Sistema e não fica na abertura seguinte", async () => {
     await montar();
     await abrir("financas");
-    await act(async () => botaoCom(recipiente, "Escolher arquivo").click());
+    await act(async () => botaoCom(recipiente, "Importar extrato").click());
     expect(pedir).toHaveBeenCalledWith("arquivos.autorizar", {
       caminho: "C:/Users/eu/extrato.ofx",
       finalidade: "extrato",
     });
+    // Só a autorização viaja ao Sistema, que abre a importação; o painel fecha.
+    expect(mandados).toEqual([
+      {
+        janela: "sistema",
+        evento: "financas:extrato",
+        dados: expect.objectContaining({ id: "5f0c9a52-7d1e-4c43-9b8e-2a6f0d1c3b47", nome: "extrato.ofx" }),
+      },
+    ]);
+    expect(chamadasCasca).toContainEqual({ comando: "sistema_abrir", args: { area: "financas/importar" } });
+    expect(chamadasCasca.map((c) => c.comando)).toContain("painel_fechar");
     expect(recipiente.querySelector(".alvo-arquivo-estado")?.textContent).toBe("extrato.ofx recebido, 2 KB.");
     await abrir("financas");
-    expect(botaoCom(recipiente, "Escolher arquivo")).toBeDefined();
+    expect(botaoCom(recipiente, "Importar extrato")).toBeDefined();
     expect(recipiente.querySelector(".alvo-arquivo-estado")).toBeNull();
   });
 
@@ -414,7 +430,7 @@ describe("painel: encostado no dock e o clique fora", () => {
     );
     await montar();
     await abrir("financas");
-    await act(async () => botaoCom(recipiente, "Escolher arquivo").click());
+    await act(async () => botaoCom(recipiente, "Importar extrato").click());
     await clicarFora();
     expect(fechou()).toBe(false);
     await act(async () => escolher("C:/Users/eu/extrato.ofx"));
@@ -429,7 +445,7 @@ describe("painel: encostado no dock e o clique fora", () => {
     vi.mocked(dialogo.open).mockResolvedValueOnce(null);
     await montar();
     await abrir("financas");
-    await act(async () => botaoCom(recipiente, "Escolher arquivo").click());
+    await act(async () => botaoCom(recipiente, "Importar extrato").click());
     await clicarFora();
     expect(fechou()).toBe(true);
   });

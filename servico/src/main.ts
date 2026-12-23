@@ -885,6 +885,8 @@ servidor = await abrirServidorWs(token, {
   ...atendentesDosPlanos(planos),
   ...atendentesDasRecorrencias(recorrencias),
   ...atendentesDosRelatorios(relatorios),
+  // A fala de fim do mês no painel Finanças; antes de o vigia subir, nada.
+  "financas.fimDoMes": () => vigiaTula?.fimDoMes() ?? null,
   ...atendentesDosArquivos(autorizacoesDeArquivo),
   ...atendentesDoComprovante(comprovante),
   ...atendentesDaImportacao(importacao),

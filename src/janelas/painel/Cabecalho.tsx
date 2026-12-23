@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import type { Ref } from "react";
 import { Atalho } from "../../componentes/Atalho.tsx";
 import { Botao } from "../../componentes/Botao.tsx";
 import { Icone, type NomeIcone } from "../../componentes/Icone.tsx";
@@ -18,18 +19,30 @@ interface PropsCabecalho {
   atalho?: string;
   /** O atalho global da própria área, no alto à direita ("Ctrl Alt P" do PainelFoco.dc.html). */
   atalhoDaArea?: { teclas: string; acao: string };
+  /** O título recebe o foco ao abrir: com ele, o título entra no foco por programa. */
+  refTitulo?: Ref<HTMLHeadingElement>;
 }
 
 /**
  * O alto do painel (Main.dc.html, Agentes.dc.html, PainelDev.dc.html): título, a linha de
  * situação, o "Abrir no sistema" e o fechar (Esc também fecha).
  */
-export function CabecalhoPainel({ titulo, icone, subtitulo, sistema, atalho, atalhoDaArea }: PropsCabecalho) {
+export function CabecalhoPainel({
+  titulo,
+  icone,
+  subtitulo,
+  sistema,
+  atalho,
+  atalhoDaArea,
+  refTitulo,
+}: PropsCabecalho) {
   return (
     <header className="painel-cabecalho">
       <div className="painel-cabecalho-linha">
         {icone && <Icone nome={icone} tamanho={20} />}
-        <h1 className="painel-titulo">{titulo}</h1>
+        <h1 ref={refTitulo} className="painel-titulo" tabIndex={refTitulo ? -1 : undefined}>
+          {titulo}
+        </h1>
         {sistema && (
           <button type="button" className="painel-abrir" onClick={() => abrirNoSistema(sistema)}>
             Abrir no sistema

@@ -57,9 +57,10 @@ function Vazio({ area }: { area: AreaPainel }) {
 }
 
 /**
- * Painel lateral: a casca diz qual área abrir. Agentes, Dev, Hoje, Tarefas, Notas e Foco mostram
- * os dados do serviço (Agentes.dc.html, PainelDev.dc.html, Main.dc.html, PainelTarefas.dc.html,
- * PainelNotas.dc.html, PainelFoco.dc.html); as outras áreas mostram o próprio estado vazio.
+ * Painel lateral: a casca diz qual área abrir. Agentes, Dev, Hoje, Tarefas, Notas, Foco e Finanças
+ * mostram os dados do serviço (Agentes.dc.html, PainelDev.dc.html, Main.dc.html, PainelTarefas.dc.html,
+ * PainelNotas.dc.html, PainelFoco.dc.html, PainelFinancas.dc.html); as outras áreas mostram o próprio
+ * estado vazio.
  */
 export function Painel() {
   // O contador muda a cada abertura, mesmo quando a área é a mesma.
@@ -161,7 +162,7 @@ export function Painel() {
           ) : area === "foco" ? (
             <PainelFoco canal={canal} abertura={abertura?.n ?? 0} recusas={recusas} />
           ) : area === "financas" ? (
-            <PainelFinancas abertura={abertura?.n ?? 0} />
+            <PainelFinancas canal={canal} abertura={abertura?.n ?? 0} />
           ) : (
             <>
               <CabecalhoPainel titulo={dados?.nome ?? ""} icone={dados?.icone} />
