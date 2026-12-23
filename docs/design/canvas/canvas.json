@@ -151,16 +151,16 @@
     },
     "ExtratoColunas.dc.html": {
       "h": 900,
-      "title": "Finanças · extrato sem perfil, mapear colunas",
-      "w": 1440,
+      "title": "Finanças · extrato sem perfil, mapear colunas, arquivo já importado e formato não reconhecido",
+      "w": 2440,
       "x": 1520,
       "y": 13400
     },
     "ExtratoRevisar.dc.html": {
       "h": 900,
-      "title": "Finanças · revisar o extrato antes de lançar",
-      "w": 1440,
-      "x": 3040,
+      "title": "Finanças · revisar o extrato, possíveis repetidos e sem modelo para sugerir",
+      "w": 2440,
+      "x": 4040,
       "y": 13400
     },
     "Fechamento.dc.html": {
@@ -367,13 +367,6 @@
       "x": 1520,
       "y": 24740
     },
-    "DetalheEventoLeitura.dc.html": {
-      "h": 900,
-      "title": "Sistema · Agenda, evento de outro calendário (só leitura)",
-      "w": 1440,
-      "x": 3040,
-      "y": 24740
-    },
     "InicioEditar.dc.html": {
       "h": 900,
       "title": "Sistema · Início, editar blocos",
@@ -388,33 +381,12 @@
       "x": 1520,
       "y": 25760
     },
-    "ConfigConexoesGoogle.dc.html": {
-      "h": 900,
-      "title": "Configurações · Conexões, Google Agenda conectado",
-      "w": 1440,
-      "x": 0,
-      "y": 27080
-    },
-    "ConfigConexoesGoogleAutorizar.dc.html": {
-      "h": 900,
-      "title": "Configurações · Conexões, Google Agenda antes de conectar",
-      "w": 1440,
-      "x": 1520,
-      "y": 27080
-    },
-    "ConfigConexoesGoogleEstados.dc.html": {
-      "h": 1260,
-      "title": "Configurações · Conexões, Google Agenda: abrindo, erros, próprio cliente e desconectar",
-      "w": 1440,
-      "x": 3040,
-      "y": 27080
-    },
     "TutorialTour.dc.html": {
       "h": 1480,
       "title": "Tutorial · tour em quatro paradas e as missões desta versão",
       "w": 1440,
-      "x": 4560,
-      "y": 27080
+      "x": 3040,
+      "y": 25760
     },
     "Icones.dc.html": {
       "h": 700,
@@ -422,6 +394,83 @@
       "w": 1440,
       "x": 3040,
       "y": 4120
+    },
+    "AreaLancamentos.dc.html": {
+      "h": 900,
+      "title": "Finanças · lançamentos do mês",
+      "w": 1440,
+      "x": 0,
+      "y": 27660
+    },
+    "DetalheLancamento.dc.html": {
+      "h": 900,
+      "title": "Finanças · detalhe do lançamento, transferência e novo lançamento",
+      "w": 2440,
+      "x": 1520,
+      "y": 27660
+    },
+    "ContaCartao.dc.html": {
+      "h": 900,
+      "title": "Finanças · contas e cartões, editar, nova conta e arquivar",
+      "w": 2440,
+      "x": 0,
+      "y": 28680
+    },
+    "FaturaCartao.dc.html": {
+      "h": 900,
+      "title": "Finanças · fatura do cartão, pagar e desfazer",
+      "w": 2440,
+      "x": 2520,
+      "y": 28680
+    },
+    "OrcamentoEditar.dc.html": {
+      "h": 900,
+      "title": "Finanças · orçamento por categoria, mudar um limite e remanejar",
+      "w": 2440,
+      "x": 0,
+      "y": 29700
+    },
+    "CategoriasRegras.dc.html": {
+      "h": 900,
+      "title": "Finanças · categorias e regras aprendidas, editar categoria e regra",
+      "w": 2440,
+      "x": 2520,
+      "y": 29700
+    },
+    "DividaPlano.dc.html": {
+      "h": 900,
+      "title": "Finanças · dívidas e planos, simular a quitação, registrar a parcela e guardar",
+      "w": 3400,
+      "x": 0,
+      "y": 30720
+    },
+    "Comprovante.dc.html": {
+      "h": 900,
+      "title": "Finanças · comprovante lido no PC, texto lido com os trechos numerados, estados de leitura e já lançado",
+      "w": 3880,
+      "x": 0,
+      "y": 31740
+    },
+    "Recorrentes.dc.html": {
+      "h": 900,
+      "title": "Finanças · recorrentes, a sugestão da Tula, nova e pausada",
+      "w": 2920,
+      "x": 0,
+      "y": 32760
+    },
+    "RelatorioMes.dc.html": {
+      "h": 900,
+      "title": "Finanças · relatório do mês, quanto gastei com, uma categoria e o primeiro mês",
+      "w": 2920,
+      "x": 3000,
+      "y": 32760
+    },
+    "ConfigPrivacidade.dc.html": {
+      "h": 900,
+      "title": "Configurações · Privacidade, o modo, os avisos sem valor e o painel com os valores escondidos",
+      "w": 2360,
+      "x": 5020,
+      "y": 19400
     }
   },
   "createdOnFiles": {
@@ -459,8 +508,7 @@
     "titulo11": {
       "kind": "title1",
       "maxW": 4480,
-      "text": "Configurações · Modelos e Conexões",
-      "w": 240,
+      "text": "Configurações · Modelos, Conexões e Privacidade",
       "x": 0,
       "y": 19100
     },
@@ -539,18 +587,17 @@
     "titulo13": {
       "kind": "title1",
       "maxW": 4480,
-      "text": "O dia no Sistema · Foco, detalhes, Início e O dia",
+      "text": "O dia no Sistema · Foco, detalhes, Início, O dia e o tour",
       "w": 240,
       "x": 0,
       "y": 23420
     },
-    "titulo14": {
+    "titulo15": {
       "kind": "title1",
       "maxW": 4480,
-      "text": "Google Agenda e o tour do tutorial",
-      "w": 240,
+      "text": "Finanças no Sistema · lançamentos, contas e cartões, orçamento, categorias, dívidas, planos, comprovante, recorrentes e relatórios",
       "x": 0,
-      "y": 26780
+      "y": 27360
     }
   },
   "order": [
@@ -606,14 +653,21 @@
     "AreaFocoVazio.dc.html",
     "DetalheTarefa.dc.html",
     "DetalheEvento.dc.html",
-    "DetalheEventoLeitura.dc.html",
     "InicioEditar.dc.html",
     "ConfigDia.dc.html",
-    "ConfigConexoesGoogle.dc.html",
-    "ConfigConexoesGoogleAutorizar.dc.html",
-    "ConfigConexoesGoogleEstados.dc.html",
     "TutorialTour.dc.html",
-    "Icones.dc.html"
+    "Icones.dc.html",
+    "AreaLancamentos.dc.html",
+    "DetalheLancamento.dc.html",
+    "ContaCartao.dc.html",
+    "FaturaCartao.dc.html",
+    "OrcamentoEditar.dc.html",
+    "CategoriasRegras.dc.html",
+    "DividaPlano.dc.html",
+    "Comprovante.dc.html",
+    "Recorrentes.dc.html",
+    "RelatorioMes.dc.html",
+    "ConfigPrivacidade.dc.html"
   ],
   "pages": [],
   "title": "Moductus — identidade visual"

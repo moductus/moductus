@@ -1,0 +1,308 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Moductus · Finanças · dívidas e planos</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;600&amp;family=Geist+Mono:wght@400;600&amp;family=Instrument+Sans:wght@400;600&amp;family=JetBrains+Mono:wght@400;600&amp;family=Onest:wght@400;600&amp;family=IBM+Plex+Mono:wght@400;600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:inherit}a:hover{color:inherit}
+button{font:inherit;cursor:pointer}
+input,textarea{font:inherit}
+input::placeholder,textarea::placeholder{color:inherit;opacity:0.7}
+@keyframes corre{0%{transform:translateX(-100%)}100%{transform:translateX(250%)}}
+</style>
+</helmet>
+<div style="width: 3400px; height: 900px; position: relative; overflow: hidden; background: {{t.paredeFundo}}; font-family: {{t.fonte}}; color: {{t.texto}}; font-size: 13px; line-height: 1.45">
+<sc-if value="{{t.vidro}}" hint-placeholder-val="{{ false }}">
+<div style="position: absolute; left: -120px; top: 80px; width: 720px; height: 720px; border-radius: 360px; background: #2C3A5C"></div>
+<div style="position: absolute; left: 520px; top: -260px; width: 640px; height: 640px; border-radius: 320px; background: #3A2F52"></div>
+<div style="position: absolute; right: -160px; bottom: -220px; width: 760px; height: 760px; border-radius: 380px; background: #1F3B44"></div>
+</sc-if>
+<div style="position: absolute; left: 0; top: 0; width: 1440px; height: 900px"><div style="position: absolute; inset: 20px; display: flex; flex-direction: column; background: {{t.janela}}; backdrop-filter: {{t.desfoque}}; border: 1px solid {{t.borda}}; border-radius: {{t.raioJanela}}; overflow: hidden; box-shadow: {{t.sombra}}">
+<div style="height: 40px; flex: none; display: flex; align-items: center; justify-content: space-between; padding: 0 8px 0 16px; border-bottom: 1px solid {{t.borda}}">
+<div style="display: flex; align-items: center; gap: 10px; font-size: 12px; color: {{t.texto3}}"><div style="width: 16px; height: 16px; position: relative; font-size: 16px; color: {{t.destaque}}; flex: none"><div style="position: absolute; left: 0.24em; top: 0.04em; bottom: 0.04em; width: 0.15em; border-radius: 0.075em; background: currentColor"></div><div style="position: absolute; left: 0.5em; top: 0.08em; width: 0.32em; height: 0.32em; border-radius: 0.16em; background: currentColor"></div></div><span>Moductus</span></div>
+<div style="display: flex; gap: 2px; color: {{t.texto3}}">
+<button aria-label="Minimizar" style="width: 40px; height: 30px; border: 0; background: transparent; color: inherit; display: flex; align-items: center; justify-content: center"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M4 12h16"></path></svg></button>
+<button aria-label="Maximizar" style="width: 40px; height: 30px; border: 0; background: transparent; color: inherit; display: flex; align-items: center; justify-content: center"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M5 5h14v14H5z"></path></svg></button>
+<button aria-label="Fechar" style="width: 40px; height: 30px; border: 0; background: transparent; color: inherit; display: flex; align-items: center; justify-content: center"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button>
+</div>
+</div>
+<div style="flex: 1; min-height: 0; display: flex">
+<nav aria-label="Áreas" style="width: 232px; flex: none; border-right: 1px solid {{t.borda}}; background: {{t.lateral}}; padding: 14px 10px; box-sizing: border-box; display: flex; flex-direction: column; gap: 2px">
+<div style="display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 10px; margin-bottom: 10px; border-radius: {{t.raioControle}}; border: 1px solid {{t.borda}}; background: {{t.campo}}; color: {{t.texto3}}">
+<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-3.5-3.5"></path></svg>
+<span style="flex: 1">Buscar</span>
+<span style="{{s.atalho}}">Ctrl K</span>
+</div>
+<sc-for list="{{nav}}" as="n" hint-placeholder-count="12">
+<a href="#" style="{{n.estilo}}">
+<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{n.d}}"></path></svg>
+<span style="flex: 1">{{n.nome}}</span>
+<sc-if value="{{n.temContagem}}" hint-placeholder-val="{{ false }}"><span style="font-family: {{t.mono}}; font-size: 11px; color: {{t.texto3}}">{{n.contagem}}</span></sc-if>
+</a>
+</sc-for>
+</nav>
+<main style="flex: 1; min-width: 0; box-sizing: border-box; display: flex; flex-direction: column; overflow: hidden; flex-direction: row; padding: 0">
+<div style="width: 210px; flex: none; border-right: 1px solid {{t.borda}}; padding: 22px 12px; box-sizing: border-box; display: flex; flex-direction: column; gap: 2px">
+<h2 style="{{s.h2}}; padding: 0 10px 12px">Finanças</h2>
+<sc-for list="{{sub}}" as="x" hint-placeholder-count="10">
+<sc-if value="{{x.titulo}}" hint-placeholder-val="{{ false }}"><div style="padding: 14px 10px 4px; {{s.rot}}">{{x.nome}}</div></sc-if>
+<sc-if value="{{x.item}}" hint-placeholder-val="{{ true }}"><a href="#" style="{{x.estilo}}"><span style="flex: 1">{{x.nome}}</span><span style="{{x.nEstilo}}">{{x.n}}</span></a></sc-if>
+</sc-for>
+</div>
+<div style="flex: 1; min-width: 0; padding: 22px 24px 18px 32px; box-sizing: border-box; display: flex; flex-direction: column; gap: 12px">
+<div style="display: flex; align-items: flex-end; justify-content: space-between; gap: 16px"><div style="display: flex; flex-direction: column; gap: 4px; min-width: 0"><span style="{{s.rot}}">Finanças · o que você deve e o que está juntando</span><h1 style="{{s.h1}}">Dívidas e planos</h1></div><div style="display: flex; gap: 8px; align-items: center"><button style="{{s.btn}}">Novo plano</button><button style="{{s.btnPri}}">Nova dívida</button></div></div>
+<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px">
+<sc-for list="{{totais}}" as="n" hint-placeholder-count="3"><div style="{{s.cartao}}; padding: 12px 14px; display: flex; flex-direction: column; gap: 4px; min-width: 0"><span style="{{s.rot}}">{{n.rot}}</span><span style="{{n.estilo}}">{{n.valor}}</span><span style="{{s.rot}}; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{n.nota}}</span></div></sc-for>
+</div>
+<div style="flex: 1; min-height: 0; display: flex; gap: 24px">
+<div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 12px">
+<section aria-label="Dívidas" style="display: flex; flex-direction: column">
+<div style="display: grid; grid-template-columns: minmax(0, 1fr) 112px 104px; gap: 14px; align-items: baseline; padding: 0 10px 6px; border-bottom: 1px solid {{t.borda}}"><h2 style="{{s.h3}}">Dívidas</h2><span style="{{s.rot}}; text-align: right">Saldo</span><span style="{{s.rot}}; text-align: right">Juros</span></div>
+<sc-for list="{{dividas}}" as="d" hint-placeholder-count="3">
+<a href="#" style="{{d.estilo}}">
+<span style="min-width: 0; display: flex; flex-direction: column; gap: 1px"><span style="display: flex; align-items: center; gap: 8px; min-width: 0"><span style="{{d.nomeEstilo}}">{{d.nome}}</span><sc-if value="{{d.quitada}}" hint-placeholder-val="{{ false }}"><span style="{{quitStat}}"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg>quitada</span></sc-if></span>
+<span style="{{s.rot}}; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{d.meta1}}</span><span style="{{s.rot}}; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{d.meta2}}</span></span>
+<span style="display: flex; flex-direction: column; align-items: flex-end; gap: 1px"><span style="{{d.valorEstilo}}">{{d.saldo}}</span><span style="{{s.rot}}; font-size: 11px">{{d.saldoNota}}</span></span>
+<span style="display: flex; flex-direction: column; align-items: flex-end; gap: 1px"><span style="{{d.valorEstilo}}">{{d.juros}}</span><span style="{{s.rot}}; font-size: 11px">{{d.jurosNota}}</span></span>
+</a>
+</sc-for>
+</section>
+<section aria-label="Simular a quitação" style="{{s.cartao}}; padding: 12px 14px; display: flex; flex-direction: column; gap: 10px">
+<div style="display: flex; align-items: center; gap: 10px"><h3 style="{{s.h3}}; flex: 1">Simular a quitação</h3><label for="extra-sim" style="{{s.rot}}">A mais por mês</label><input id="extra-sim" value="R$ 200,00" style="{{s.campo}}; width: 112px; height: 30px; outline: 0; font-family: {{t.mono}}; font-size: 12px; text-align: right"></div>
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px">
+<sc-for list="{{estr}}" as="e" hint-placeholder-count="2">
+<section aria-label="{{e.nome}}" style="border: 1px solid {{t.borda}}; border-radius: {{t.raioControle}}; padding: 12px; display: flex; flex-direction: column; gap: 8px; min-width: 0">
+<span style="display: flex; justify-content: space-between; align-items: baseline; gap: 8px"><span style="font-weight: 600">{{e.nome}}</span><span style="font-family: {{t.mono}}; font-size: 18px; letter-spacing: -0.02em; white-space: nowrap">{{e.fim}}</span></span>
+<span style="font-size: 12px; text-wrap: pretty"><span style="font-family: {{t.mono}}; color: {{t.texto}}">{{e.juros}}</span><span style="color: {{t.texto3}}"> de juros · {{e.menos}} a menos</span></span>
+<div style="display: flex; flex-direction: column; gap: 4px; padding-top: 8px; border-top: 1px solid {{t.borda}}">
+<div style="display: flex; gap: 8px; font-size: 12px"><span style="{{s.meta}}">1</span><span style="flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{e.n1}}</span><span style="{{s.rot}}; white-space: nowrap">{{e.d1}}</span></div>
+<div style="display: flex; gap: 8px; font-size: 12px"><span style="{{s.meta}}">2</span><span style="flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{e.n2}}</span><span style="{{s.rot}}; white-space: nowrap">{{e.d2}}</span></div>
+</div>
+</section>
+</sc-for>
+</div>
+<span style="{{s.rot}}; text-wrap: pretty">O extra vai para a primeira da fila; quando uma quita, a parcela dela passa para a próxima. Só com as parcelas: mar 2028 e R$ 1.218,01 de juros.</span>
+<div style="display: flex; gap: 10px; align-items: flex-start"><span style="flex: none; width: 24px; height: 24px; display: flex"><dc-import name="Personagem" agente="tula" estado="descansando" modo="cabeca" tamanho="{{ 24 }}" hint-size="24px,24px"></dc-import></span><div style="display: flex; flex-direction: column; gap: 2px; padding-top: 2px; min-width: 0"><span style="font-size: 12px; font-weight: 600; color: {{ag.tula}}">Tula</span><span style="color: {{t.texto2}}; text-wrap: pretty">As duas quitam tudo em out 2027. Maior juro primeiro paga R$ 18,66 a menos de juros; menor saldo primeiro libera a parcela do crediário em mar 2027.</span></div></div>
+</section>
+</div>
+<section aria-label="Planos" style="width: 296px; flex: none; display: flex; flex-direction: column; gap: 8px">
+<div style="display: flex; justify-content: space-between; align-items: baseline; padding: 0 2px 6px; border-bottom: 1px solid {{t.borda}}"><h2 style="{{s.h3}}">Planos</h2><span style="{{s.rot}}">guardado e alvo</span></div>
+<sc-for list="{{planos}}" as="p" hint-placeholder-count="3">
+<div style="{{s.cartao}}; padding: 12px; display: flex; flex-direction: column; gap: 6px">
+<div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; min-height: 26px"><span style="font-weight: 600; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{p.nome}}</span><sc-if value="{{p.temBotao}}" hint-placeholder-val="{{ true }}"><button style="{{s.btnP}}">{{p.botao}}</button></sc-if></div>
+<div style="{{s.trilho}}"><div style="{{p.barra}}"></div></div>
+<div style="display: flex; justify-content: space-between; align-items: center; gap: 8px"><span style="{{p.statEstilo}}"><span style="{{p.ponto}}"></span>{{p.stat}}</span><span style="{{s.num}}; white-space: nowrap">{{p.valor}}</span></div>
+<span style="{{s.rot}}; text-wrap: pretty">{{p.nota}}</span>
+</div>
+</sc-for>
+<span style="{{s.rot}}; padding: 2px 2px 0; text-wrap: pretty">Plano não mexe em dinheiro: a Tula acompanha o que você registra como guardado.</span>
+</section>
+</div>
+</div>
+
+</main>
+</div>
+</div>
+</div><div style="position: absolute; left: 1480px; top: 40px; width: 440px; display: flex; flex-direction: column; gap: 12px"><div style="display: flex; flex-direction: column; gap: 2px; padding: 0 4px; min-height: 52px; box-sizing: border-box"><span style="font-size: 13px; font-weight: 600">Nova dívida</span><span style="font-size: 12px; color: {{t.texto2}}; text-wrap: pretty">Saldo com a data, juros ao mês, parcela e quantas faltam. O custo total e o término saem das contas, na hora.</span></div><aside aria-label="Nova dívida" style="width: 440px; height: 690px; background: {{t.janela}}; backdrop-filter: {{t.desfoque}}; border: 1px solid {{t.bordaForte}}; border-radius: {{t.raioJanela}}; box-shadow: {{t.sombra}}; padding: 20px 24px; box-sizing: border-box; display: flex; flex-direction: column; gap: 12px; overflow: hidden"><div style="display: flex; align-items: center; gap: 8px; min-height: 26px"><span style="flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; {{s.rot}}">Nova dívida</span><button aria-label="Fechar o detalhe" style="{{s.btnG}}; height: 26px"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button></div>
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 12px">
+<div style="display: flex; flex-direction: column; gap: 4px; min-width: 0; grid-column: 1 / -1"><label for="nome-div" style="{{s.rot}}">Nome</label><input id="nome-div" value="Parcelamento da fatura" style="{{s.campo}}; width: 100%; outline: 0;"></div><div style="display: flex; flex-direction: column; gap: 4px; min-width: 0; "><label for="credor-div" style="{{s.rot}}">Credor</label><input id="credor-div" value="Nubank" style="{{s.campo}}; width: 100%; outline: 0;"></div><div style="display: flex; flex-direction: column; gap: 4px; min-width: 0; "><label for="tipo-div" style="{{s.rot}}">Tipo</label><button id="tipo-div" style="{{s.campo}}; width: 100%; justify-content: flex-start; text-align: left"><span style="flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">Cartão</span><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true" style="flex: none"><path d="M6 9l6 6 6-6"></path></svg></button></div><div style="display: flex; flex-direction: column; gap: 4px; min-width: 0; "><label for="saldo-div" style="{{s.rot}}">Saldo devedor</label><input id="saldo-div" value="R$ 1.800,00" style="{{s.campo}}; width: 100%; outline: 0; font-family: {{t.mono}}; font-size: 12px;"></div><div style="display: flex; flex-direction: column; gap: 4px; min-width: 0; "><label for="em-div" style="{{s.rot}}">em</label><input id="em-div" value="hoje, sáb 21 nov" style="{{s.campo}}; width: 100%; outline: 0;"></div><div style="display: flex; flex-direction: column; gap: 4px; min-width: 0; "><label for="juros-div" style="{{s.rot}}">Juros ao mês</label><input id="juros-div" value="3,99%" style="{{s.campo}}; width: 100%; outline: 0; font-family: {{t.mono}}; font-size: 12px;"></div><div style="display: flex; flex-direction: column; gap: 4px; min-width: 0; "><label for="parcela-div" style="{{s.rot}}">Parcela</label><input id="parcela-div" value="R$ 191,70" style="{{s.campo}}; width: 100%; outline: 0; font-family: {{t.mono}}; font-size: 12px;"></div><div style="display: flex; flex-direction: column; gap: 4px; min-width: 0; "><label for="faltam-div" style="{{s.rot}}">Parcelas que faltam</label><input id="faltam-div" value="12" style="{{s.campo}}; width: 100%; outline: 0; font-family: {{t.mono}}; font-size: 12px;"></div><div style="display: flex; flex-direction: column; gap: 4px; min-width: 0; "><label for="vence-div" style="{{s.rot}}">Vence no dia</label><input id="vence-div" value="10" style="{{s.campo}}; width: 100%; outline: 0; font-family: {{t.mono}}; font-size: 12px;"></div>
+</div>
+<section aria-label="Pelas contas" style="{{s.cartao}}; padding: 12px; display: flex; flex-direction: column; gap: 6px">
+<span style="{{s.rot}}">Pelas contas</span>
+<div style="display: flex; justify-content: space-between; gap: 8px; font-size: 12px"><span style="color: {{t.texto2}}">Termina em</span><span style="{{s.num}}; white-space: nowrap">nov 2027</span></div><div style="display: flex; justify-content: space-between; gap: 8px; font-size: 12px"><span style="color: {{t.texto2}}">Custo total</span><span style="font-family: {{t.mono}}; font-size: 12px; color: {{t.texto}}; font-weight: 600; white-space: nowrap">R$ 500,14 de juros</span></div><div style="display: flex; justify-content: space-between; gap: 8px; font-size: 12px"><span style="color: {{t.texto2}}">Total a pagar</span><span style="{{s.num}}; white-space: nowrap">R$ 2.300,14</span></div>
+<span style="{{s.rot}}; text-wrap: pretty">12 parcelas, a última de R$ 191,44. Todo mês, os juros entram sobre o saldo e depois sai a parcela.</span>
+</section>
+<span style="{{s.rot}}; text-wrap: pretty">A taxa está no contrato ou na fatura. Sem ela, a dívida entra na lista, mas fica fora do custo total e da simulação.</span>
+<div style="flex: 1"></div>
+<div style="display: flex; gap: 8px; justify-content: flex-end; padding-top: 10px; border-top: 1px solid {{t.borda}}"><button style="{{s.btn}}">Cancelar</button><button style="{{s.btnPri}}">Cadastrar dívida</button></div>
+</aside></div><div style="position: absolute; left: 1960px; top: 40px; width: 440px; display: flex; flex-direction: column; gap: 12px"><div style="display: flex; flex-direction: column; gap: 2px; padding: 0 4px; min-height: 52px; box-sizing: border-box"><span style="font-size: 13px; font-weight: 600">Registrar a parcela</span><span style="font-size: 12px; color: {{t.texto2}}; text-wrap: pretty">Primeiro os juros do mês, depois o resto abate o saldo. Liga ao lançamento do extrato para não contar duas vezes.</span></div><aside aria-label="Registrar a parcela" style="width: 440px; height: 690px; background: {{t.janela}}; backdrop-filter: {{t.desfoque}}; border: 1px solid {{t.bordaForte}}; border-radius: {{t.raioJanela}}; box-shadow: {{t.sombra}}; padding: 20px 24px; box-sizing: border-box; display: flex; flex-direction: column; gap: 12px; overflow: hidden"><div style="display: flex; align-items: center; gap: 8px; min-height: 26px"><span style="flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; {{s.rot}}">Empréstimo pessoal · Cooperativa</span><button aria-label="Fechar o detalhe" style="{{s.btnG}}; height: 26px"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button></div>
+<div style="display: flex; flex-direction: column; gap: 4px"><span style="font-family: {{t.mono}}; font-size: 30px; letter-spacing: -0.02em">R$ 6.400,00</span><span style="{{s.rot}}">saldo em ter 20 out · faltam 17 de R$ 452,10, a última de R$ 441,17</span></div>
+<section aria-label="Registrar a parcela" style="{{s.elevada}}; display: flex; flex-direction: column; gap: 10px; padding: 14px 16px">
+<span style="font-weight: 600">Registrar a parcela de novembro</span>
+<div role="radiogroup" aria-label="De onde vem o pagamento" style="display: flex; flex-direction: column; gap: 8px">
+<sc-for list="{{origemPag}}" as="v" hint-placeholder-count="2"><button role="radio" aria-checked="{{v.on}}" style="{{v.estilo}}"><span style="{{v.bola}}"></span><span style="display: flex; flex-direction: column; align-items: flex-start; gap: 1px; text-align: left; min-width: 0"><span>{{v.nome}}</span><span style="{{s.rot}}">{{v.nota}}</span></span></button></sc-for>
+</div>
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 12px"><div style="display: flex; flex-direction: column; gap: 4px; min-width: 0; "><label for="valor-pag" style="{{s.rot}}">Valor</label><input id="valor-pag" value="R$ 452,10" style="{{s.campo}}; width: 100%; outline: 0; font-family: {{t.mono}}; font-size: 12px;"></div><div style="display: flex; flex-direction: column; gap: 4px; min-width: 0; "><label for="data-pag" style="{{s.rot}}">Data</label><input id="data-pag" value="sex 20 nov" style="{{s.campo}}; width: 100%; outline: 0;"></div></div>
+<div style="display: flex; flex-direction: column; gap: 6px; padding-top: 8px; border-top: 1px solid {{t.borda}}">
+<div style="display: flex; justify-content: space-between; gap: 8px; font-size: 12px"><span style="color: {{t.texto2}}">Juros de novembro</span><span style="{{s.num}}; white-space: nowrap">R$ 134,40</span></div><div style="display: flex; justify-content: space-between; gap: 8px; font-size: 12px"><span style="color: {{t.texto2}}">Abate do saldo</span><span style="{{s.num}}; white-space: nowrap">R$ 317,70</span></div><div style="display: flex; justify-content: space-between; gap: 8px; font-size: 12px"><span style="color: {{t.texto2}}">Saldo novo</span><span style="font-family: {{t.mono}}; font-size: 12px; color: {{t.texto}}; font-weight: 600; white-space: nowrap">R$ 6.082,30</span></div>
+<span style="{{s.rot}}">Faltam 16 parcelas. O término continua em mar 2028.</span>
+</div>
+<div style="display: flex; align-items: center; gap: 8px; justify-content: flex-end"><button style="{{s.btn}}">Agora não</button><button style="{{s.btnPri}}">Registrar a parcela</button></div>
+</section>
+<div style="flex: 1"></div>
+<span style="{{s.rot}}">Depois de registrar:</span>
+<div style="display: flex; flex-direction: column; gap: 4px"><div role="status" style="display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: {{t.raioControle}}; background: {{t.elevada}}; border: 1px solid {{t.bordaForte}}"><span style="flex: 1; font-size: 12px; color: {{t.texto2}}">Parcela de novembro registrada. Faltam 16.</span><button style="{{s.btnP}}">Desfazer</button></div><span style="{{s.rot}}; text-wrap: pretty">Desfazer volta o saldo para R$ 6.400,00 e solta o lançamento do extrato.</span></div></aside></div><div style="position: absolute; left: 2440px; top: 40px; width: 440px; display: flex; flex-direction: column; gap: 12px"><div style="display: flex; flex-direction: column; gap: 2px; padding: 0 4px; min-height: 52px; box-sizing: border-box"><span style="font-size: 13px; font-weight: 600">Novo plano</span><span style="font-size: 12px; color: {{t.texto2}}; text-wrap: pretty">Alvo, prazo e, se quiser, a conta onde o dinheiro fica. O aporte sugerido divide o que falta pelos meses até o prazo.</span></div><aside aria-label="Novo plano" style="width: 440px; height: 500px; background: {{t.janela}}; backdrop-filter: {{t.desfoque}}; border: 1px solid {{t.bordaForte}}; border-radius: {{t.raioJanela}}; box-shadow: {{t.sombra}}; padding: 20px 24px; box-sizing: border-box; display: flex; flex-direction: column; gap: 12px; overflow: hidden"><div style="display: flex; align-items: center; gap: 8px; min-height: 26px"><span style="flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; {{s.rot}}">Novo plano</span><button aria-label="Fechar o detalhe" style="{{s.btnG}}; height: 26px"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button></div>
+<div style="display: flex; flex-direction: column; gap: 2px"><label for="nome-plano" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">Nome do plano</label><input id="nome-plano" value="Troca do celular" style="border: 0; outline: 0; background: transparent; color: {{t.texto}}; font-family: {{t.fonte}}; font-size: 22px; font-weight: 600; letter-spacing: -0.02em; padding: 0; width: 100%"></div>
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 12px">
+<div style="display: flex; flex-direction: column; gap: 4px; min-width: 0; "><label for="alvo-plano" style="{{s.rot}}">Alvo</label><input id="alvo-plano" value="R$ 2.400,00" style="{{s.campo}}; width: 100%; outline: 0; font-family: {{t.mono}}; font-size: 12px;"></div><div style="display: flex; flex-direction: column; gap: 4px; min-width: 0; "><label for="prazo-plano" style="{{s.rot}}">Prazo</label><input id="prazo-plano" value="30 jun 2027" style="{{s.campo}}; width: 100%; outline: 0;"></div><div style="display: flex; flex-direction: column; gap: 4px; min-width: 0; "><label for="conta-plano" style="{{s.rot}}">Onde fica o dinheiro</label><button id="conta-plano" style="{{s.campo}}; width: 100%; justify-content: flex-start; text-align: left"><span style="flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">Poupança · Nubank</span><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true" style="flex: none"><path d="M6 9l6 6 6-6"></path></svg></button></div><div style="display: flex; flex-direction: column; gap: 4px; min-width: 0; "><label for="ja-plano" style="{{s.rot}}">Já guardado</label><input id="ja-plano" value="R$ 0,00" style="{{s.campo}}; width: 100%; outline: 0; font-family: {{t.mono}}; font-size: 12px;"></div>
+</div>
+<section aria-label="Aporte sugerido" style="{{s.cartao}}; padding: 12px; display: flex; flex-direction: column; gap: 4px">
+<span style="{{s.rot}}">Aporte sugerido</span>
+<span style="display: flex; align-items: baseline; gap: 8px"><span style="font-family: {{t.mono}}; font-size: 22px; letter-spacing: -0.02em">R$ 342,86</span><span style="{{s.rot}}">por mês</span></span>
+<span style="{{s.rot}}; text-wrap: pretty">R$ 2.400,00 em 7 meses inteiros até 30 jun, com o centavo arredondado para cima.</span>
+</section>
+<span style="{{s.rot}}; text-wrap: pretty">A conta é opcional: sem ela, o plano soma só o que você registrar como guardado.</span>
+<div style="flex: 1"></div>
+<div style="display: flex; gap: 8px; justify-content: flex-end; padding-top: 10px; border-top: 1px solid {{t.borda}}"><button style="{{s.btn}}">Cancelar</button><button style="{{s.btnPri}}">Criar plano</button></div>
+</aside></div><div style="position: absolute; left: 2920px; top: 40px; width: 440px; display: flex; flex-direction: column; gap: 12px"><div style="display: flex; flex-direction: column; gap: 2px; padding: 0 4px; min-height: 52px; box-sizing: border-box"><span style="font-size: 13px; font-weight: 600">Guardar num plano</span><span style="font-size: 12px; color: {{t.texto2}}; text-wrap: pretty">Registra o que entrou e refaz o aporte sugerido. Pausar tira dos avisos sem mexer no guardado.</span></div><aside aria-label="Guardar num plano" style="width: 440px; height: 650px; background: {{t.janela}}; backdrop-filter: {{t.desfoque}}; border: 1px solid {{t.bordaForte}}; border-radius: {{t.raioJanela}}; box-shadow: {{t.sombra}}; padding: 20px 24px; box-sizing: border-box; display: flex; flex-direction: column; gap: 12px; overflow: hidden"><div style="display: flex; align-items: center; gap: 8px; min-height: 26px"><span style="flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; {{s.rot}}">Plano · Reserva de emergência</span><button aria-label="Fechar o detalhe" style="{{s.btnG}}; height: 26px"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button></div>
+<div style="display: flex; flex-direction: column; gap: 4px"><span style="display: flex; align-items: baseline; gap: 8px"><span style="font-family: {{t.mono}}; font-size: 30px; letter-spacing: -0.02em">R$ 3.200,00</span><span style="{{s.rot}}">de R$ 9.000,00</span></span><span style="{{s.rot}}">prazo 31 jan 2028 · na Poupança da Nubank</span></div>
+<div style="{{s.trilho}}; height: 6px; border-radius: 3px"><div style="{{p36}}"></div></div>
+<div style="display: flex; gap: 10px; align-items: flex-start"><span style="flex: none; width: 24px; height: 24px; display: flex"><dc-import name="Personagem" agente="tula" estado="descansando" modo="cabeca" tamanho="{{ 24 }}" hint-size="24px,24px"></dc-import></span><div style="display: flex; flex-direction: column; gap: 2px; padding-top: 2px; min-width: 0"><span style="font-size: 12px; font-weight: 600; color: {{ag.tula}}">Tula</span><span style="color: {{t.texto2}}; text-wrap: pretty">Em novembro entraram R$ 200,00 dos R$ 400,00. Para chegar em jan 2028, o aporte sugerido passa a R$ 414,29.</span></div></div>
+<section aria-label="Guardar no plano" style="{{s.elevada}}; display: flex; flex-direction: column; gap: 10px; padding: 14px 16px">
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 12px"><div style="display: flex; flex-direction: column; gap: 4px; min-width: 0; "><label for="valor-guardar" style="{{s.rot}}">Valor</label><input id="valor-guardar" value="R$ 414,29" style="{{s.campo}}; width: 100%; outline: 0; font-family: {{t.mono}}; font-size: 12px;"></div><div style="display: flex; flex-direction: column; gap: 4px; min-width: 0; "><label for="data-guardar" style="{{s.rot}}">Data</label><input id="data-guardar" value="hoje, sáb 21 nov" style="{{s.campo}}; width: 100%; outline: 0;"></div></div>
+<label style="display: flex; align-items: flex-start; gap: 10px; font-size: 12px"><span style="{{marcada}}; margin-top: 1px"></span><span style="display: flex; flex-direction: column; gap: 1px"><span>Lançar a transferência da Nubank para a Poupança</span><span style="{{s.rot}}">Você move o dinheiro no banco; aqui fica o registro.</span></span></label>
+<div style="display: flex; align-items: center; gap: 8px; justify-content: flex-end"><button style="{{s.btn}}">Agora não</button><button style="{{s.btnPri}}">Guardar R$ 414,29</button></div>
+</section>
+<div style="display: flex; flex-direction: column"><span style="{{s.rot}}; padding-bottom: 4px">Guardado</span><sc-for list="{{movs}}" as="m" hint-placeholder-count="3"><div style="display: flex; justify-content: space-between; gap: 8px; padding: 6px 0; border-bottom: 1px solid {{t.borda}}; font-size: 12px"><span style="color: {{t.texto2}}">{{m.quando}}</span><span style="{{s.num}}">{{m.valor}}</span></div></sc-for></div>
+<div style="flex: 1"></div>
+<div style="display: flex; flex-direction: column; gap: 2px; padding-top: 10px; border-top: 1px solid {{t.borda}}"><div style="display: flex; align-items: center; gap: 8px"><button style="{{s.btnG}}; color: {{t.texto2}}; padding: 0 4px">Pausar plano</button><span style="margin-left: auto; {{s.meta}}">salvo agora</span></div><span style="{{s.rot}}; padding-left: 4px; text-wrap: pretty">Sai do briefing e dos avisos da Tula. O que já foi guardado continua no plano.</span></div></aside></div></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"tema": {"editor": "enum", "options": ["Grafite", "Papel", "Vidro"], "default": "Vidro"}, "$preview": {"width": 3400, "height": 900}}'>
+class Component extends DCLogic {
+  renderVals() {
+    var TEMA_PADRAO = 'Vidro';
+    var NAV_ATIVO = 'financas';
+    var self = this;
+
+    var TEMAS = {
+      Grafite: {
+        paredeFundo: '#191B1F', janelaFantasma: '#141619', linhaFantasma: '#1E2125', painel: '#131417', janela: '#111214', lateral: '#0D0E10', cartao: '#16181B', elevada: '#1A1C20', campo: '#0F1012', chip: 'rgba(255,255,255,0.06)', trilho: 'rgba(255,255,255,0.08)',
+        borda: 'rgba(255,255,255,0.07)', bordaForte: 'rgba(255,255,255,0.14)', ativo: 'rgba(255,255,255,0.08)',
+        texto: '#E8E9EB', texto2: '#B5B8BD', texto3: '#8C9097', apagado: '#6F737A',
+        destaque: '#E8E9EB', sobreDestaque: '#0D0E10', sucesso: '#7FB89E', aviso: '#E3B262', perigo: '#E5787A',
+        raioJanela: '10px', raioPainel: '12px', raioCartao: '10px', raioControle: '8px', raioBotao: '8px', raioCaixa: '4px',
+        fonte: "'Geist', 'Segoe UI', system-ui, sans-serif", mono: "'Geist Mono', Consolas, monospace",
+        desfoque: 'none', sombra: '0 24px 64px rgba(0,0,0,0.45)', sombraPainel: '0 24px 48px rgba(0,0,0,0.45)', vidro: false, claro: false, painelEsq: '76px'
+      },
+      Papel: {
+        paredeFundo: '#E3E1DC', janelaFantasma: '#F1F0EC', linhaFantasma: '#E6E4DF', painel: '#FFFFFF', janela: '#FFFFFF', lateral: '#F6F5F2', cartao: '#FFFFFF', elevada: '#F6F5F2', campo: '#FFFFFF', chip: '#EFEEEA', trilho: '#E6E4DF',
+        borda: 'rgba(20,20,19,0.08)', bordaForte: 'rgba(20,20,19,0.16)', ativo: '#EAE8E3',
+        texto: '#1A1A18', texto2: '#3E3D39', texto3: '#6B6A64', apagado: '#8A8983',
+        destaque: '#1A1A18', sobreDestaque: '#FBFAF8', sucesso: '#2F7A52', aviso: '#B5761A', perigo: '#B4443C',
+        raioJanela: '14px', raioPainel: '16px', raioCartao: '14px', raioControle: '10px', raioBotao: '17px', raioCaixa: '8px',
+        fonte: "'Instrument Sans', 'Segoe UI', system-ui, sans-serif", mono: "'JetBrains Mono', Consolas, monospace",
+        desfoque: 'none', sombra: '0 24px 64px rgba(40,36,28,0.16)', sombraPainel: '0 16px 40px rgba(40,36,28,0.12)', vidro: false, claro: true, painelEsq: '88px'
+      },
+      Vidro: {
+        paredeFundo: '#161B26', janelaFantasma: 'rgba(18,21,29,0.82)', linhaFantasma: '#222733', painel: 'rgba(22,25,34,0.66)', janela: 'rgba(18,21,29,0.62)', lateral: 'rgba(0,0,0,0.16)', cartao: 'rgba(255,255,255,0.05)', elevada: 'rgba(255,255,255,0.07)', campo: 'rgba(0,0,0,0.18)', chip: 'rgba(255,255,255,0.08)', trilho: 'rgba(255,255,255,0.10)',
+        borda: 'rgba(255,255,255,0.09)', bordaForte: 'rgba(255,255,255,0.18)', ativo: 'rgba(255,255,255,0.10)',
+        texto: '#EEF0F6', texto2: '#C4C9D4', texto3: '#9AA1B1', apagado: '#7C8394',
+        destaque: '#A3B5FF', sobreDestaque: '#10131C', sucesso: '#7CCBA2', aviso: '#E8B86A', perigo: '#F08A8A',
+        raioJanela: '16px', raioPainel: '18px', raioCartao: '14px', raioControle: '10px', raioBotao: '10px', raioCaixa: '5px',
+        fonte: "'Onest', 'Segoe UI', system-ui, sans-serif", mono: "'IBM Plex Mono', Consolas, monospace",
+        desfoque: 'blur(40px) saturate(140%)', sombra: '0 24px 64px rgba(0,0,0,0.35)', sombraPainel: 'none', vidro: true, claro: false, painelEsq: '88px'
+      }
+    };
+    var nome = (this.state && this.state.tema) || this.props.tema || TEMA_PADRAO;
+    if (!TEMAS[nome]) nome = 'Grafite';
+    var t = TEMAS[nome];
+    var ag = t.claro
+      ? { alba: '#9A6A1E', tula: '#2F7A52', faina: '#A34E2E', nuno: '#3F64A8' }
+      : { alba: '#D9A55A', tula: '#6FAE8C', faina: '#D2805E', nuno: '#7C9CD6' };
+    var btnBase = 'height: 32px; padding: 0 14px; border-radius: ' + t.raioBotao + '; font-size: 12px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; white-space: nowrap; flex: none; ';
+    var s = {
+      btn: btnBase + 'border: 1px solid ' + t.bordaForte + '; background: transparent; color: ' + t.texto + ';',
+      btnPri: btnBase + 'border: 0; background: ' + t.destaque + '; color: ' + t.sobreDestaque + '; font-weight: 600;',
+      btnG: btnBase + 'border: 0; background: transparent; color: ' + t.texto3 + '; padding: 0 8px;',
+      btnP: 'height: 26px; padding: 0 10px; border-radius: ' + t.raioBotao + '; font-size: 12px; border: 1px solid ' + t.bordaForte + '; background: transparent; color: ' + t.texto + '; white-space: nowrap; flex: none;',
+      btnPPri: 'height: 26px; padding: 0 10px; border-radius: ' + t.raioBotao + '; font-size: 12px; border: 0; background: ' + t.destaque + '; color: ' + t.sobreDestaque + '; font-weight: 600; white-space: nowrap; flex: none;',
+      cartao: 'background: ' + t.cartao + '; border: 1px solid ' + t.borda + '; border-radius: ' + t.raioCartao + '; padding: 14px; box-sizing: border-box;',
+      elevada: 'background: ' + t.elevada + '; border: 1px solid ' + t.bordaForte + '; border-radius: ' + t.raioCartao + '; padding: 14px; box-sizing: border-box;',
+      linha: 'border-bottom: 1px solid ' + t.borda + ';',
+      rot: 'font-size: 12px; color: ' + t.texto3,
+      meta: 'font-family: ' + t.mono + '; font-size: 11px; color: ' + t.texto3 + ';',
+      num: 'font-family: ' + t.mono + '; font-size: 12px; color: ' + t.texto2 + ';',
+      atalho: 'font-family: ' + t.mono + '; font-size: 11px; padding: 1px 5px; border-radius: 4px; background: ' + t.chip + '; color: ' + t.texto2 + ';',
+      codigo: 'font-family: ' + t.mono + '; font-size: 11px; padding: 1px 5px; border-radius: 4px; background: ' + t.chip + '; color: ' + t.texto + ';',
+      campo: 'height: 34px; padding: 0 10px; border-radius: ' + t.raioControle + '; border: 1px solid ' + t.bordaForte + '; background: ' + t.campo + '; color: ' + t.texto + '; display: flex; align-items: center; gap: 8px; box-sizing: border-box;',
+      trilho: 'height: 4px; border-radius: 2px; background: ' + t.trilho + '; overflow: hidden;',
+      h1: 'margin: 0; font-size: 26px; font-weight: 600; letter-spacing: -0.02em;',
+      h2: 'margin: 0; font-size: 18px; font-weight: 600; letter-spacing: -0.01em;',
+      h3: 'margin: 0; font-size: 14px; font-weight: 600;'
+    };
+    var barra = function (pct, cor, alt) { var h = alt || 4; return 'width: ' + pct + '%; height: ' + h + 'px; border-radius: ' + (h / 2) + 'px; background: ' + (cor || t.destaque) + ';'; };
+    var pill = function (cor) { return 'font-size: 11px; padding: 1px 7px; border-radius: 10px; border: 1px solid ' + t.borda + '; color: ' + cor + '; white-space: nowrap;'; };
+    var ponto = function (cor) { return 'width: 8px; height: 8px; border-radius: 4px; flex: none; background: ' + cor + ';'; };
+    var caixa = function (feita) { return 'width: 16px; height: 16px; border-radius: ' + t.raioCaixa + '; box-sizing: border-box; flex: none; ' + (feita ? 'background: ' + t.apagado + '; border: 1px solid ' + t.apagado + ';' : 'border: 1.5px solid ' + t.apagado + ';'); };
+    var marcada = function () { var svg = "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path d='M5 12.5l4.5 4.5L19 7.5' fill='none' stroke='" + t.sobreDestaque + "' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/></svg>"; return 'width: 16px; height: 16px; border-radius: ' + t.raioCaixa + '; box-sizing: border-box; flex: none; background: ' + t.destaque + ' url(data:image/svg+xml,' + encodeURIComponent(svg).replace(/'/g, '%27') + ') center / 12px no-repeat;'; };
+    var radio = function (on) { return 'width: 16px; height: 16px; border-radius: 8px; box-sizing: border-box; flex: none; ' + (on ? 'border: 5px solid ' + t.destaque + ';' : 'border: 1.5px solid ' + t.apagado + ';'); };
+    var chave = function (on) { return 'width: 32px; height: 18px; border-radius: 9px; flex: none; position: relative; box-sizing: border-box; ' + (on ? 'background: ' + t.destaque + ';' : 'background: ' + t.trilho + '; border: 1px solid ' + t.bordaForte + ';'); };
+    var chaveBola = function (on) { return 'position: absolute; top: ' + (on ? 3 : 2) + 'px; ' + (on ? 'right: 3px;' : 'left: 2px;') + ' width: 12px; height: 12px; border-radius: 6px; background: ' + (on ? t.sobreDestaque : t.apagado) + ';'; };
+    var segmento = function (on) { return 'height: 28px; padding: 0 12px; border: 0; border-radius: 6px; font-size: 12px; white-space: nowrap; ' + (on ? 'background: ' + (t.claro ? '#FFFFFF' : t.elevada) + '; color: ' + t.texto + '; font-weight: 600; box-shadow: 0 1px 2px rgba(0,0,0,0.12);' : 'background: transparent; color: ' + t.texto3 + ';'); };
+    var item = 'display: flex; align-items: center; gap: 10px; height: 32px; padding: 0 10px; border-radius: ' + t.raioControle + '; text-decoration: none; font-size: 13px; ';
+    var nav = [
+      { id: 'inicio', nome: 'Início', d: 'M3 10.5L12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z' },
+      { id: 'agentes', nome: 'Agentes', d: 'M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z' },
+      { id: 'sessoes', nome: 'Sessões de IA', d: 'M4 17l6-6-6-6M12 19h8', contagem: '3' },
+      { id: 'tarefas', nome: 'Tarefas', d: 'M9 11l3 3L22 4M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11', contagem: '7' },
+      { id: 'foco', nome: 'Foco', d: 'M10 2h4M12 14l3-3M12 22a8 8 0 1 0 0-16 8 8 0 0 0 0 16z' },
+      { id: 'financas', nome: 'Finanças', d: 'M19 7V5a2 2 0 0 0-2-2H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4' },
+      { id: 'dev', nome: 'Dev', d: 'M6 9v12M18 15V9a3 3 0 0 0-3-3h-4M14 3l-3 3 3 3M9 6a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM21 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0z', contagem: '2' },
+      { id: 'notas', nome: 'Notas', d: 'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M16 13H8M16 17H8' },
+      { id: 'arquivos', nome: 'Arquivos', d: 'M22 12h-6l-2 3h-4l-2-3H2M5.45 5.11L2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z' },
+      { id: 'memoria', nome: 'Memória', d: 'M12 3a9 9 0 1 0 9 9M12 7v5l3 3M21 3v6h-6' },
+      { id: 'ferramentas', nome: 'Ferramentas', d: 'M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-.6-.6-2.4z' },
+      { id: 'config', nome: 'Configurações', d: 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM4 12h2M18 12h2M12 4v2M12 18v2M6.3 6.3l1.4 1.4M16.3 16.3l1.4 1.4M6.3 17.7l1.4-1.4M16.3 7.7l1.4-1.4' }
+    ].map(function (n) {
+      var on = n.id === NAV_ATIVO;
+      return Object.assign({}, n, { estilo: item + (on ? 'background: ' + t.ativo + '; color: ' + t.texto + '; font-weight: 600;' : 'background: transparent; color: ' + t.texto2 + ';'), temContagem: !!n.contagem });
+    });
+    var R = function (o) { return Object.assign({ t: t, s: s, nome: nome, nav: nav, ag: ag }, o || {}); };
+
+var COLS_D = 'minmax(0, 1fr) 112px 104px';
+    var SUB_ATIVO = 'Dívidas e planos';
+    var sub = [['Visão do mês'], ['Lançamentos'], ['Contas e cartões'], ['Orçamento'], ['Categorias e regras'], ['Dívidas e planos'], ['Recorrentes'], ['Relatórios'], 'Trazer', ['Importar extrato'], ['Comprovante']].map(function (x) {
+      if (typeof x === 'string') return { titulo: true, item: false, nome: x };
+      var on = x[0] === SUB_ATIVO;
+      return { titulo: false, item: true, nome: x[0], n: x[1] || '', nEstilo: 'font-family: ' + t.mono + '; font-size: 11px; color: ' + t.texto3 + ';',
+        estilo: 'display: flex; align-items: center; height: 32px; padding: 0 10px; border-radius: ' + t.raioControle + '; text-decoration: none; ' + (on ? 'background: ' + t.ativo + '; font-weight: 600; color: ' + t.texto + ';' : 'color: ' + t.texto2 + ';') };
+    });
+    var pendente = 'font-size: 12px; padding: 1px 8px; border-radius: 10px; border: 1px dashed ' + t.aviso + '; color: ' + t.aviso + '; white-space: nowrap;';
+    var parc = 'font-family: ' + t.mono + '; font-size: 11px; padding: 0 6px; border-radius: 4px; background: ' + t.chip + '; color: ' + t.texto2 + '; flex: none;';
+    var stat = function (cor) { return 'display: inline-flex; align-items: center; gap: 6px; font-size: 12px; white-space: nowrap; color: ' + cor + ';'; };
+    var totais = [{ rot: 'Em dívidas', valor: 'R$ 7.220,57', nota: '2 ativas · 1 quitada', cor: t.texto }, { rot: 'Juros até quitar', valor: 'R$ 1.218,01', nota: 'só com as parcelas · até mar 2028', cor: t.texto }, { rot: 'Guardado nos planos', valor: 'R$ 3.650,00', nota: '1 ativo e 1 pausado · fora o concluído', cor: t.texto }].map(function (n) { return Object.assign({}, n, { estilo: 'font-family: ' + t.mono + '; font-size: 20px; letter-spacing: -0.02em; white-space: nowrap; color: ' + n.cor + ';' }); });
+
+    var D = function (nome, m1, m2, saldo, sn, juros, jn, quitada) {
+      return { nome: nome, meta1: m1, meta2: m2, saldo: saldo, saldoNota: sn, juros: juros, jurosNota: jn, quitada: !!quitada,
+        nomeEstilo: 'font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: ' + (quitada ? t.texto2 : t.texto) + ';',
+        valorEstilo: 'font-family: ' + t.mono + '; font-size: 13px; white-space: nowrap; color: ' + (quitada ? t.texto3 : t.texto) + ';',
+        estilo: 'display: grid; grid-template-columns: ' + COLS_D + '; gap: 14px; align-items: center; min-height: 54px; padding: 5px 10px; box-sizing: border-box; border-bottom: 1px solid ' + t.borda + '; text-decoration: none; color: ' + t.texto + ';' };
+    };
+    var dividas = [
+      D('Empréstimo pessoal', 'Cooperativa · empréstimo · vence dia 20', '2,1% ao mês · faltam 16 de R$ 452,10 · termina mar 2028', 'R$ 6.082,30', 'em 20/11', 'R$ 1.140,37', 'que faltam'),
+      D('Crediário da geladeira', 'Loja Lar Novo · financiamento · vence dia 5', '1,49% ao mês · faltam 8 de R$ 152,00 · termina jul 2027', 'R$ 1.138,27', 'em 5/11', 'R$ 77,64', 'que faltam'),
+      D('Cheque especial', 'Cooperativa · cheque especial · 3 pagamentos', 'quitada em seg 14 set', 'R$ 0,00', 'desde 14/9', 'R$ 38,40', 'pagos', true)
+    ];
+    var estr = [
+      { nome: 'Maior juro primeiro', fim: 'out 2027', juros: 'R$ 827,55', menos: 'R$ 390,46',
+        n1: 'Empréstimo pessoal', d1: 'out 2027', n2: 'Crediário da geladeira', d2: 'jul 2027' },
+      { nome: 'Menor saldo primeiro', fim: 'out 2027', juros: 'R$ 846,21', menos: 'R$ 371,80',
+        n1: 'Crediário da geladeira', d1: 'mar 2027', n2: 'Empréstimo pessoal', d2: 'out 2027' }
+    ];
+    var P = function (nome, valor, pct, cor, st, stCor, nota, botao) {
+      return { nome: nome, valor: valor, barra: barra(pct, cor), stat: st, statEstilo: stat(stCor), ponto: ponto(stCor), nota: nota, temBotao: !!botao, botao: botao || '' };
+    };
+    var planos = [
+      P('Reserva de emergência', 'R$ 3.200 de 9.000', 36, t.destaque, 'ativo', t.texto2, 'R$ 414,29 por mês até jan 2028 · na Poupança', 'Guardar'),
+      P('Viagem de dezembro', 'R$ 2.500 de 2.500', 100, t.sucesso, 'concluído em sex 20 nov', t.sucesso, 'Chegou ao alvo antes do prazo de 31 dez.'),
+      P('Bicicleta', 'R$ 450 de 2.200', 20, t.apagado, 'pausado desde seg 2 nov', t.texto3, 'Fora do briefing e dos avisos até você retomar.', 'Retomar')
+    ];
+    var origemPag = [['Ligar ao lançamento do extrato', 'PIX EMPRESTIMO · sex 20/11 · R$ 452,10', true], ['Lançar um pagamento novo', 'sai da conta que você escolher', false]].map(function (v) {
+      return { nome: v[0], nota: v[1], on: v[2] ? 'true' : 'false', bola: radio(v[2]),
+        estilo: 'display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: ' + t.raioControle + '; font-size: 13px; color: ' + t.texto + '; background: transparent; border: 1px solid ' + (v[2] ? t.destaque : t.bordaForte) + ';' }; });
+    var movs = [['sex 20 nov · você', '+ R$ 200,00'], ['ter 20 out · você', '+ R$ 400,00'], ['sex 18 set · você', '+ R$ 400,00']].map(function (m) { return { quando: m[0], valor: m[1] }; });
+    return R({ sub: sub, totais: totais, dividas: dividas, estr: estr, planos: planos, origemPag: origemPag, movs: movs,
+      quitStat: stat(t.sucesso), marcada: marcada(), p36: barra(36, t.destaque, 6) });
+  }
+}
+</script>
+</body>
+</html>

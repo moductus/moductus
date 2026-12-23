@@ -9,7 +9,7 @@ Um sistema pessoal para Windows, open source: fica sempre à mão num dock later
 
 ---
 
-> **Status: alfa do dia (fase 3).** A última versão publicada é a `v0.7.0-alpha`, os agentes; a `v0.7.0-alpha` sai com o PR da fase 3. O Moductus está deixando de ser uma suíte de utilitários para virar um sistema pessoal com agentes. A fase 1 entregou a casca: o dock que reserva espaço na lateral, os painéis, o Sistema com as 12 áreas navegáveis, a captura rápida, mídia, microfone, manter acordado, os três temas, atalhos, autostart e as configurações. A fase 2 ligou os agentes: o **Nuno** acompanha as sessões do Claude Code e o GitHub, e você aprova os pedidos de permissão pelo dock; os quatro agentes conversam com o modelo que você conectar (o Claude Code, com a sua assinatura, ou uma API compatível com a da OpenAI), dormem quando o modelo acaba e só agem fora do Moductus com o seu sim. A fase 3 deu o dia à **Alba**: tarefas com listas e recorrência, lembretes que tocam na hora sem modelo e sem rede, a captura rápida que entende "ligar pro banco amanhã 15h", a agenda local (os compromissos avisam no Windows), o foco com `Ctrl+Alt+P`, as notas, o Início com blocos que você reordena e o briefing da manhã e o fechamento do dia. Finanças, arquivos e memória, com os dados de cada área, chegam a partir da fase 4. Quem quer a suíte de utilitários usa a tag [`v0.4.0`](https://github.com/moductus/moductus/tree/v0.4.0), que guarda o código .NET.
+> **Status: alfa do dinheiro (fase 4).** A última versão publicada é a `v0.7.0-alpha`, o dia; a `v0.8.0-alpha`, o dinheiro, sai com o PR da fase 4. O Moductus está deixando de ser uma suíte de utilitários para virar um sistema pessoal com agentes. A fase 1 entregou a casca: o dock que reserva espaço na lateral, os painéis, o Sistema com as 12 áreas navegáveis, a captura rápida, mídia, microfone, manter acordado, os três temas, atalhos, autostart e as configurações. A fase 2 ligou os agentes: o **Nuno** acompanha as sessões do Claude Code e o GitHub, e você aprova os pedidos de permissão pelo dock; os quatro agentes conversam com o modelo que você conectar (o Claude Code, com a sua assinatura, ou uma API compatível com a da OpenAI), dormem quando o modelo acaba e só agem fora do Moductus com o seu sim. A fase 3 deu o dia à **Alba**: tarefas com listas e recorrência, lembretes que tocam na hora sem modelo e sem rede, a captura rápida que entende "ligar pro banco amanhã 15h", a agenda local (os compromissos avisam no Windows), o foco com `Ctrl+Alt+P`, as notas, o Início com blocos que você reordena e o briefing da manhã e o fechamento do dia. A fase 4 deu o dinheiro à **Tula**: contas e cartões, lançamentos, orçamento, recorrentes, dívidas e planos, importação de extrato OFX e CSV, leitura de comprovante no PC e o modo privacidade. Arquivos e memória chegam na fase 5. Quem quer a suíte de utilitários usa a tag [`v0.4.0`](https://github.com/moductus/moductus/tree/v0.4.0), que guarda o código .NET.
 
 ## Instalar
 
@@ -20,7 +20,7 @@ Windows 10 ou 11, 64 bits. Baixe da [página de releases](https://github.com/mod
 
 Os dois arquivos levam attestation do GitHub Actions, que liga o binário ao commit que o gerou. Atualização automática ainda não existe: baixe a versão nova pela mesma página.
 
-O dock aparece na borda esquerda e reserva o espaço dele, como a barra de tarefas. **Sair do Moductus**, no ícone da bandeja, encerra o Moductus e devolve o espaço. Atalhos de fábrica: `Ctrl+Alt+N` abre o Sistema, `Ctrl+Alt+D` alterna o dock entre visível, com o teclado e escondido, `Ctrl+Alt+Espaço` abre a captura, `Ctrl+Alt+P` inicia ou pausa o foco.
+O dock aparece na borda esquerda e reserva o espaço dele, como a barra de tarefas. **Sair do Moductus**, no ícone da bandeja, encerra o Moductus e devolve o espaço. Atalhos de fábrica: `Ctrl+Alt+N` abre o Sistema, `Ctrl+Alt+D` alterna o dock entre visível, com o teclado e escondido, `Ctrl+Alt+Espaço` abre a captura, `Ctrl+Alt+P` inicia ou pausa o foco, `Ctrl+Alt+H` liga o modo privacidade.
 
 ## Rodar em desenvolvimento
 
@@ -93,7 +93,7 @@ Entre os dois, a **captura rápida** transforma uma frase solta em tarefa, gasto
 |---|---|
 | **Tarefas** | Listas, subtarefas, datas, recorrência, entrada em linguagem natural e a agenda do dia |
 | **Foco** | Pomodoro ligado à tarefa, com histórico e relatório |
-| **Finanças** | Contas, lançamentos, orçamento, recorrentes, importação de extrato |
+| **Finanças** | Contas e cartões, lançamentos, orçamento, recorrentes, dívidas e planos, importação de extrato e comprovante |
 | **Dev** | PRs esperando você, reviews a atender, issues atribuídas, CI quebrado |
 | **Sessões de IA** | O que o Claude Code e o OpenCode estão fazendo em cada projeto, com aprovação do Claude Code pelo dock |
 | **Notas** | Markdown que salva sozinho, com a nota fixa do topo e busca sem acento |
@@ -101,7 +101,7 @@ Entre os dois, a **captura rápida** transforma uma frase solta em tarefa, gasto
 | **Memória** | O que você e os agentes precisam lembrar |
 | **Ferramentas** | Os utilitários da suíte original: Freeze, Ports, Links, Kill, Peek, Awake, Mic |
 
-Funcionam Tarefas (com a agenda), Foco, Notas, o Início, Sessões de IA e Dev, a conversa com os agentes e as configurações de modelos, conexões, notificações e do dia; as demais áreas chegam nas fases 4 a 6.
+Funcionam Tarefas (com a agenda), Foco, Finanças, Notas, o Início, Sessões de IA e Dev, a conversa com os agentes e as configurações de modelos, conexões, notificações, privacidade e do dia; as demais áreas chegam nas fases 5 e 6.
 
 ## Os agentes
 
@@ -112,7 +112,7 @@ Funcionam Tarefas (com a agenda), Foco, Notas, o Início, Sessões de IA e Dev, 
 | **Faina** | Faz o serviço pesado | Organizar, limpar e criar arquivos e documentos no PC, com prévia e desfazer |
 | **Nuno** | Fica de olho nas suas IAs e no seu código | Sessões do Claude Code e do OpenCode (Codex e outros: previstos), com contexto e gasto; PRs e issues |
 
-Os quatro vêm de fábrica; no futuro, você cria os seus. O Nuno (fase 2) e a Alba (fase 3) têm ferramentas e trabalham sozinhos; Tula e Faina conversam e ganham as delas com as áreas.
+Os quatro vêm de fábrica; no futuro, você cria os seus. O Nuno (fase 2), a Alba (fase 3) e a Tula (fase 4) têm ferramentas e trabalham sozinhos; a Faina conversa e ganha as dela com a área.
 
 Cada agente escolhe o próprio modelo. Hoje: o Claude Code, com a assinatura que você já tem, ou uma API compatível com a da OpenAI (a própria OpenAI, OpenRouter, Ollama e outros, inclusive modelo local). Codex, Gemini CLI e as APIs da Anthropic e do Gemini são previstos.
 

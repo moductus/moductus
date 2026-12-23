@@ -1,0 +1,291 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Moductus · Finanças · relatórios</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;600&amp;family=Geist+Mono:wght@400;600&amp;family=Instrument+Sans:wght@400;600&amp;family=JetBrains+Mono:wght@400;600&amp;family=Onest:wght@400;600&amp;family=IBM+Plex+Mono:wght@400;600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:inherit}a:hover{color:inherit}
+button{font:inherit;cursor:pointer}
+input,textarea{font:inherit}
+input::placeholder,textarea::placeholder{color:inherit;opacity:0.7}
+@keyframes corre{0%{transform:translateX(-100%)}100%{transform:translateX(250%)}}
+</style>
+</helmet>
+<div style="width: 2920px; height: 900px; position: relative; overflow: hidden; background: {{t.paredeFundo}}; font-family: {{t.fonte}}; color: {{t.texto}}; font-size: 13px; line-height: 1.45">
+<sc-if value="{{t.vidro}}" hint-placeholder-val="{{ false }}">
+<div style="position: absolute; left: -120px; top: 80px; width: 720px; height: 720px; border-radius: 360px; background: #2C3A5C"></div>
+<div style="position: absolute; left: 520px; top: -260px; width: 640px; height: 640px; border-radius: 320px; background: #3A2F52"></div>
+<div style="position: absolute; right: -160px; bottom: -220px; width: 760px; height: 760px; border-radius: 380px; background: #1F3B44"></div>
+</sc-if>
+<div style="position: absolute; left: 0; top: 0; width: 1440px; height: 900px"><div style="position: absolute; inset: 20px; display: flex; flex-direction: column; background: {{t.janela}}; backdrop-filter: {{t.desfoque}}; border: 1px solid {{t.borda}}; border-radius: {{t.raioJanela}}; overflow: hidden; box-shadow: {{t.sombra}}">
+<div style="height: 40px; flex: none; display: flex; align-items: center; justify-content: space-between; padding: 0 8px 0 16px; border-bottom: 1px solid {{t.borda}}">
+<div style="display: flex; align-items: center; gap: 10px; font-size: 12px; color: {{t.texto3}}"><div style="width: 16px; height: 16px; position: relative; font-size: 16px; color: {{t.destaque}}; flex: none"><div style="position: absolute; left: 0.24em; top: 0.04em; bottom: 0.04em; width: 0.15em; border-radius: 0.075em; background: currentColor"></div><div style="position: absolute; left: 0.5em; top: 0.08em; width: 0.32em; height: 0.32em; border-radius: 0.16em; background: currentColor"></div></div><span>Moductus</span></div>
+<div style="display: flex; gap: 2px; color: {{t.texto3}}">
+<button aria-label="Minimizar" style="width: 40px; height: 30px; border: 0; background: transparent; color: inherit; display: flex; align-items: center; justify-content: center"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M4 12h16"></path></svg></button>
+<button aria-label="Maximizar" style="width: 40px; height: 30px; border: 0; background: transparent; color: inherit; display: flex; align-items: center; justify-content: center"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M5 5h14v14H5z"></path></svg></button>
+<button aria-label="Fechar" style="width: 40px; height: 30px; border: 0; background: transparent; color: inherit; display: flex; align-items: center; justify-content: center"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button>
+</div>
+</div>
+<div style="flex: 1; min-height: 0; display: flex">
+<nav aria-label="Áreas" style="width: 232px; flex: none; border-right: 1px solid {{t.borda}}; background: {{t.lateral}}; padding: 14px 10px; box-sizing: border-box; display: flex; flex-direction: column; gap: 2px">
+<div style="display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 10px; margin-bottom: 10px; border-radius: {{t.raioControle}}; border: 1px solid {{t.borda}}; background: {{t.campo}}; color: {{t.texto3}}">
+<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-3.5-3.5"></path></svg>
+<span style="flex: 1">Buscar</span>
+<span style="{{s.atalho}}">Ctrl K</span>
+</div>
+<sc-for list="{{nav}}" as="n" hint-placeholder-count="12">
+<a href="#" style="{{n.estilo}}">
+<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{n.d}}"></path></svg>
+<span style="flex: 1">{{n.nome}}</span>
+<sc-if value="{{n.temContagem}}" hint-placeholder-val="{{ false }}"><span style="font-family: {{t.mono}}; font-size: 11px; color: {{t.texto3}}">{{n.contagem}}</span></sc-if>
+</a>
+</sc-for>
+</nav>
+<main style="flex: 1; min-width: 0; box-sizing: border-box; display: flex; flex-direction: column; overflow: hidden; flex-direction: row; padding: 0">
+<div style="width: 210px; flex: none; border-right: 1px solid {{t.borda}}; padding: 22px 12px; box-sizing: border-box; display: flex; flex-direction: column; gap: 2px">
+<h2 style="{{s.h2}}; padding: 0 10px 12px">Finanças</h2>
+<sc-for list="{{sub}}" as="x" hint-placeholder-count="10">
+<sc-if value="{{x.titulo}}" hint-placeholder-val="{{ false }}"><div style="padding: 14px 10px 4px; {{s.rot}}">{{x.nome}}</div></sc-if>
+<sc-if value="{{x.item}}" hint-placeholder-val="{{ true }}"><a href="#" style="{{x.estilo}}"><span style="flex: 1">{{x.nome}}</span><span style="{{x.nEstilo}}">{{x.n}}</span></a></sc-if>
+</sc-for>
+</div>
+<div style="flex: 1; min-width: 0; padding: 22px 32px 18px 32px; box-sizing: border-box; display: flex; flex-direction: column; gap: 12px">
+<div style="display: flex; align-items: flex-end; justify-content: space-between; gap: 16px"><div style="display: flex; flex-direction: column; gap: 4px; min-width: 0"><span style="{{s.rot}}">Finanças · para onde foi o dinheiro</span><h1 style="{{s.h1}}">Relatórios</h1></div><div style="display: flex; gap: 8px; align-items: center"><button aria-label="Mês anterior" style="{{s.btnP}}">‹</button><span style="font-size: 13px; font-weight: 600; padding: 0 4px">Novembro 2026</span><button aria-label="Próximo mês" style="{{s.btnP}}">›</button></div></div>
+<section aria-label="Quanto gastei com" style="{{s.cartao}}; padding: 12px 14px; display: flex; flex-direction: column; gap: 10px">
+<div style="display: flex; align-items: flex-end; gap: 10px">
+<div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px"><label for="quanto-com" style="{{s.rot}}">Quanto gastei com</label><div style="{{s.campo}}"><span aria-hidden="true" style="display: flex; flex: none; color: {{t.texto3}}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-3.5-3.5"></path></svg></span><input id="quanto-com" value="mercado" style="flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: {{t.texto}}; padding: 0"></div></div>
+<div style="display: flex; flex-direction: column; gap: 4px"><span style="{{s.rot}}">Procurar em</span><div role="radiogroup" aria-label="Procurar em" style="display: flex; gap: 2px; padding: 3px; border-radius: {{t.raioControle}}; background: {{t.chip}}"><sc-for list="{{porQ}}" as="x" hint-placeholder-count="2"><button role="radio" aria-checked="{{x.on}}" style="{{x.estilo}}">{{x.nome}}</button></sc-for></div></div>
+<div style="display: flex; flex-direction: column; gap: 4px; min-width: 0; width: 170px"><label for="periodo-q" style="{{s.rot}}">Período</label><button id="periodo-q" style="{{s.campo}}; width: 100%; justify-content: flex-start; text-align: left"><span style="flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">Outubro 2026</span><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true" style="flex: none"><path d="M6 9l6 6 6-6"></path></svg></button></div>
+</div>
+<div style="display: flex; align-items: baseline; gap: 12px; padding-top: 10px; border-top: 1px solid {{t.borda}}"><span style="font-family: {{t.mono}}; font-size: 22px; letter-spacing: -0.02em; white-space: nowrap">R$ 847,30</span><span style="font-size: 12px; color: {{t.texto2}}; min-width: 0; text-wrap: pretty">com Casa › Mercado em outubro, em 11 lançamentos. Em setembro, R$ 801,15.</span><button style="{{s.btnP}}; margin-left: auto">Ver os 11</button></div>
+</section>
+<div style="flex: 1; min-height: 0; display: flex; gap: 24px">
+<section aria-label="Novembro por categoria" style="flex: 1; min-width: 0; display: flex; flex-direction: column">
+<div style="display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 0 10px 8px"><h2 style="{{s.h3}}">Novembro por categoria</h2><span style="{{s.rot}}">até o dia 21, contra o mesmo ponto de ago, set e out</span></div>
+<div style="display: grid; grid-template-columns: minmax(0, 1fr) 112px 92px 100px 92px; gap: 14px; padding: 0 10px 6px; border-bottom: 1px solid {{t.borda}}; {{s.rot}}"><span>Categoria</span><span>Do mês</span><span style="text-align: right">Até dia 21</span><span style="text-align: right">Média</span><span style="text-align: right">Diferença</span></div>
+<sc-for list="{{cat}}" as="x" hint-placeholder-count="10">
+<div style="{{x.estilo}}">
+<span style="display: flex; align-items: center; gap: 8px; min-width: 0; {{x.nomePad}}"><span style="{{x.cor}}"></span><sc-if value="{{x.semCat}}" hint-placeholder-val="{{ false }}"><span style="{{pendente}}">sem categoria</span></sc-if><sc-if value="{{x.comCat}}" hint-placeholder-val="{{ true }}"><span style="{{x.nomeEstilo}}">{{x.nome}}</span></sc-if></span>
+<span style="display: flex; align-items: center; gap: 8px; min-width: 0"><span style="{{s.trilho}}; flex: 1"><span style="{{x.barra}}; display: block"></span></span><span style="{{s.meta}}; width: 30px; text-align: right">{{x.pct}}</span></span>
+<span style="{{x.novEstilo}}">{{x.nov}}</span>
+<span style="{{s.num}}; text-align: right; white-space: nowrap">{{x.media}}</span>
+<span style="{{x.difEstilo}}">{{x.dif}}</span>
+</div>
+</sc-for>
+<div style="display: grid; grid-template-columns: minmax(0, 1fr) 112px 92px 100px 92px; gap: 14px; align-items: center; min-height: 38px; padding: 0 10px; font-size: 13px"><span style="font-weight: 600">Total</span><span></span><span style="font-family: {{t.mono}}; text-align: right; white-space: nowrap">R$ 4.318,62</span><span style="{{s.num}}; text-align: right; white-space: nowrap">R$ 4.063,00</span><span style="font-family: {{t.mono}}; font-size: 12px; text-align: right; white-space: nowrap">+ R$ 255,62</span></div>
+<span style="padding: 2px 10px 0; {{s.rot}}; text-wrap: pretty">Mais Educação, Presentes e Pets: R$ 121,00, contra R$ 107,67 de média. Transferências e pagamento de fatura ficam de fora.</span>
+</section>
+<section aria-label="Saídas por mês" style="width: 264px; flex: none; display: flex; flex-direction: column; gap: 10px">
+<div style="display: flex; align-items: baseline; justify-content: space-between; gap: 8px"><h2 style="{{s.h3}}">Saídas por mês</h2><span style="{{s.rot}}">meses inteiros</span></div>
+<div role="img" aria-label="Saídas por mês: agosto R$ 4.611,20, setembro R$ 5.034,85, outubro R$ 4.902,30, novembro R$ 4.318,62 até o dia 21 e R$ 59,90 previstos" style="{{s.cartao}}; padding: 12px 12px 10px; display: flex; gap: 8px; height: 198px">
+<sc-for list="{{meses}}" as="m" hint-placeholder-count="4"><div style="flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 6px">
+<span style="{{m.valorEstilo}}">{{m.valor}}</span>
+<div style="width: 34px; display: flex; flex-direction: column"><sc-if value="{{m.temPrev}}" hint-placeholder-val="{{ false }}"><div style="{{m.prev}}"></div></sc-if><div style="{{m.barra}}"></div></div>
+<span style="{{m.mesEstilo}}">{{m.mes}}</span>
+</div></sc-for>
+</div>
+<div style="display: flex; flex-direction: column; gap: 4px; {{s.rot}}"><span style="display: flex; align-items: center; gap: 8px"><span style="{{legLancado}}"></span>lançado</span><span style="display: flex; align-items: center; gap: 8px"><span style="{{legPrev}}"></span>previsto: Celular, R$ 59,90</span></div>
+<div style="display: flex; flex-direction: column"><sc-for list="{{sobras}}" as="b" hint-placeholder-count="4"><div style="display: flex; justify-content: space-between; gap: 8px; padding: 5px 0; border-bottom: 1px solid {{t.borda}}; font-size: 12px"><span style="color: {{t.texto2}}">{{b.mes}}</span><span style="{{s.num}}">{{b.valor}}</span></div></sc-for></div>
+<div style="flex: 1"></div>
+<div style="display: flex; gap: 10px; align-items: flex-start"><span style="flex: none; width: 24px; height: 24px; display: flex"><dc-import name="Personagem" agente="tula" estado="descansando" modo="cabeca" tamanho="{{ 24 }}" hint-size="24px,24px"></dc-import></span><div style="display: flex; flex-direction: column; gap: 2px; padding-top: 2px; min-width: 0"><span style="font-size: 12px; font-weight: 600; color: {{ag.tula}}">Tula</span><span style="color: {{t.texto2}}; text-wrap: pretty">Novembro está R$ 255,62 acima da média até o dia 21. R$ 177,50 disso são 4 lançamentos ainda sem categoria.</span></div></div>
+<button style="{{s.btn}}; align-self: flex-start; margin-left: 34px">Revisar os 4</button>
+</section>
+</div>
+</div>
+
+</main>
+</div>
+</div>
+</div><div style="position: absolute; left: 1480px; top: 40px; width: 440px; display: flex; flex-direction: column; gap: 12px"><div style="display: flex; flex-direction: column; gap: 2px; padding: 0 4px; min-height: 52px; box-sizing: border-box"><span style="font-size: 13px; font-weight: 600">Quanto gastei com, por texto</span><span style="font-size: 12px; color: {{t.texto2}}; text-wrap: pretty">Procura no texto da descrição, num período livre. O total, por mês e linha a linha.</span></div><aside aria-label="Quanto gastei, por texto" style="width: 440px; height: 724px; background: {{t.janela}}; backdrop-filter: {{t.desfoque}}; border: 1px solid {{t.bordaForte}}; border-radius: {{t.raioJanela}}; box-shadow: {{t.sombra}}; padding: 20px 24px; box-sizing: border-box; display: flex; flex-direction: column; gap: 12px; overflow: hidden"><div style="display: flex; align-items: center; gap: 8px; min-height: 26px"><span style="flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; {{s.rot}}">Relatórios · quanto gastei com</span><button aria-label="Fechar o detalhe" style="{{s.btnG}}; height: 26px"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button></div>
+<div style="display: flex; flex-direction: column; gap: 4px"><label for="texto-q" style="{{s.rot}}">Quanto gastei com</label><div style="{{s.campo}}"><span aria-hidden="true" style="display: flex; flex: none; color: {{t.texto3}}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-3.5-3.5"></path></svg></span><input id="texto-q" value="pizzaria" style="flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: {{t.texto}}; padding: 0"></div></div>
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 12px"><div style="display: flex; flex-direction: column; gap: 4px; min-width: 0; "><label for="em-texto-q" style="{{s.rot}}">Procurar em</label><button id="em-texto-q" style="{{s.campo}}; width: 100%; justify-content: flex-start; text-align: left"><span style="flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">Texto da descrição</span><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true" style="flex: none"><path d="M6 9l6 6 6-6"></path></svg></button></div><div style="display: flex; flex-direction: column; gap: 4px; min-width: 0; "><label for="periodo-texto-q" style="{{s.rot}}">Período</label><button id="periodo-texto-q" style="{{s.campo}}; width: 100%; justify-content: flex-start; text-align: left"><span style="flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">1 ago a 21 nov</span><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true" style="flex: none"><path d="M6 9l6 6 6-6"></path></svg></button></div></div>
+<div style="display: flex; flex-direction: column; gap: 2px; padding-top: 4px"><span style="font-family: {{t.mono}}; font-size: 30px; letter-spacing: -0.02em">R$ 286,40</span><span style="font-size: 12px; color: {{t.texto2}}; text-wrap: pretty">em 7 lançamentos com "pizzaria" na descrição, todos em Restaurantes.</span></div>
+<section aria-label="Por mês" style="{{s.cartao}}; padding: 12px; display: flex; flex-direction: column; gap: 8px">
+<span style="{{s.rot}}">Por mês</span>
+<sc-for list="{{pizMes}}" as="h" hint-placeholder-count="4"><div style="display: grid; grid-template-columns: 72px minmax(0, 1fr) 76px; gap: 10px; align-items: center; font-size: 12px"><span style="color: {{t.texto2}}">{{h.mes}}</span><span style="{{s.trilho}}"><span style="{{h.barra}}; display: block"></span></span><span style="{{s.num}}; text-align: right">{{h.valor}}</span></div></sc-for>
+</section>
+<div style="display: flex; flex-direction: column"><span style="{{s.rot}}; padding-bottom: 4px">Lançamentos</span><sc-for list="{{piz}}" as="p" hint-placeholder-count="7"><div style="display: grid; grid-template-columns: 44px minmax(0, 1fr) 70px; gap: 10px; padding: 5px 0; border-bottom: 1px solid {{t.borda}}; font-size: 12px"><span style="{{s.meta}}">{{p.data}}</span><span style="min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{p.desc}}</span><span style="{{s.num}}; text-align: right">{{p.valor}}</span></div></sc-for></div>
+<div style="flex: 1"></div>
+<span style="{{s.rot}}; text-wrap: pretty">A Tula responde a mesma pergunta na conversa, com a mesma conta.</span>
+</aside></div><div style="position: absolute; left: 1960px; top: 40px; width: 440px; display: flex; flex-direction: column; gap: 12px"><div style="display: flex; flex-direction: column; gap: 2px; padding: 0 4px; min-height: 52px; box-sizing: border-box"><span style="font-size: 13px; font-weight: 600">Uma categoria em 4 meses</span><span style="font-size: 12px; color: {{t.texto2}}; text-wrap: pretty">Clicar numa categoria abre os meses inteiros, o limite e onde o dinheiro foi.</span></div><aside aria-label="Uma categoria" style="width: 440px; height: 600px; background: {{t.janela}}; backdrop-filter: {{t.desfoque}}; border: 1px solid {{t.bordaForte}}; border-radius: {{t.raioJanela}}; box-shadow: {{t.sombra}}; padding: 20px 24px; box-sizing: border-box; display: flex; flex-direction: column; gap: 12px; overflow: hidden"><div style="display: flex; align-items: center; gap: 8px; min-height: 26px"><span style="flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; {{s.rot}}">Relatórios · Casa › Mercado</span><button aria-label="Fechar o detalhe" style="{{s.btnG}}; height: 26px"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button></div>
+<div style="display: flex; flex-direction: column; gap: 4px"><span style="font-size: 22px; font-weight: 600; letter-spacing: -0.02em">Casa › Mercado</span><span style="{{s.rot}}">meses inteiros · novembro até o dia 21</span></div>
+<section aria-label="Mercado por mês" style="{{s.cartao}}; padding: 12px; display: flex; flex-direction: column; gap: 8px">
+<sc-for list="{{merMes}}" as="h" hint-placeholder-count="4"><div style="display: grid; grid-template-columns: 72px minmax(0, 1fr) 84px; gap: 10px; align-items: center; font-size: 12px"><span style="color: {{t.texto2}}">{{h.mes}}</span><span style="{{s.trilho}}"><span style="{{h.barra}}; display: block"></span></span><span style="{{s.num}}; text-align: right">{{h.valor}}</span></div></sc-for>
+<span style="{{s.rot}}; text-wrap: pretty">Limite de R$ 600,00 por mês. Média de R$ 808,42 em ago, set e out.</span>
+</section>
+<div style="display: flex; flex-direction: column"><span style="{{s.rot}}; padding-bottom: 4px">Onde, em outubro</span><sc-for list="{{onde}}" as="o" hint-placeholder-count="3"><div style="display: flex; justify-content: space-between; gap: 8px; padding: 6px 0; border-bottom: 1px solid {{t.borda}}; font-size: 12px"><span>{{o.nome}}</span><span style="display: flex; gap: 12px"><span style="{{s.rot}}">{{o.n}}</span><span style="{{s.num}}">{{o.valor}}</span></span></div></sc-for></div>
+<div style="display: flex; gap: 10px; align-items: flex-start"><span style="flex: none; width: 24px; height: 24px; display: flex"><dc-import name="Personagem" agente="tula" estado="descansando" modo="cabeca" tamanho="{{ 24 }}" hint-size="24px,24px"></dc-import></span><div style="display: flex; flex-direction: column; gap: 2px; padding-top: 2px; min-width: 0"><span style="font-size: 12px; font-weight: 600; color: {{ag.tula}}">Tula</span><span style="color: {{t.texto2}}; text-wrap: pretty">Mercado passou do limite de R$ 600 nos 3 últimos meses inteiros, com média de R$ 808,42.</span></div></div>
+<div style="display: flex; gap: 8px"><button style="{{s.btn}}">Mudar o limite</button><button style="{{s.btnG}}">Ver os lançamentos</button></div>
+<div style="flex: 1"></div>
+</aside></div><div style="position: absolute; left: 2440px; top: 40px; width: 440px; display: flex; flex-direction: column; gap: 12px"><div style="display: flex; flex-direction: column; gap: 2px; padding: 0 4px; min-height: 52px; box-sizing: border-box"><span style="font-size: 13px; font-weight: 600">Com menos de 3 meses</span><span style="font-size: 12px; color: {{t.texto2}}; text-wrap: pretty">Sem 3 meses de dados, o relatório mostra só o mês e diz o que falta para comparar.</span></div><aside aria-label="Relatório do primeiro mês" style="width: 440px; height: 520px; background: {{t.janela}}; backdrop-filter: {{t.desfoque}}; border: 1px solid {{t.bordaForte}}; border-radius: {{t.raioJanela}}; box-shadow: {{t.sombra}}; padding: 20px 24px; box-sizing: border-box; display: flex; flex-direction: column; gap: 12px; overflow: hidden"><div style="display: flex; align-items: center; gap: 8px; min-height: 26px"><span style="flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; {{s.rot}}">Relatórios · primeiro mês</span><button aria-label="Fechar o detalhe" style="{{s.btnG}}; height: 26px"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button></div>
+<div style="display: flex; flex-direction: column; gap: 6px"><span style="font-weight: 600">Novembro por categoria</span><span style="{{s.rot}}">até o dia 21</span></div>
+<sc-for list="{{poucoCat}}" as="x" hint-placeholder-count="4"><div style="display: grid; grid-template-columns: minmax(0, 1fr) 110px 84px; gap: 10px; align-items: center; font-size: 12px; padding: 4px 0"><span style="display: flex; align-items: center; gap: 8px"><span style="{{x.cor}}"></span>{{x.nome}}</span><span style="{{s.trilho}}"><span style="{{x.barra}}; display: block"></span></span><span style="{{s.num}}; text-align: right">{{x.valor}}</span></div></sc-for>
+<div style="display: flex; flex-direction: column; gap: 6px; padding: 12px; border-radius: {{t.raioControle}}; border: 1px dashed {{t.bordaForte}}"><span style="font-size: 12px; font-weight: 600">Comparação com os meses anteriores</span><span style="{{s.rot}}; text-wrap: pretty">Aparece quando houver 3 meses de lançamentos. Hoje há 20 dias, desde seg 2 nov.</span><button style="{{s.btnP}}; align-self: flex-start">Importar extratos antigos</button></div>
+<span style="{{s.rot}}; text-wrap: pretty">Com o extrato de agosto a outubro, a comparação aparece na hora.</span>
+<div style="flex: 1"></div>
+</aside></div></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"tema": {"editor": "enum", "options": ["Grafite", "Papel", "Vidro"], "default": "Vidro"}, "$preview": {"width": 2920, "height": 900}}'>
+class Component extends DCLogic {
+  renderVals() {
+    var TEMA_PADRAO = 'Vidro';
+    var NAV_ATIVO = 'financas';
+    var self = this;
+
+    var TEMAS = {
+      Grafite: {
+        paredeFundo: '#191B1F', janelaFantasma: '#141619', linhaFantasma: '#1E2125', painel: '#131417', janela: '#111214', lateral: '#0D0E10', cartao: '#16181B', elevada: '#1A1C20', campo: '#0F1012', chip: 'rgba(255,255,255,0.06)', trilho: 'rgba(255,255,255,0.08)',
+        borda: 'rgba(255,255,255,0.07)', bordaForte: 'rgba(255,255,255,0.14)', ativo: 'rgba(255,255,255,0.08)',
+        texto: '#E8E9EB', texto2: '#B5B8BD', texto3: '#8C9097', apagado: '#6F737A',
+        destaque: '#E8E9EB', sobreDestaque: '#0D0E10', sucesso: '#7FB89E', aviso: '#E3B262', perigo: '#E5787A',
+        raioJanela: '10px', raioPainel: '12px', raioCartao: '10px', raioControle: '8px', raioBotao: '8px', raioCaixa: '4px',
+        fonte: "'Geist', 'Segoe UI', system-ui, sans-serif", mono: "'Geist Mono', Consolas, monospace",
+        desfoque: 'none', sombra: '0 24px 64px rgba(0,0,0,0.45)', sombraPainel: '0 24px 48px rgba(0,0,0,0.45)', vidro: false, claro: false, painelEsq: '76px'
+      },
+      Papel: {
+        paredeFundo: '#E3E1DC', janelaFantasma: '#F1F0EC', linhaFantasma: '#E6E4DF', painel: '#FFFFFF', janela: '#FFFFFF', lateral: '#F6F5F2', cartao: '#FFFFFF', elevada: '#F6F5F2', campo: '#FFFFFF', chip: '#EFEEEA', trilho: '#E6E4DF',
+        borda: 'rgba(20,20,19,0.08)', bordaForte: 'rgba(20,20,19,0.16)', ativo: '#EAE8E3',
+        texto: '#1A1A18', texto2: '#3E3D39', texto3: '#6B6A64', apagado: '#8A8983',
+        destaque: '#1A1A18', sobreDestaque: '#FBFAF8', sucesso: '#2F7A52', aviso: '#B5761A', perigo: '#B4443C',
+        raioJanela: '14px', raioPainel: '16px', raioCartao: '14px', raioControle: '10px', raioBotao: '17px', raioCaixa: '8px',
+        fonte: "'Instrument Sans', 'Segoe UI', system-ui, sans-serif", mono: "'JetBrains Mono', Consolas, monospace",
+        desfoque: 'none', sombra: '0 24px 64px rgba(40,36,28,0.16)', sombraPainel: '0 16px 40px rgba(40,36,28,0.12)', vidro: false, claro: true, painelEsq: '88px'
+      },
+      Vidro: {
+        paredeFundo: '#161B26', janelaFantasma: 'rgba(18,21,29,0.82)', linhaFantasma: '#222733', painel: 'rgba(22,25,34,0.66)', janela: 'rgba(18,21,29,0.62)', lateral: 'rgba(0,0,0,0.16)', cartao: 'rgba(255,255,255,0.05)', elevada: 'rgba(255,255,255,0.07)', campo: 'rgba(0,0,0,0.18)', chip: 'rgba(255,255,255,0.08)', trilho: 'rgba(255,255,255,0.10)',
+        borda: 'rgba(255,255,255,0.09)', bordaForte: 'rgba(255,255,255,0.18)', ativo: 'rgba(255,255,255,0.10)',
+        texto: '#EEF0F6', texto2: '#C4C9D4', texto3: '#9AA1B1', apagado: '#7C8394',
+        destaque: '#A3B5FF', sobreDestaque: '#10131C', sucesso: '#7CCBA2', aviso: '#E8B86A', perigo: '#F08A8A',
+        raioJanela: '16px', raioPainel: '18px', raioCartao: '14px', raioControle: '10px', raioBotao: '10px', raioCaixa: '5px',
+        fonte: "'Onest', 'Segoe UI', system-ui, sans-serif", mono: "'IBM Plex Mono', Consolas, monospace",
+        desfoque: 'blur(40px) saturate(140%)', sombra: '0 24px 64px rgba(0,0,0,0.35)', sombraPainel: 'none', vidro: true, claro: false, painelEsq: '88px'
+      }
+    };
+    var nome = (this.state && this.state.tema) || this.props.tema || TEMA_PADRAO;
+    if (!TEMAS[nome]) nome = 'Grafite';
+    var t = TEMAS[nome];
+    var ag = t.claro
+      ? { alba: '#9A6A1E', tula: '#2F7A52', faina: '#A34E2E', nuno: '#3F64A8' }
+      : { alba: '#D9A55A', tula: '#6FAE8C', faina: '#D2805E', nuno: '#7C9CD6' };
+    var btnBase = 'height: 32px; padding: 0 14px; border-radius: ' + t.raioBotao + '; font-size: 12px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; white-space: nowrap; flex: none; ';
+    var s = {
+      btn: btnBase + 'border: 1px solid ' + t.bordaForte + '; background: transparent; color: ' + t.texto + ';',
+      btnPri: btnBase + 'border: 0; background: ' + t.destaque + '; color: ' + t.sobreDestaque + '; font-weight: 600;',
+      btnG: btnBase + 'border: 0; background: transparent; color: ' + t.texto3 + '; padding: 0 8px;',
+      btnP: 'height: 26px; padding: 0 10px; border-radius: ' + t.raioBotao + '; font-size: 12px; border: 1px solid ' + t.bordaForte + '; background: transparent; color: ' + t.texto + '; white-space: nowrap; flex: none;',
+      btnPPri: 'height: 26px; padding: 0 10px; border-radius: ' + t.raioBotao + '; font-size: 12px; border: 0; background: ' + t.destaque + '; color: ' + t.sobreDestaque + '; font-weight: 600; white-space: nowrap; flex: none;',
+      cartao: 'background: ' + t.cartao + '; border: 1px solid ' + t.borda + '; border-radius: ' + t.raioCartao + '; padding: 14px; box-sizing: border-box;',
+      elevada: 'background: ' + t.elevada + '; border: 1px solid ' + t.bordaForte + '; border-radius: ' + t.raioCartao + '; padding: 14px; box-sizing: border-box;',
+      linha: 'border-bottom: 1px solid ' + t.borda + ';',
+      rot: 'font-size: 12px; color: ' + t.texto3,
+      meta: 'font-family: ' + t.mono + '; font-size: 11px; color: ' + t.texto3 + ';',
+      num: 'font-family: ' + t.mono + '; font-size: 12px; color: ' + t.texto2 + ';',
+      atalho: 'font-family: ' + t.mono + '; font-size: 11px; padding: 1px 5px; border-radius: 4px; background: ' + t.chip + '; color: ' + t.texto2 + ';',
+      codigo: 'font-family: ' + t.mono + '; font-size: 11px; padding: 1px 5px; border-radius: 4px; background: ' + t.chip + '; color: ' + t.texto + ';',
+      campo: 'height: 34px; padding: 0 10px; border-radius: ' + t.raioControle + '; border: 1px solid ' + t.bordaForte + '; background: ' + t.campo + '; color: ' + t.texto + '; display: flex; align-items: center; gap: 8px; box-sizing: border-box;',
+      trilho: 'height: 4px; border-radius: 2px; background: ' + t.trilho + '; overflow: hidden;',
+      h1: 'margin: 0; font-size: 26px; font-weight: 600; letter-spacing: -0.02em;',
+      h2: 'margin: 0; font-size: 18px; font-weight: 600; letter-spacing: -0.01em;',
+      h3: 'margin: 0; font-size: 14px; font-weight: 600;'
+    };
+    var barra = function (pct, cor, alt) { var h = alt || 4; return 'width: ' + pct + '%; height: ' + h + 'px; border-radius: ' + (h / 2) + 'px; background: ' + (cor || t.destaque) + ';'; };
+    var pill = function (cor) { return 'font-size: 11px; padding: 1px 7px; border-radius: 10px; border: 1px solid ' + t.borda + '; color: ' + cor + '; white-space: nowrap;'; };
+    var ponto = function (cor) { return 'width: 8px; height: 8px; border-radius: 4px; flex: none; background: ' + cor + ';'; };
+    var caixa = function (feita) { return 'width: 16px; height: 16px; border-radius: ' + t.raioCaixa + '; box-sizing: border-box; flex: none; ' + (feita ? 'background: ' + t.apagado + '; border: 1px solid ' + t.apagado + ';' : 'border: 1.5px solid ' + t.apagado + ';'); };
+    var marcada = function () { var svg = "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path d='M5 12.5l4.5 4.5L19 7.5' fill='none' stroke='" + t.sobreDestaque + "' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/></svg>"; return 'width: 16px; height: 16px; border-radius: ' + t.raioCaixa + '; box-sizing: border-box; flex: none; background: ' + t.destaque + ' url(data:image/svg+xml,' + encodeURIComponent(svg).replace(/'/g, '%27') + ') center / 12px no-repeat;'; };
+    var radio = function (on) { return 'width: 16px; height: 16px; border-radius: 8px; box-sizing: border-box; flex: none; ' + (on ? 'border: 5px solid ' + t.destaque + ';' : 'border: 1.5px solid ' + t.apagado + ';'); };
+    var chave = function (on) { return 'width: 32px; height: 18px; border-radius: 9px; flex: none; position: relative; box-sizing: border-box; ' + (on ? 'background: ' + t.destaque + ';' : 'background: ' + t.trilho + '; border: 1px solid ' + t.bordaForte + ';'); };
+    var chaveBola = function (on) { return 'position: absolute; top: ' + (on ? 3 : 2) + 'px; ' + (on ? 'right: 3px;' : 'left: 2px;') + ' width: 12px; height: 12px; border-radius: 6px; background: ' + (on ? t.sobreDestaque : t.apagado) + ';'; };
+    var segmento = function (on) { return 'height: 28px; padding: 0 12px; border: 0; border-radius: 6px; font-size: 12px; white-space: nowrap; ' + (on ? 'background: ' + (t.claro ? '#FFFFFF' : t.elevada) + '; color: ' + t.texto + '; font-weight: 600; box-shadow: 0 1px 2px rgba(0,0,0,0.12);' : 'background: transparent; color: ' + t.texto3 + ';'); };
+    var item = 'display: flex; align-items: center; gap: 10px; height: 32px; padding: 0 10px; border-radius: ' + t.raioControle + '; text-decoration: none; font-size: 13px; ';
+    var nav = [
+      { id: 'inicio', nome: 'Início', d: 'M3 10.5L12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z' },
+      { id: 'agentes', nome: 'Agentes', d: 'M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z' },
+      { id: 'sessoes', nome: 'Sessões de IA', d: 'M4 17l6-6-6-6M12 19h8', contagem: '3' },
+      { id: 'tarefas', nome: 'Tarefas', d: 'M9 11l3 3L22 4M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11', contagem: '7' },
+      { id: 'foco', nome: 'Foco', d: 'M10 2h4M12 14l3-3M12 22a8 8 0 1 0 0-16 8 8 0 0 0 0 16z' },
+      { id: 'financas', nome: 'Finanças', d: 'M19 7V5a2 2 0 0 0-2-2H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4' },
+      { id: 'dev', nome: 'Dev', d: 'M6 9v12M18 15V9a3 3 0 0 0-3-3h-4M14 3l-3 3 3 3M9 6a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM21 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0z', contagem: '2' },
+      { id: 'notas', nome: 'Notas', d: 'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M16 13H8M16 17H8' },
+      { id: 'arquivos', nome: 'Arquivos', d: 'M22 12h-6l-2 3h-4l-2-3H2M5.45 5.11L2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z' },
+      { id: 'memoria', nome: 'Memória', d: 'M12 3a9 9 0 1 0 9 9M12 7v5l3 3M21 3v6h-6' },
+      { id: 'ferramentas', nome: 'Ferramentas', d: 'M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-.6-.6-2.4z' },
+      { id: 'config', nome: 'Configurações', d: 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM4 12h2M18 12h2M12 4v2M12 18v2M6.3 6.3l1.4 1.4M16.3 16.3l1.4 1.4M6.3 17.7l1.4-1.4M16.3 7.7l1.4-1.4' }
+    ].map(function (n) {
+      var on = n.id === NAV_ATIVO;
+      return Object.assign({}, n, { estilo: item + (on ? 'background: ' + t.ativo + '; color: ' + t.texto + '; font-weight: 600;' : 'background: transparent; color: ' + t.texto2 + ';'), temContagem: !!n.contagem });
+    });
+    var R = function (o) { return Object.assign({ t: t, s: s, nome: nome, nav: nav, ag: ag }, o || {}); };
+
+var COLS_R = 'minmax(0, 1fr) 112px 92px 100px 92px';
+    var SUB_ATIVO = 'Relatórios';
+    var sub = [['Visão do mês'], ['Lançamentos'], ['Contas e cartões'], ['Orçamento'], ['Categorias e regras'], ['Dívidas e planos'], ['Recorrentes'], ['Relatórios'], 'Trazer', ['Importar extrato'], ['Comprovante']].map(function (x) {
+      if (typeof x === 'string') return { titulo: true, item: false, nome: x };
+      var on = x[0] === SUB_ATIVO;
+      return { titulo: false, item: true, nome: x[0], n: x[1] || '', nEstilo: 'font-family: ' + t.mono + '; font-size: 11px; color: ' + t.texto3 + ';',
+        estilo: 'display: flex; align-items: center; height: 32px; padding: 0 10px; border-radius: ' + t.raioControle + '; text-decoration: none; ' + (on ? 'background: ' + t.ativo + '; font-weight: 600; color: ' + t.texto + ';' : 'color: ' + t.texto2 + ';') };
+    });
+    var pendente = 'font-size: 12px; padding: 1px 8px; border-radius: 10px; border: 1px dashed ' + t.aviso + '; color: ' + t.aviso + '; white-space: nowrap;';
+    var parc = 'font-family: ' + t.mono + '; font-size: 11px; padding: 0 6px; border-radius: 4px; background: ' + t.chip + '; color: ' + t.texto2 + '; flex: none;';
+    var stat = function (cor) { return 'display: inline-flex; align-items: center; gap: 6px; font-size: 12px; white-space: nowrap; color: ' + cor + ';'; };
+
+    var br = function (v) { return 'R$ ' + Math.abs(v).toFixed(2).replace('.', ',').replace(/\B(?=(\d{3})+(?!\d))/g, '.'); };
+    var TOTAL = 4318.62;
+    var RC = function (nome, nov, media, cor, ex) {
+      ex = ex || {};
+      var d = Math.round((nov - media) * 100) / 100, pct = Math.round(nov / TOTAL * 100);
+      return { nome: nome, semCat: !!ex.semCat, comCat: !ex.semCat, nov: br(nov), media: br(media), pct: pct + '%',
+        dif: Math.abs(d) < 0.005 ? 'igual' : (d > 0 ? '+ ' : '− ') + br(d),
+        barra: barra(Math.max(1, Math.round(nov / 2820 * 100)), ex.filha || ex.semCat ? t.apagado : t.destaque),
+        cor: 'width: 10px; height: 10px; border-radius: 3px; flex: none; background: ' + cor + ';' + (ex.filha ? ' opacity: 0;' : ''),
+        nomePad: ex.filha ? 'padding-left: 18px;' : '', nomeEstilo: 'white-space: nowrap; overflow: hidden; text-overflow: ellipsis; ' + (ex.pai ? 'font-weight: 600;' : '') + (ex.filha ? 'color: ' + t.texto2 + ';' : ''),
+        novEstilo: 'font-family: ' + t.mono + '; font-size: 12px; text-align: right; white-space: nowrap; color: ' + (ex.filha ? t.texto2 : t.texto) + ';',
+        difEstilo: 'font-family: ' + t.mono + '; font-size: 12px; text-align: right; white-space: nowrap; color: ' + (ex.filha ? t.texto3 : t.texto2) + ';',
+        estilo: 'display: grid; grid-template-columns: ' + COLS_R + '; gap: 14px; align-items: center; min-height: 34px; padding: 0 10px; border-bottom: 1px solid ' + t.borda + ';' };
+    };
+    var cat = [
+      RC('Casa', 2820, 2758.33, '#C9974D', { pai: true }),
+      RC('Mercado', 680, 621.67, '#C9974D', { filha: true }),
+      RC('Contas', 640, 636.67, '#C9974D', { filha: true }),
+      RC('Aluguel', 1500, 1500, '#C9974D', { filha: true }),
+      RC('Transporte', 358, 281, '#7590C6'),
+      RC('Compras', 329.90, 252.73, '#8A8983'),
+      RC('Restaurantes', 211.22, 265.43, '#C67757'),
+      RC('', 177.50, 0, 'transparent', { semCat: true }),
+      RC('Lazer', 160, 214.67, '#6CA283'),
+      RC('Saúde', 141, 183.17, '#B4443C')
+    ];
+    var porQ = ['Categoria', 'Texto'].map(function (n, i) { var on = i === 0; return { nome: n, on: on ? 'true' : 'false', estilo: segmento(on) }; });
+    var MAX = 5034.85, ALT = 136;
+    var meses = [['ago', 4611.20, 0], ['set', 5034.85, 0], ['out', 4902.30, 0], ['nov', 4318.62, 59.90]].map(function (m) {
+      var atual = m[0] === 'nov';
+      return { mes: atual ? 'nov, até 21' : m[0], valor: br(m[1]).replace('R$ ', ''), temPrev: m[2] > 0,
+        valorEstilo: 'font-family: ' + t.mono + '; font-size: 11px; white-space: nowrap; color: ' + t.texto2 + ';',
+        mesEstilo: 'font-size: 11px; white-space: nowrap; color: ' + (atual ? t.texto : t.texto3) + ';' + (atual ? ' font-weight: 600;' : ''),
+        barra: 'height: ' + Math.round(m[1] / MAX * ALT) + 'px; border-radius: ' + (m[2] > 0 ? '0 0 4px 4px' : '4px') + '; background: ' + (atual ? t.destaque : t.apagado) + ';',
+        prev: 'height: ' + Math.max(8, Math.round(m[2] / MAX * ALT)) + 'px; box-sizing: border-box; border: 1px dashed ' + t.destaque + '; border-bottom: 0; border-radius: 4px 4px 0 0;' };
+    });
+    var sobras = [['Sobra em agosto', 'R$ 2.238,80'], ['Sobra em setembro', 'R$ 1.815,15'], ['Sobra em outubro', 'R$ 2.217,70'], ['Sobra em novembro, até hoje', 'R$ 2.531,38']].map(function (b) { return { mes: b[0], valor: b[1] }; });
+    var hbar = function (lista, max, cor) { return lista.map(function (h) { return { mes: h[0], valor: br(h[1]), barra: barra(Math.round(h[1] / max * 100), h[2] ? t.destaque : (cor || t.texto3)) }; }); };
+    var pizMes = hbar([['Agosto', 81.40], ['Setembro', 90.90], ['Outubro', 80.20], ['Novembro', 33.90]], 100);
+    var piz = [['14/11', 'Pizzaria do Largo', 33.90], ['31/10', 'Pizzaria Forno a Lenha', 32.40], ['18/10', 'Pizzaria do Largo', 47.80], ['27/09', 'Pizzaria Forno a Lenha', 39.90], ['13/09', 'Pizzaria do Largo', 51.00], ['22/08', 'Pizzaria Forno a Lenha', 38.50], ['08/08', 'Pizzaria Forno a Lenha', 42.90]].map(function (p) { return { data: p[0], desc: p[1], valor: br(p[2]) }; });
+    var merMes = hbar([['Agosto', 776.80], ['Setembro', 801.15], ['Outubro', 847.30, true], ['Novembro', 680.00]], 900);
+    var onde = [['Mercado do bairro', '6 vezes', 'R$ 512,40'], ['Atacarejo', '2 vezes', 'R$ 268,90'], ['Feira', '3 vezes', 'R$ 66,00']].map(function (o) { return { nome: o[0], n: o[1], valor: o[2] }; });
+    var poucoCat = [['Casa', 2820, '#C9974D'], ['Transporte', 358, '#7590C6'], ['Compras', 329.90, '#8A8983'], ['Restaurantes', 211.22, '#C67757']].map(function (x) {
+      return { nome: x[0], valor: br(x[1]), cor: 'width: 10px; height: 10px; border-radius: 3px; flex: none; background: ' + x[2] + ';', barra: barra(Math.round(x[1] / 2820 * 100), t.destaque) }; });
+    return R({ sub: sub, cat: cat, porQ: porQ, meses: meses, sobras: sobras, pizMes: pizMes, piz: piz, merMes: merMes, onde: onde, poucoCat: poucoCat, pendente: pendente,
+      legLancado: 'width: 12px; height: 8px; border-radius: 2px; flex: none; background: ' + t.destaque + ';',
+      legPrev: 'width: 12px; height: 8px; border-radius: 2px; flex: none; box-sizing: border-box; border: 1px dashed ' + t.destaque + ';' });
+  }
+}
+</script>
+</body>
+</html>

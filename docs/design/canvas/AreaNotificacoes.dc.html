@@ -59,14 +59,19 @@ input::placeholder,textarea::placeholder{color:inherit;opacity:0.7}
 <div style="border: 1px solid {{t.borda}}; border-radius: {{t.raioCartao}}; overflow: hidden">
 <div style="display: grid; grid-template-columns: 200px minmax(0, 1fr) 210px; padding: 0 16px; height: 36px; align-items: center; background: {{t.elevada}}; {{s.rot}}"><span>Agente</span><span>Avisar</span><span>Onde</span></div>
 <sc-for list="{{agentes}}" as="a" hint-placeholder-count="4">
-<div style="display: grid; grid-template-columns: 200px minmax(0, 1fr) 210px; padding: 0 16px; min-height: 64px; align-items: center; border-top: 1px solid {{t.borda}}">
+<div style="display: grid; grid-template-columns: 200px minmax(0, 1fr) 210px; padding: 0 16px; min-height: 56px; align-items: center; border-top: 1px solid {{t.borda}}">
 <div style="display: flex; align-items: center; gap: 10px"><span style="flex: none; width: 28px; height: 28px; display: flex"><dc-import name="Personagem" agente="{{a.id}}" modo="cabeca" tamanho="{{ 28 }}" hint-size="28px,28px"></dc-import></span><div style="display: flex; flex-direction: column"><span style="font-weight: 600">{{a.nome}}</span><span style="{{s.rot}}">{{a.exemplo}}</span></div></div>
 <div style="display: inline-flex; gap: 2px; padding: 3px; border-radius: {{t.raioControle}}; background: {{t.chip}}; justify-self: start"><button style="{{a.s1}}">Tudo</button><button style="{{a.s2}}">Só o que precisa de mim</button><button style="{{a.s3}}">Nada</button></div>
 <div style="{{s.campo}}; height: 30px"><span style="flex: 1">{{a.onde}}</span><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg></div>
 </div>
 </sc-for>
 </div>
-<span style="{{s.rot}}">"Só o que precisa de mim" = pedidos de aprovação, lembretes e erros.</span>
+<section aria-label="Os cinco tipos de aviso" style="display: flex; flex-direction: column; gap: 8px">
+<div style="display: flex; justify-content: space-between; align-items: baseline; gap: 12px"><h2 style="{{s.h3}}">Os cinco tipos</h2><span style="{{s.rot}}">"Só o que precisa de mim" deixa passar 4 dos 5; o aviso fica no histórico.</span></div>
+<div style="display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px">
+<sc-for list="{{tipos}}" as="x" hint-placeholder-count="5"><div style="{{s.cartao}}; padding: 10px 12px; display: flex; flex-direction: column; gap: 4px; min-width: 0"><div style="display: flex; align-items: center; justify-content: space-between; gap: 8px"><span style="font-weight: 600">{{x.nome}}</span><span style="{{x.seloEstilo}}"><span style="{{x.ponto}}"></span>{{x.passa}}</span></div><span style="{{s.rot}}; text-wrap: pretty">{{x.ex}}</span></div></sc-for>
+</div>
+</section>
 <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: start">
 <section style="{{s.cartao}}; display: flex; flex-direction: column; gap: 4px">
 <h2 style="{{s.h3}}; padding-bottom: 6px">Silêncio</h2>
@@ -198,7 +203,14 @@ var SECAO = "Notificações";
       { nome: 'Durante o foco', nota: 'menos aprovações e lembretes', on: true },
       { nome: 'Iniciar com o Windows', nota: 'os agentes só vigiam com o app aberto', on: true }
     ].map(function (x) { return Object.assign({}, x, { chave: chave(x.on), bola: chaveBola(x.on) }); });
-    return R({ secoes: secoes, agentes: agentes, silencio: silencio, toastFundo: t.claro ? '#FFFFFF' : '#202226' });
+    var tipos = [
+      ['Aprovação', 'cartões que esperam o seu sim', true],
+      ['Lembrete', 'lembretes e compromissos', true],
+      ['Erro', 'agente parado, provedor fora', true],
+      ['Rotina', 'briefing e fechamento', true],
+      ['Aviso', 'contexto alto, CI, orçamento', false]
+    ].map(function (x) { return { nome: x[0], ex: x[1], passa: x[2] ? 'passa' : 'só em Tudo', seloEstilo: 'display: inline-flex; align-items: center; gap: 5px; font-size: 11px; white-space: nowrap; color: ' + (x[2] ? t.sucesso : t.texto3) + ';', ponto: ponto(x[2] ? t.sucesso : t.apagado) }; });
+    return R({ tipos: tipos, secoes: secoes, agentes: agentes, silencio: silencio, toastFundo: t.claro ? '#FFFFFF' : '#202226' });
   }
 }
 </script>

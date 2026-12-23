@@ -19,13 +19,13 @@ input::placeholder,textarea::placeholder{color:inherit;opacity:0.7}
 @keyframes corre{0%{transform:translateX(-100%)}100%{transform:translateX(250%)}}
 </style>
 </helmet>
-<div style="width: 1440px; height: 900px; position: relative; overflow: hidden; background: {{t.paredeFundo}}; font-family: {{t.fonte}}; color: {{t.texto}}; font-size: 13px; line-height: 1.45">
+<div style="width: 2440px; height: 900px; position: relative; overflow: hidden; background: {{t.paredeFundo}}; font-family: {{t.fonte}}; color: {{t.texto}}; font-size: 13px; line-height: 1.45">
 <sc-if value="{{t.vidro}}" hint-placeholder-val="{{ false }}">
 <div style="position: absolute; left: -120px; top: 80px; width: 720px; height: 720px; border-radius: 360px; background: #2C3A5C"></div>
 <div style="position: absolute; left: 520px; top: -260px; width: 640px; height: 640px; border-radius: 320px; background: #3A2F52"></div>
 <div style="position: absolute; right: -160px; bottom: -220px; width: 760px; height: 760px; border-radius: 380px; background: #1F3B44"></div>
 </sc-if>
-<div style="position: absolute; inset: 20px; display: flex; flex-direction: column; background: {{t.janela}}; backdrop-filter: {{t.desfoque}}; border: 1px solid {{t.borda}}; border-radius: {{t.raioJanela}}; overflow: hidden; box-shadow: {{t.sombra}}">
+<div style="position: absolute; left: 0; top: 0; width: 1440px; height: 900px"><div style="position: absolute; inset: 20px; display: flex; flex-direction: column; background: {{t.janela}}; backdrop-filter: {{t.desfoque}}; border: 1px solid {{t.borda}}; border-radius: {{t.raioJanela}}; overflow: hidden; box-shadow: {{t.sombra}}">
 <div style="height: 40px; flex: none; display: flex; align-items: center; justify-content: space-between; padding: 0 8px 0 16px; border-bottom: 1px solid {{t.borda}}">
 <div style="display: flex; align-items: center; gap: 10px; font-size: 12px; color: {{t.texto3}}"><div style="width: 16px; height: 16px; position: relative; font-size: 16px; color: {{t.destaque}}; flex: none"><div style="position: absolute; left: 0.24em; top: 0.04em; bottom: 0.04em; width: 0.15em; border-radius: 0.075em; background: currentColor"></div><div style="position: absolute; left: 0.5em; top: 0.08em; width: 0.32em; height: 0.32em; border-radius: 0.16em; background: currentColor"></div></div><span>Moductus</span></div>
 <div style="display: flex; gap: 2px; color: {{t.texto3}}">
@@ -55,17 +55,13 @@ input::placeholder,textarea::placeholder{color:inherit;opacity:0.7}
 </div></div></div>
 <div style="display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 20px; align-items: start">
 <div style="display: flex; flex-direction: column; gap: 14px">
-<div style="{{s.cartao}}; display: flex; align-items: center; gap: 12px">
-<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6"></path></svg>
-<div style="flex: 1; display: flex; flex-direction: column"><span style="font-weight: 600">extrato-cooperativa-set.csv</span><span style="{{s.rot}}">CSV · 96 linhas · banco sem perfil pronto</span></div>
-<button style="{{s.btnG}}">Trocar arquivo</button>
-</div>
+<div style="{{s.cartao}}; display: flex; align-items: center; gap: 12px"><span aria-hidden="true" style="display: flex; flex: none; color: {{t.texto2}}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6"></path></svg></span><div style="flex: 1; min-width: 0; display: flex; flex-direction: column"><span style="font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">extrato-cooperativa-set.csv</span><span style="{{s.rot}}">CSV · 96 linhas · banco sem perfil pronto</span></div><button style="{{s.btnG}}">Trocar arquivo</button></div>
 <div style="border: 1px solid {{t.borda}}; border-radius: {{t.raioCartao}}; overflow: hidden">
 <div style="display: grid; grid-template-columns: 110px minmax(0, 1fr) 120px 110px; background: {{t.elevada}}; border-bottom: 1px solid {{t.borda}}">
 <sc-for list="{{cols}}" as="c" hint-placeholder-count="4">
 <div style="padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; border-right: 1px solid {{t.borda}}">
 <span style="{{s.meta}}">{{c.orig}}</span>
-<div style="{{c.sel}}"><span style="flex: 1">{{c.tipo}}</span><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg></div>
+<div style="{{c.sel}}"><span style="flex: 1">{{c.tipo}}</span><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true" style="flex: none"><path d="M6 9l6 6 6-6"></path></svg></div>
 </div>
 </sc-for>
 </div>
@@ -77,7 +73,7 @@ input::placeholder,textarea::placeholder{color:inherit;opacity:0.7}
 </div>
 <div style="display: flex; gap: 28px; flex-wrap: wrap">
 <sc-for list="{{opcoes}}" as="o" hint-placeholder-count="4">
-<div style="display: flex; flex-direction: column; gap: 6px"><span style="{{s.rot}}">{{o.nome}}</span><div style="{{s.campo}}; height: 30px; min-width: 150px"><span style="flex: 1">{{o.valor}}</span><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg></div></div>
+<div style="display: flex; flex-direction: column; gap: 6px"><span style="{{s.rot}}">{{o.nome}}</span><div style="{{s.campo}}; height: 30px; min-width: 150px"><span style="flex: 1">{{o.valor}}</span><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true" style="flex: none"><path d="M6 9l6 6 6-6"></path></svg></div></div>
 </sc-for>
 </div>
 </div>
@@ -96,9 +92,38 @@ input::placeholder,textarea::placeholder{color:inherit;opacity:0.7}
 </main>
 </div>
 </div>
+</div><div style="position: absolute; left: 1480px; top: 40px; width: 440px; display: flex; flex-direction: column; gap: 12px"><div style="display: flex; flex-direction: column; gap: 2px; padding: 0 4px; min-height: 52px; box-sizing: border-box"><span style="font-size: 13px; font-weight: 600">Arquivo já importado</span><span style="font-size: 12px; color: {{t.texto2}}; text-wrap: pretty">O mesmo arquivo é reconhecido antes de ler, e nada muda. Arquivo de período sobreposto passa, e os repetidos ficam de fora na revisão.</span></div><aside aria-label="Arquivo já importado" style="width: 440px; height: 530px; background: {{t.janela}}; backdrop-filter: {{t.desfoque}}; border: 1px solid {{t.bordaForte}}; border-radius: {{t.raioJanela}}; box-shadow: {{t.sombra}}; padding: 20px 24px; box-sizing: border-box; display: flex; flex-direction: column; gap: 12px; overflow: hidden"><div style="display: flex; align-items: center; gap: 8px; min-height: 26px"><span style="flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; {{s.rot}}">Importar extrato · arquivo</span><button aria-label="Fechar o detalhe" style="{{s.btnG}}; height: 26px"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button></div>
+<div style="{{s.cartao}}; display: flex; align-items: center; gap: 12px"><span aria-hidden="true" style="display: flex; flex: none; color: {{t.texto2}}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6"></path></svg></span><div style="flex: 1; min-width: 0; display: flex; flex-direction: column"><span style="font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">extrato-nubank-outubro.ofx</span><span style="{{s.rot}}">OFX · 84 lançamentos · 1 a 31 out</span></div></div>
+<div style="{{s.elevada}}; display: flex; flex-direction: column; gap: 10px">
+<div style="display: flex; gap: 10px; align-items: flex-start"><span style="flex: none; width: 24px; height: 24px; display: flex"><dc-import name="Personagem" agente="tula" estado="atento" modo="cabeca" tamanho="{{ 24 }}" hint-size="24px,24px"></dc-import></span><div style="display: flex; flex-direction: column; gap: 2px; padding-top: 2px; min-width: 0"><span style="font-size: 12px; font-weight: 600; color: {{ag.tula}}">Tula</span><span style="color: {{t.texto2}}; text-wrap: pretty">Este arquivo já entrou em qui 12 nov, com 84 lançamentos. Nada foi alterado.</span></div></div>
+<span style="{{s.rot}}; text-wrap: pretty; padding-left: 34px">Ler de novo não traz nada: os 84 já estão na conta Nubank.</span>
+<div style="display: flex; gap: 8px; justify-content: flex-end"><button style="{{s.btn}}">Ver a importação de 12 nov</button><button style="{{s.btnPri}}">Escolher outro arquivo</button></div>
 </div>
+<section aria-label="Outro arquivo do mesmo período" style="display: flex; flex-direction: column; gap: 8px; padding-top: 6px">
+<span style="font-weight: 600">Outro arquivo, mesmo período</span>
+<div style="{{s.cartao}}; display: flex; align-items: center; gap: 12px"><span aria-hidden="true" style="display: flex; flex: none; color: {{t.texto2}}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6"></path></svg></span><div style="flex: 1; min-width: 0; display: flex; flex-direction: column"><span style="font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">extrato-nubank-15out-15nov.ofx</span><span style="{{s.rot}}">OFX · 79 lançamentos · 15 out a 15 nov</span></div></div>
+<span style="font-size: 12px; color: {{t.texto2}}; text-wrap: pretty">Este passa. Os 41 que já existem ficam de fora na revisão, e só entram os 38 novos.</span>
+<span style="{{s.rot}}; text-wrap: pretty">O arquivo é reconhecido pelo conteúdo, não pelo nome: renomear não engana a conferência.</span>
+</section>
+<div style="flex: 1"></div>
+</aside></div><div style="position: absolute; left: 1960px; top: 40px; width: 440px; display: flex; flex-direction: column; gap: 12px"><div style="display: flex; flex-direction: column; gap: 2px; padding: 0 4px; min-height: 52px; box-sizing: border-box"><span style="font-size: 13px; font-weight: 600">Formato não reconhecido</span><span style="font-size: 12px; color: {{t.texto2}}; text-wrap: pretty">Primeiro o impacto, depois o que fazer no banco. Nada é lido nem alterado.</span></div><aside aria-label="Formato não reconhecido" style="width: 440px; height: 610px; background: {{t.janela}}; backdrop-filter: {{t.desfoque}}; border: 1px solid {{t.bordaForte}}; border-radius: {{t.raioJanela}}; box-shadow: {{t.sombra}}; padding: 20px 24px; box-sizing: border-box; display: flex; flex-direction: column; gap: 12px; overflow: hidden"><div style="display: flex; align-items: center; gap: 8px; min-height: 26px"><span style="flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; {{s.rot}}">Importar extrato · arquivo</span><button aria-label="Fechar o detalhe" style="{{s.btnG}}; height: 26px"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button></div>
+<div style="{{s.cartao}}; display: flex; align-items: center; gap: 12px"><span aria-hidden="true" style="display: flex; flex: none; color: {{t.texto2}}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6"></path></svg></span><div style="flex: 1; min-width: 0; display: flex; flex-direction: column"><span style="font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">extrato-outubro.pdf</span><span style="{{s.rot}}">PDF · 212 KB</span></div></div>
+<div style="{{s.elevada}}; display: flex; flex-direction: column; gap: 10px">
+<div style="display: flex; gap: 10px; align-items: flex-start"><span style="flex: none; width: 24px; height: 24px; display: flex"><dc-import name="Personagem" agente="tula" estado="atento" modo="cabeca" tamanho="{{ 24 }}" hint-size="24px,24px"></dc-import></span><div style="display: flex; flex-direction: column; gap: 2px; padding-top: 2px; min-width: 0"><span style="font-size: 12px; font-weight: 600; color: {{ag.tula}}">Tula</span><span style="color: {{t.texto2}}; text-wrap: pretty">Não consigo ler extrato em PDF. Nada foi alterado.</span></div></div>
+<span style="font-size: 12px; color: {{t.texto2}}; text-wrap: pretty; padding-left: 34px">No app ou no site do banco, procure "Exportar extrato" e escolha OFX. Se não tiver, CSV também serve.</span>
+<div style="display: flex; justify-content: flex-end"><button style="{{s.btnPri}}">Escolher outro arquivo</button></div>
+</div>
+<div style="{{s.cartao}}; display: flex; align-items: center; gap: 12px"><span aria-hidden="true" style="display: flex; flex: none; color: {{t.texto2}}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6"></path></svg></span><div style="flex: 1; min-width: 0; display: flex; flex-direction: column"><span style="font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">gastos-outubro.xlsx</span><span style="{{s.rot}}">Planilha do Excel · 48 KB</span></div></div>
+<div style="{{s.elevada}}; display: flex; flex-direction: column; gap: 10px">
+<div style="display: flex; gap: 10px; align-items: flex-start"><span style="flex: none; width: 24px; height: 24px; display: flex"><dc-import name="Personagem" agente="tula" estado="atento" modo="cabeca" tamanho="{{ 24 }}" hint-size="24px,24px"></dc-import></span><div style="display: flex; flex-direction: column; gap: 2px; padding-top: 2px; min-width: 0"><span style="font-size: 12px; font-weight: 600; color: {{ag.tula}}">Tula</span><span style="color: {{t.texto2}}; text-wrap: pretty">Planilha do Excel ainda não entra. Nada foi alterado.</span></div></div>
+<span style="font-size: 12px; color: {{t.texto2}}; text-wrap: pretty; padding-left: 34px">No Excel, use "Salvar como" e escolha CSV. Depois, é só mandar o arquivo novo.</span>
+<div style="display: flex; justify-content: flex-end"><button style="{{s.btnPri}}">Escolher outro arquivo</button></div>
+</div>
+<span style="{{s.rot}}; text-wrap: pretty">Entram OFX, CSV e XML. O CSV sem perfil vem para o mapeamento de colunas.</span>
+<div style="flex: 1"></div>
+</aside></div></div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"tema": {"editor": "enum", "options": ["Grafite", "Papel", "Vidro"], "default": "Papel"}, "$preview": {"width": 1440, "height": 900}}'>
+<script type="text/x-dc" data-dc-script data-props='{"tema": {"editor": "enum", "options": ["Grafite", "Papel", "Vidro"], "default": "Papel"}, "$preview": {"width": 2440, "height": 900}}'>
 class Component extends DCLogic {
   renderVals() {
     var TEMA_PADRAO = 'Papel';

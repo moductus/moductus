@@ -63,20 +63,16 @@ input::placeholder,textarea::placeholder{color:inherit;opacity:0.7}
 </div>
 </div><aside aria-label="Detalhe do evento" style="width: 440px; flex: none; border-left: 1px solid {{t.borda}}; background: {{t.lateral}}; padding: 20px 24px; box-sizing: border-box; display: flex; flex-direction: column; gap: 12px; overflow: hidden"><div style="display: flex; align-items: center; gap: 8px; min-height: 26px"><span style="flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; {{s.rot}}">Evento</span><button aria-label="Fechar o detalhe" style="{{s.btnG}}; height: 26px"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button></div>
 <div style="display: flex; flex-direction: column; gap: 4px"><label for="titulo-evento" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">Título</label><input id="titulo-evento" value="Consulta no dentista" style="border: 0; outline: 0; background: transparent; color: {{t.texto}}; font-size: 18px; font-weight: 600; letter-spacing: -0.01em; padding: 0"><span style="{{s.rot}}">Você, pela captura · ontem, 20:05</span></div>
-<fieldset style="border: 0; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px"><legend style="{{s.rot}}; padding: 0 0 4px">Calendário</legend>
-<sc-for list="{{cals}}" as="c" hint-placeholder-count="3"><label style="{{c.cartao}}"><span style="{{c.radio}}"></span><span style="font-weight: 600">{{c.nome}}</span><span style="flex: 1; min-width: 0; {{s.rot}}; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{c.nota}}</span></label></sc-for>
-</fieldset>
 <div style="display: flex; align-items: center; gap: 10px"><span style="{{chaveOff}}"><span style="{{chaveOffBola}}"></span></span><span>Dia inteiro</span></div>
 <div style="display: grid; grid-template-columns: 52px minmax(0, 1fr) 84px; gap: 8px 8px; align-items: center">
 <span style="{{s.rot}}">Começa</span><label for="ini-data" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">Data de início</label><input id="ini-data" value="sex, 9 out" style="{{s.campo}}; width: 100%; outline: 0"><label for="ini-hora" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">Hora de início</label><input id="ini-hora" value="14:00" style="{{s.campo}}; width: 100%; outline: 0; font-family: {{t.mono}}; font-size: 12px">
 <span style="{{s.rot}}">Termina</span><label for="fim-data" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">Data do fim</label><input id="fim-data" value="sex, 9 out" style="{{s.campo}}; width: 100%; outline: 0"><label for="fim-hora" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">Hora do fim</label><input id="fim-hora" value="15:00" style="{{s.campo}}; width: 100%; outline: 0; font-family: {{t.mono}}; font-size: 12px">
 </div>
 <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 12px"><div style="display: flex; flex-direction: column; gap: 4px; min-width: 0; "><label for="repetir-evento" style="{{s.rot}}">Repetir</label><button id="repetir-evento" style="{{s.campo}}; width: 100%; justify-content: flex-start; text-align: left"><span style="flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">Não repete</span><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true" style="flex: none"><path d="M6 9l6 6 6-6"></path></svg></button></div><div style="display: flex; flex-direction: column; gap: 4px; min-width: 0; "><label for="local-evento" style="{{s.rot}}">Local</label><input id="local-evento" value="Rua das Acácias, 120" style="{{s.campo}}; width: 100%; outline: 0;"></div></div>
-<div style="display: flex; flex-direction: column; gap: 4px"><span style="{{s.rot}}">Alertas</span><div style="display: flex; gap: 6px; flex-wrap: wrap; align-items: center"><sc-for list="{{alertas}}" as="a" hint-placeholder-count="2"><span style="{{alertaChip}}">{{a}}<button aria-label="Tirar o alerta {{a}}" style="border: 0; background: transparent; color: inherit; padding: 0; display: flex"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button></span></sc-for><button style="{{s.btnP}}; height: 24px; padding: 0 8px">+ Alerta</button></div></div>
+<div style="display: flex; flex-direction: column; gap: 4px"><span style="{{s.rot}}">Alertas</span><div style="display: flex; gap: 6px; flex-wrap: wrap; align-items: center"><sc-for list="{{alertas}}" as="a" hint-placeholder-count="2"><span style="{{alertaChip}}">{{a}}<button aria-label="Tirar o alerta {{a}}" style="border: 0; background: transparent; color: inherit; padding: 0; display: flex"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button></span></sc-for><button style="{{s.btnP}}; height: 24px; padding: 0 8px">+ Alerta</button></div><span style="{{s.rot}}; text-wrap: pretty">O Moductus avisa no Windows, também com o foco correndo.</span></div>
 <div style="display: flex; flex-direction: column; gap: 4px"><label for="desc-evento" style="{{s.rot}}">Descrição</label><textarea id="desc-evento" rows="2" style="resize: none; outline: 0; margin: 0; padding: 8px 10px; border-radius: {{t.raioControle}}; border: 1px solid {{t.bordaForte}}; background: {{t.campo}}; color: {{t.texto}}; line-height: 1.5">Levar os exames de setembro.</textarea></div>
-<div style="display: flex; align-items: center; gap: 8px; font-size: 12px; color: {{t.texto2}}"><span style="{{noGoogle.seloEstilo}}"><span style="{{noGoogle.ponto}}"></span>{{noGoogle.estado}}</span><span>· o celular avisa 1 dia e 30 min antes</span></div>
 <div style="flex: 1"></div>
-<div style="display: flex; align-items: center; gap: 8px; padding-top: 10px; border-top: 1px solid {{t.borda}}"><button style="{{s.btnG}}; color: {{t.perigo}}; padding: 0 4px">Apagar evento</button><span style="{{s.rot}}">sai também do Google</span><span style="margin-left: auto; {{s.meta}}">salvo agora</span></div>
+<div style="display: flex; align-items: center; gap: 8px; padding-top: 10px; border-top: 1px solid {{t.borda}}"><button style="{{s.btnG}}; color: {{t.perigo}}; padding: 0 4px">Apagar evento</button><span style="{{s.rot}}">fica 30 dias na Lixeira</span><span style="margin-left: auto; {{s.meta}}">salvo agora</span></div>
 </aside>
 </main>
 </div>
@@ -190,28 +186,23 @@ class Component extends DCLogic {
     var PX = 60;
     var hh = function (x) { var h = Math.floor(x), m = Math.round((x - h) * 60); return (h < 10 ? '0' : '') + h + ':' + (m < 10 ? '0' : '') + m; };
     var horas = [8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18].map(function (h, i) { return { rot: hh(h), estilo: 'position: absolute; left: 0; right: 0; top: ' + (i * PX) + 'px; height: 1px; background: ' + t.borda + ';' }; });
-    var BORDA = { moductus: t.destaque, local: t.texto3, google: t.apagado };
+    var BORDA = { local: t.destaque };
     var ev = function (nome, ini, fim, cal, sel) {
       var curto = fim - ini <= 0.5;
       var base = 'position: absolute; left: 8px; right: 0; top: ' + ((ini - 8) * PX + 2) + 'px; height: ' + ((fim - ini) * PX - 4) + 'px; border-radius: 6px; padding: ' + (curto ? '0 8px' : '4px 8px') + '; box-sizing: border-box; display: flex; overflow: hidden; '
         + (curto ? 'flex-direction: row; align-items: center; gap: 10px; ' : 'flex-direction: column; ');
       if (cal === 'sug') return { nome: nome, hora: hh(ini) + '–' + hh(fim), trava: false, estilo: base + 'border: 1px dashed ' + ag.alba + '; color: ' + ag.alba + ';' };
-      return { nome: nome, hora: hh(ini) + '–' + hh(fim), trava: cal === 'google',
-        estilo: base + 'background: ' + (sel ? t.elevada : t.ativo) + '; border-left: 3px ' + (cal === 'local' ? 'dashed ' : 'solid ') + BORDA[cal] + ';' + (sel ? ' box-shadow: 0 0 0 2px ' + t.destaque + ';' : '') };
+      return { nome: nome, hora: hh(ini) + '–' + hh(fim), trava: false,
+        estilo: base + 'background: ' + (sel ? t.elevada : t.ativo) + '; border-left: 3px solid ' + BORDA[cal] + ';' + (sel ? ' box-shadow: 0 0 0 2px ' + t.destaque + ';' : '') };
     };
-    var legenda = [['Moductus · a Alba escreve', 'moductus'], ['Neste PC', 'local'], ['Pessoal e Trabalho · Google, mudar pede aprovação', 'google']].map(function (l) {
-      return { nome: l[0], marca: 'width: 3px; height: 12px; flex: none; ' + (l[1] === 'local' ? 'border-left: 3px dashed ' + BORDA.local + ';' : 'background: ' + BORDA[l[1]] + ';') };
+    var legenda = [['Agenda local · você e a Alba escrevem nela', 'local']].map(function (l) {
+      return { nome: l[0], marca: 'width: 3px; height: 12px; flex: none; background: ' + BORDA[l[1]] + ';' };
     });
 
-    var eventos = [ev('Daily', 9.5, 10, 'google'), ev('Foco · PR do relatório', 10, 11, 'moductus'), ev('Almoço', 12, 13, 'google'), ev('Consulta no dentista', 14, 15, 'moductus', true), ev('Ligar pro banco', 15, 15.5, 'moductus'), ev('Revisão do sprint', 16, 17, 'google')];
-    var calSel = 'Moductus';
-    var cals = [['Moductus', 'Google · vai para o celular, sem pedir'], ['Neste PC', 'fica só aqui, sem aviso no celular'], ['Pessoal', 'Google · criar aqui pede sua aprovação']].map(function (c) {
-      var on = c[0] === calSel;
-      return { nome: c[0], nota: c[1], radio: radio(on), cartao: 'display: flex; align-items: center; gap: 10px; padding: 7px 10px; border-radius: ' + t.raioControle + '; box-sizing: border-box; cursor: pointer; ' + (on ? 'border: 2px solid ' + t.destaque + '; background: ' + t.cartao + ';' : 'border: 1px solid ' + t.borda + ';') };
-    });
-    return R({ diaTitulo: 'Sexta, 9 de outubro', horas: horas, eventos: eventos, legenda: legenda, temAgora: false, agoraLinha: '', cals: cals, alertas: ['1 dia antes', '30 min antes'],
+    var eventos = [ev('Daily', 9.5, 10, 'local'), ev('Foco · PR do relatório', 10, 11, 'local'), ev('Almoço', 12, 13, 'local'), ev('Consulta no dentista', 14, 15, 'local', true), ev('Ligar pro banco', 15, 15.5, 'local'), ev('Revisão do sprint', 16, 17, 'local')];
+    return R({ diaTitulo: 'Sexta, 9 de outubro', horas: horas, eventos: eventos, legenda: legenda, temAgora: false, agoraLinha: '', alertas: ['1 dia antes', '30 min antes'],
       alertaChip: pill(t.texto2) + ' display: inline-flex; align-items: center; gap: 6px; height: 24px; box-sizing: border-box; padding: 0 8px; border-radius: 12px;',
-      chaveOff: chave(false), chaveOffBola: chaveBola(false), noGoogle: est('ok', 'no Google desde ontem, 20:05'), segOn: segmento(true), segOff: segmento(false) });
+      chaveOff: chave(false), chaveOffBola: chaveBola(false), segOn: segmento(true), segOff: segmento(false) });
   }
 }
 </script>
