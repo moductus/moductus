@@ -430,6 +430,32 @@ Feitas em 24/10/2026 no build de release (`pnpm tauri build --no-bundle`) de `fe
 - **Captura.** Do Enter à resposta são 13,4 ms, dos quais 1 ms é da janela montando o pedido e o resto é o serviço gravando. A janela de captura estava oculta na medição (o atalho `Ctrl+Alt+Espaço` é de outro programa nesta máquina e o `ShowWindow` do roteiro não a mostrou), mas o WebView2 a considera visível e o caminho de código é o mesmo.
 - **Briefing.** Mede do aviso `atividade` da casca até o evento `rotinas.apareceu` e o pedido de abrir o painel Hoje à casca (os dois chegam com 0,2 ms de diferença). Não inclui o desenho do painel nem o desbloqueio de verdade: a casca foi simulada pelo roteiro, e o fuso da configuração foi posto em `Asia/Tokyo` para passar das 05:00, porque a medição rodou de madrugada. O briefing nunca aguardou o modelo (a Alba não tinha provedor, então a abertura saiu em molde, com `daExecucaoId` vazio).
 
+### Medições da fase 4
+
+Feitas em 23/12/2026 sobre o build de release (`pnpm tauri build --no-bundle`) de `feat/fase-4-o-dinheiro` no commit `3e3b42a`, na mesma máquina das fases anteriores (Windows 11 Pro build 26300, AMD Ryzen 5 1600, 16 GB), em uso enquanto media. O app não foi aberto: só o serviço (`servico.mjs` do build) e o OCR da casca foram medidos. Sem modelo conectado.
+
+**Método.** Um roteiro fora do repositório sobe o `node.exe` e o `servico.mjs`, faz o papel da casca no canal e fala com o serviço pelo WebSocket com o protocolo 4, com `APPDATA` numa pasta temporária vazia e banco novo. O `node.exe` é o 24.24.0, da mesma linha que o CI usa para publicar (o build local copiou o 26.15.1 da máquina, medido à parte). A memória são os bytes privados do `node.exe` **sozinho, fora do app**, 60 s depois de subir, três rodadas; o `main` da fase 3 (`aba0186`, protocolo 3) foi compilado e medido no mesmo dia e do mesmo jeito. O extrato é um OFX de 1.000 lançamentos gerado no formato da fixture da conta do Nubank; o comprovante, um PNG sintético de 1080 × 2400. O OCR foi cronometrado num binário temporário que compila o `ocr.rs` da casca em release e chama `ler_texto_imagem`.
+
+| Item | Fase 3 | Fase 4 | Meta |
+|---|---|---|---|
+| `node.exe` do serviço, repouso 60 s, banco novo, sozinho | 43,0 MB no app; 42,6 MB no roteiro desta fase (42,4 / 42,5 / 42,8) | **47,6 MB** (47,6 / 48,1 / 47,0), +5,0 MB sobre o `main` do mesmo dia e +4,6 MB sobre os 43,0 MB; com o Node 26.15.1: 48,2 MB (48,0 / 48,1 / 48,5) | até +10 MB sobre 43,0 MB ✅ |
+| `node.exe` depois de importar os 1.000 e lançar 41 gastos | — | 99,1 / 98,1 / 109,1 MB logo depois; 60 s depois, 53,2 / 54,8 / 56,0 MB | — (a meta é com banco novo) |
+| OFX de 1.000 lançamentos até a prévia (`arquivos.autorizar`, `importacao.ler`, `importacao.previa`) | — | **primeira do processo: 91, 94 e 79 ms**; seguintes: mediana 52,0 ms, pior 94,0 ms (27); com os 1.000 já na conta, 67 a 72 ms | 1 s ✅ (só o serviço) |
+| `importacao.confirmar` dos 1.000 | — | 163, 156 e 197 ms | — |
+| OCR de um print de 1080 × 2400 (`ocr.rs`) | — | **processo novo: mediana 134 ms, pior 217 ms** (10); leituras seguintes: mediana 88 ms, pior 111 ms (30) | 1 s ✅ (só o OCR) |
+| `captura.entender` de gasto, sem modelo | 2,0 ms (tarefa, evento etc.), pior 3,1 ms | banco novo com uma conta: mediana 3,1 ms, pior 6,0 ms (40); com 1.000 lançamentos e orçamento: medianas de 4,2 a 4,9 ms, pior 8,9 ms (3 × 40) | — |
+| `captura.lancar` de gasto, do pedido à resposta | 8,6 e 21,1 ms, pior 70,2 ms | banco novo: mediana 5,2 ms, pior 41,7 ms (40); com 1.000 lançamentos e orçamento: medianas de 12,0 a 18,9 ms, pior 247,4 ms (3 × 40) | — |
+| Enter da captura até o gasto existir e até a tela, no app | 13,4 e 22,5 ms (tarefa) | **a medir** | 150 ms (meta da fase 3) |
+| Total do app (casca, WebView2, serviço) | 353,5 MB | **a medir** | fora do pronto da fase; só o número |
+
+**Leitura.**
+
+- **Serviço.** As finanças custam 5,0 MB em repouso com o banco novo, dentro dos 10 MB. Com dados e depois de uso, o processo ainda estava em 53 a 56 MB um minuto depois, acima dos 53,0 MB que a meta daria; não houve espera mais longa nem investigação.
+- **Importação e OCR.** Os dois ficam uma ordem de grandeza abaixo de 1 s, mas os números não incluem a janela: nem o diálogo de arquivo, nem desenhar as 1.000 linhas da prévia, nem o caminho do comprovante entre serviço e casca.
+- **Leitura do OCR.** No print sintético, limpo, saíram 27 linhas com o título e o valor certos, mas a hora e a linha "Conta: 111111-1" não vieram, e alguns zeros viraram a letra O. O tempo é o medido; a qualidade da leitura em comprovante real continua no roteiro manual.
+- **Captura.** Os piores casos (42 a 247 ms no `lancar`) não foram investigados; a máquina estava em uso.
+- **A medir.** O total do app e o Enter no app real pedem abrir o Moductus (`scripts/medir.ps1` abre janelas e reserva a área de trabalho) e ficam para quando o PC estiver livre.
+
 ---
 
 ## 8. Questões em aberto
@@ -437,7 +463,7 @@ Feitas em 24/10/2026 no build de release (`pnpm tauri build --no-bundle`) de `fe
 - **Prévia de janela** com `DwmRegisterThumbnail` exige uma janela nativa por cima da WebView; validar no spike da fase 6 antes de prometer.
 - **Translucidez (Acrylic)** no tema Vidro: implementada na fase 1 com fallback sólido ([seção 3](#temas-e-material)); o Windows 10 fica sempre no sólido.
 - **Vários monitores:** dock em todos ou só no principal — a fase 1 usa só o principal.
-- **Memória em release:** 341,7 MB na fase 1, 346,9 MB na fase 2 e 353,5 MB na fase 3 depois da F3-49 (372,6 MB antes dela), acima do orçamento de 200 MB e, na fase 3, 6,6 MB acima da meta de 346,9 MB ([seção 7](#medições-da-fase-3)). O serviço custa 8,4 MB a mais na fase 3, dentro da meta; o resto está no WebView2, e reduzir o total continua sendo uma etapa própria. **Pendente de decisão do humano**, junto com o ADR-0013: aceitar os 353,5 MB ou escolher uma das alavancas medidas na F3-49 (`--renderer-process-limit=1`, que deu 272,9 e 305,2 MB numa rodada indicativa; `--disable-gpu`, que custa o Acrylic e as animações; criar painel, Sistema e captura só na primeira abertura; ou `IsVisible` e `MemoryUsageTargetLevel` do WebView2 nas janelas escondidas, que pedem `webview2-com` como dependência direta da casca).
+- **Memória em release:** 341,7 MB na fase 1, 346,9 MB na fase 2 e 353,5 MB na fase 3 depois da F3-49 (372,6 MB antes dela), acima do orçamento de 200 MB e, na fase 3, 6,6 MB acima da meta de 346,9 MB ([seção 7](#medições-da-fase-3)). O serviço custa 8,4 MB a mais na fase 3 e 5,0 MB a mais na fase 4 ([seção 7](#medições-da-fase-4), serviço sozinho; o total da fase 4 está a medir), dentro das metas; o resto está no WebView2, e reduzir o total continua sendo uma etapa própria. **Pendente de decisão do humano**, junto com o ADR-0013: aceitar os 353,5 MB ou escolher uma das alavancas medidas na F3-49 (`--renderer-process-limit=1`, que deu 272,9 e 305,2 MB numa rodada indicativa; `--disable-gpu`, que custa o Acrylic e as animações; criar painel, Sistema e captura só na primeira abertura; ou `IsVisible` e `MemoryUsageTargetLevel` do WebView2 nas janelas escondidas, que pedem `webview2-com` como dependência direta da casca).
 - **Roteiros no app real:** o desbloqueio da sessão, `Ctrl+Alt+P`, o "Entrar" no terminal e a conferência visual das telas da fase 3 dependem do roteiro de teste manual do PR da fase; a lista está em [AGENTS.md](AGENTS.md#o-que-foi-validado).
 - **Agentes em outros modelos:** Codex CLI, Gemini CLI e as APIs da Anthropic e do Gemini não têm adaptador; o Codex só entra pela varredura de processos, porque os hooks dele não falam HTTP ([AGENTS.md](AGENTS.md#5-sessões-de-ia-externas)).
 - **Varredura de processos** (`claude`, `codex`, `gemini`) para sessões sem hook: descrita, não implementada.
