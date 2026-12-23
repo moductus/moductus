@@ -15,8 +15,8 @@ Um sistema pessoal para Windows, open source: fica sempre à mão num dock later
 
 Windows 10 ou 11, 64 bits. Baixe da [página de releases](https://github.com/moductus/moductus/releases) um dos dois:
 
-- **Instalador** (`moductus-v0.7.0-alpha-win-x64-setup.exe`): instalador NSIS; dados e configurações ficam em `%APPDATA%\Moductus`.
-- **Portable** (`moductus-v0.7.0-alpha-win-x64-portable.zip`): extraia numa pasta e rode `moductus.exe`. O `portable.txt` ao lado do exe faz o Moductus guardar tudo naquela pasta; apague-o para usar `%APPDATA%\Moductus`. No modo portable o autostart fica desligado.
+- **Instalador** (`moductus-v0.8.0-alpha-win-x64-setup.exe`): instalador NSIS; dados e configurações ficam em `%APPDATA%\Moductus`.
+- **Portable** (`moductus-v0.8.0-alpha-win-x64-portable.zip`): extraia numa pasta e rode `moductus.exe`. O `portable.txt` ao lado do exe faz o Moductus guardar tudo naquela pasta; apague-o para usar `%APPDATA%\Moductus`. No modo portable o autostart fica desligado.
 
 Os dois arquivos levam attestation do GitHub Actions, que liga o binário ao commit que o gerou. Atualização automática ainda não existe: baixe a versão nova pela mesma página.
 
