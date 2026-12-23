@@ -116,7 +116,7 @@ describe("Sistema", () => {
     expect(itemArea("memoria").hasAttribute("aria-keyshortcuts")).toBe(false);
   });
 
-  it("nenhuma das 12 áreas fica em branco: título, estado vazio e a fase", async () => {
+  it("nenhuma das 12 áreas fica em branco: título, estado vazio e o selo de em breve", async () => {
     await montar();
     for (const area of AREAS) {
       act(() => itemArea(area.id).click());
@@ -151,7 +151,7 @@ describe("Sistema", () => {
       const vazio = por("main .estado-vazio");
       expect(vazio.querySelector(".estado-vazio-titulo")!.textContent!.length).toBeGreaterThan(3);
       expect(vazio.querySelector(".estado-vazio-texto")!.textContent!.length).toBeGreaterThan(30);
-      expect(vazio.querySelector(".selo")!.textContent).toMatch(/fase \d/i);
+      expect(vazio.querySelector(".selo")!.textContent).toBe("Em breve");
     }
   });
 
@@ -170,7 +170,7 @@ describe("Sistema", () => {
     expect(areaAtual()).toBe("dev");
   });
 
-  it("Ctrl+K foca a busca, que explica quando a busca chega", async () => {
+  it("Ctrl+K foca a busca, que avisa que ainda não busca", async () => {
     await montar();
     const busca = por<HTMLInputElement>('input[type="search"]');
     const aviso = document.getElementById(busca.getAttribute("aria-describedby")!)!;
@@ -178,7 +178,7 @@ describe("Sistema", () => {
     teclar({ ctrlKey: true, code: "KeyK", key: "k" });
     expect(document.activeElement).toBe(busca);
     expect(aviso.hidden).toBe(false);
-    expect(aviso.textContent).toMatch(/fase 3/);
+    expect(aviso.textContent).toMatch(/ainda não existe/);
   });
 
   it("as setas andam pela lateral e abrem a área, com volta nas pontas", async () => {
