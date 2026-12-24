@@ -1,0 +1,143 @@
+/*
+ * Painel Finanças do dock (PainelFinancas.dc.html): a semana no fundo elevado, a fala da Tula no
+ * cartão, o que vence e os últimos lançamentos em linhas, e as duas ações no pé, à direita.
+ */
+
+/* ---------- rótulo de cada parte: o nome à esquerda, a situação à direita ---------- */
+.pfin-rot {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--esp-8);
+  margin: 0;
+  font-size: var(--tipo-12);
+  color: var(--texto-3);
+}
+
+.pfin-titulo {
+  margin: 0;
+  font: inherit;
+  font-size: var(--tipo-12);
+  font-weight: var(--peso-normal);
+  color: var(--texto-3);
+}
+
+.pfin-texto {
+  margin: 0;
+  font-size: var(--tipo-12);
+  color: var(--texto-2);
+  text-wrap: pretty;
+}
+
+.pfin-total .valor {
+  font-family: var(--fonte-mono);
+}
+
+/* ---------- a semana contra o previsto ---------- */
+.pfin-semana {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--esp-10);
+  padding: var(--esp-14);
+  border: var(--espessura-borda) solid var(--borda-forte);
+  border-radius: var(--raio-cartao);
+  background: var(--fundo-elevado);
+}
+
+.pfin-semana > .botao {
+  align-self: flex-start;
+}
+
+.pfin-semana-numeros {
+  display: flex;
+  align-items: baseline;
+  gap: var(--esp-8);
+}
+
+.pfin-semana-gasto {
+  font-family: var(--fonte-mono);
+  font-size: var(--tipo-30);
+  line-height: 1;
+  letter-spacing: var(--tracado-titulo);
+}
+
+.pfin-semana-previsto {
+  font-family: var(--fonte-mono);
+  font-size: var(--tipo-12);
+  color: var(--texto-2);
+}
+
+/* Passou do previsto: o texto diz, a cor acompanha. */
+.pfin-semana-nota[data-passou] {
+  color: var(--perigo);
+}
+
+/* ---------- a fala da Tula e o Desfazer depois do remanejar ---------- */
+.pfin-fala,
+.pfin-remanejado {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-8);
+}
+
+/* ---------- o que vence e os últimos lançamentos ---------- */
+.pfin-secao {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-2);
+}
+
+.pfin-vence {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pfin-vence-linha {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-10);
+  min-height: var(--altura-item);
+  border-bottom: var(--espessura-borda) solid var(--borda);
+}
+
+.pfin-vence-quando {
+  flex: none;
+  width: var(--largura-quando-tarefa);
+  font-family: var(--fonte-mono);
+  font-size: var(--tipo-11);
+  color: var(--texto-3);
+}
+
+/* Vence em até 3 dias, o número do dock: no tom de aviso. */
+.pfin-vence-linha[data-perto] .pfin-vence-quando {
+  color: var(--aviso);
+}
+
+.pfin-vence-nome {
+  flex: 1;
+  min-width: 0;
+}
+
+.pfin-vence-valor {
+  font-family: var(--fonte-mono);
+  font-size: var(--tipo-12);
+  color: var(--texto-2);
+}
+
+/* ---------- Importar extrato e Lançar gasto ---------- */
+.pfin-acoes {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--esp-8);
+}
+
+.pfin-acoes-botoes {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--esp-8);
+}

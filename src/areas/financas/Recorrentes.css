@@ -1,0 +1,432 @@
+/* Finanças · Recorrentes (Recorrentes.dc.html): três números, a fala da Tula e a lista pela
+   próxima data; o detalhe, as sugestões e a nova recorrente ficam na coluna ao lado. */
+.rec-conteudo {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: min(
+    var(--largura-min-lista-tarefas-area) + 2 * var(--esp-32),
+    100% - var(--largura-subnav-tarefas) - var(--largura-min-detalhe-area)
+  );
+  padding: var(--espaco-pagina) var(--esp-32);
+  overflow-y: auto;
+}
+
+.rec-conteudo[data-com-detalhe] {
+  padding-right: var(--esp-24);
+}
+
+.rec-corpo {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-14);
+  min-width: 0;
+}
+
+.rec-rot {
+  margin: 0;
+  font-size: var(--tipo-12);
+  color: var(--texto-3);
+  text-wrap: pretty;
+}
+
+.rec-erro {
+  margin: 0;
+  font-size: var(--tipo-12);
+  color: var(--perigo);
+}
+
+/* ---------- Os três números ---------- */
+.rec-numeros {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--esp-12);
+}
+
+.rec-conteudo[data-com-detalhe] .rec-numeros {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.rec-numero {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-4);
+  min-width: 0;
+  padding: var(--esp-12) var(--esp-14);
+  border: var(--espessura-borda) solid var(--borda);
+  border-radius: var(--raio-cartao);
+  background: var(--fundo-cartao);
+}
+
+.rec-numero > .rec-rot {
+  font-size: var(--tipo-12);
+}
+
+.rec-numero-valor {
+  display: flex;
+  min-width: 0;
+  overflow: hidden;
+  font-family: var(--fonte-mono);
+  font-size: var(--tipo-17);
+  letter-spacing: var(--tracado-titulo);
+  white-space: nowrap;
+}
+
+.rec-numero-nota {
+  overflow: hidden;
+  font-size: var(--tipo-12);
+  color: var(--texto-3);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---------- A fala da Tula ---------- */
+.rec-faixa {
+  padding: var(--esp-12) var(--esp-14);
+}
+
+/* ---------- A lista ---------- */
+.rec-lista {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.rec-colunas,
+.rec-abrir {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-12);
+}
+
+.rec-colunas {
+  padding: 0 var(--esp-10) var(--esp-6);
+  border-bottom: var(--espessura-borda) solid var(--borda);
+  font-size: var(--tipo-12);
+  color: var(--texto-3);
+}
+
+.rec-colunas-nome {
+  flex: 1;
+}
+
+.rec-col-proxima,
+.rec-col-valor {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--esp-1);
+  text-align: end;
+}
+
+.rec-col-proxima {
+  width: var(--largura-col-proxima-rec);
+}
+
+.rec-col-valor {
+  width: var(--largura-col-valor-rec);
+}
+
+.rec-grupo-cabeca {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--esp-8);
+  padding: var(--esp-12) var(--esp-10) var(--esp-4);
+}
+
+.rec-grupo-nome {
+  margin: 0;
+  font-size: var(--tipo-12);
+  font-weight: var(--peso-forte);
+  color: var(--texto-3);
+}
+
+.rec-grupo-total {
+  font-family: var(--fonte-mono);
+  font-size: var(--tipo-12);
+  color: var(--texto-3);
+}
+
+.rec-linhas {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rec-abrir {
+  width: 100%;
+  min-height: var(--altura-linha-rec);
+  padding: 0 var(--esp-10);
+  border: 0;
+  border-bottom: var(--espessura-borda) solid var(--borda);
+  border-radius: 0;
+  background: transparent;
+  color: var(--texto);
+  font: inherit;
+  font-size: var(--tipo-13);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--dur-entrada) ease-out;
+}
+
+.rec-abrir:hover {
+  background: var(--fundo-ativo);
+}
+
+.rec-abrir:focus-visible {
+  outline: var(--espessura-foco) solid var(--cor-foco);
+  outline-offset: var(--recuo-foco-interno);
+}
+
+/* A recorrente aberta no detalhe: fundo ativo e o traço do destaque, como o lançamento aberto. */
+.rec-linha[data-aberta] .rec-abrir {
+  border-bottom-color: transparent;
+  border-radius: var(--raio-controle);
+  background: var(--fundo-ativo);
+  box-shadow: var(--sombra-linha-aberta-area) var(--destaque);
+}
+
+.rec-cor {
+  flex: none;
+  width: var(--tamanho-cor-categoria);
+  height: var(--tamanho-cor-categoria);
+  border-radius: var(--raio-cor-categoria);
+  background: var(--texto-apagado);
+}
+
+.rec-linha[data-pausada] .rec-cor {
+  opacity: var(--opacidade-desativado);
+}
+
+.rec-nome {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--esp-1);
+  min-width: 0;
+}
+
+.rec-descricao {
+  overflow: hidden;
+  font-weight: var(--peso-forte);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rec-meta {
+  overflow: hidden;
+  font-size: var(--tipo-12);
+  color: var(--texto-3);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rec-proxima {
+  font-size: var(--tipo-12);
+  white-space: nowrap;
+}
+
+.rec-valor {
+  font-family: var(--fonte-mono);
+  font-size: var(--tipo-13);
+  white-space: nowrap;
+}
+
+.rec-nota {
+  font-size: var(--tipo-11);
+  color: var(--texto-3);
+  white-space: nowrap;
+}
+
+.rec-linha[data-pausada] .rec-descricao {
+  color: var(--texto-2);
+}
+
+.rec-linha[data-pausada] .rec-proxima,
+.rec-linha[data-pausada] .rec-valor {
+  color: var(--texto-3);
+}
+
+/* ---------- O detalhe, as sugestões e a nova ---------- */
+.rec-detalhe {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--esp-12);
+}
+
+.rec-valor-estimado {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-6);
+}
+
+.rec-grade {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.rec-repete {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-6);
+}
+
+.rec-repete .seletor {
+  align-self: stretch;
+}
+
+.rec-previa {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-6);
+  padding: var(--esp-12) var(--esp-14);
+  border: var(--espessura-borda) solid var(--borda);
+  border-radius: var(--raio-cartao);
+  background: var(--fundo-cartao);
+}
+
+.rec-previa-lista {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-6);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rec-previa-linha {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--esp-8);
+  font-size: var(--tipo-12);
+  color: var(--texto-2);
+}
+
+.rec-previa-linha .rec-valor {
+  font-size: var(--tipo-12);
+}
+
+.rec-rodape {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-6);
+  padding-top: var(--esp-10);
+  border-top: var(--espessura-borda) solid var(--borda);
+}
+
+.rec-rodape-linha,
+.rec-retomar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--esp-8);
+}
+
+.rec-acoes-fim {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--esp-8);
+  padding-top: var(--esp-10);
+  border-top: var(--espessura-borda) solid var(--borda);
+}
+
+/* A pausada: o nome com a marca, os dados em linhas e o retomar. */
+.rec-pausada-cabeca {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--esp-8);
+}
+
+.rec-pausada-nome {
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--tipo-17);
+  font-weight: var(--peso-forte);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rec-estado {
+  flex: none;
+  padding: var(--esp-1) var(--esp-7);
+  border: var(--espessura-borda) solid var(--borda);
+  border-radius: var(--raio-selo);
+  font-size: var(--tipo-11);
+  color: var(--texto-3);
+}
+
+.rec-dados {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+}
+
+.rec-dado {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--esp-8);
+  padding: var(--esp-8) 0;
+  border-bottom: var(--espessura-borda) solid var(--borda);
+  font-size: var(--tipo-13);
+}
+
+.rec-dado dt {
+  color: var(--texto-3);
+}
+
+.rec-dado dd {
+  margin: 0;
+  text-align: end;
+}
+
+/* Uma sugestão: o nome e o valor, a conta, quando apareceu e o que vira. */
+.rec-sugestao {
+  gap: var(--esp-6);
+}
+
+.rec-sugestao-cabeca {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--esp-8);
+}
+
+.rec-sugestao-nome {
+  min-width: 0;
+  overflow: hidden;
+  font-weight: var(--peso-forte);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rec-sugestao-texto {
+  font-size: var(--tipo-12);
+  color: var(--texto-2);
+}
+
+.rec-sugestao-acoes {
+  display: flex;
+  gap: var(--esp-8);
+  padding-top: var(--esp-4);
+}
+
+/* O campo só para ler, com o modo privacidade ligado. */
+.rec-fixo {
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  height: var(--altura-campo);
+  padding: 0 var(--esp-10);
+  border: var(--espessura-borda) solid var(--borda);
+  border-radius: var(--raio-controle);
+  overflow: hidden;
+  font-size: var(--tipo-13);
+  color: var(--texto-2);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

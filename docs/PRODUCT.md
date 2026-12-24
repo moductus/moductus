@@ -2,8 +2,8 @@
 
 > Um sistema pessoal para o Windows: fica sempre à mão num dock lateral, e um time de agentes de IA — com o modelo que você escolher — cuida das suas demandas, finanças, código e memória.
 
-**Status:** fases 1 (`v0.5.0-alpha`, a casca) e 2 (`v0.6.0-alpha`, os agentes) concluídas e fase 3 implementada (o dia; sai como `v0.7.0-alpha` com o PR da fase); próxima: fase 4. A suíte de utilitários (`v0.4.0`) foi o produto até aqui; o registro dela está em [v0/](v0/). Este documento descreve o produto novo e é a fonte de verdade a partir de agora.
-**Última revisão:** outubro de 2026
+**Status:** fases 1 (`v0.5.0-alpha`, a casca), 2 (`v0.6.0-alpha`, os agentes) e 3 (`v0.7.0-alpha`, o dia) publicadas e fase 4 implementada (o dinheiro; sai como `v0.8.0-alpha` com o PR da fase); próxima: fase 5. A suíte de utilitários (`v0.4.0`) foi o produto até aqui; o registro dela está em [v0/](v0/). Este documento descreve o produto novo e é a fonte de verdade a partir de agora.
+**Última revisão:** dezembro de 2026
 
 ---
 
@@ -115,12 +115,12 @@ Janela normal com barra lateral de navegação.
 
 | Área | O que faz |
 |---|---|
-| **Início** | O dia numa tela: blocos de tarefas, foco, finanças, PRs e sessões de IA, e o briefing da Alba. No modo de edição você ordena os blocos (arrastando ou pelo teclado), esconde e mostra; cada mudança vale na hora. O bloco de finanças chega com a fase 4 |
+| **Início** | O dia numa tela: blocos de tarefas, foco, finanças, PRs e sessões de IA, e o briefing da Alba. No modo de edição você ordena os blocos (arrastando ou pelo teclado), esconde e mostra; cada mudança vale na hora |
 | **Agentes** | Conversa com o time, com menção direta (`@alba`, `@tula`, `@faina`, `@nuno`); histórico de cada agente e o que cada um fez sozinho |
 | **Sessões de IA** | Todas as sessões de agentes de código: projeto, estado, última ação, pedidos pendentes, consumo e limites. Hoje o Claude Code (com aprovação pelo dock) e o OpenCode (só informa); Codex, Gemini CLI e Antigravity são previstos |
 | **Tarefas** | Listas, subtarefas, etiquetas, datas, prioridade, recorrência; entrada em linguagem natural ("ligar pro banco amanhã 15h"), que mostra o que entendeu antes de lançar; a coluna Agenda de hoje, com o encaixe da Alba nos blocos livres; o detalhe da tarefa e do evento ao lado, para editar tudo |
 | **Foco** | Pomodoro com ciclos (25, 5 e 15 min, ajustáveis), sessão ligada a uma tarefa, `Ctrl+Alt+P`, histórico e relatório da semana por tarefa |
-| **Finanças** | Contas, cartões, lançamentos, categorias, orçamento por categoria, recorrentes, importação de extrato (OFX e CSV), relatórios |
+| **Finanças** | Visão do mês, contas e cartões, lançamentos, categorias e regras, orçamento por categoria, dívidas e planos, recorrentes, relatórios; importar extrato (OFX e CSV) e ler comprovante em imagem. O painel do dock mostra a semana contra o previsto e o que vence |
 | **Dev** | PRs esperando seu review, PRs seus com review a atender, issues e demandas atribuídas a você, CI quebrado — por repositório |
 | **Notas** | Notas em markdown que salvam sozinhas; o bloco rápido do v0 vira a nota fixa do topo; a busca acha com ou sem acento |
 | **Arquivos** | Caixa de entrada: solte um arquivo e o agente resume, classifica, extrai texto (OCR) ou lança em finanças |
@@ -137,12 +137,12 @@ Duas etapas, as duas com "pular" e "fazer depois":
    2. Tema e lado do dock, com prévia ao vivo.
    3. **Conectar um modelo:** escolher entre os CLIs detectados no PC (Claude Code, Codex, Gemini, OpenCode) ou uma API, com um teste de verdade antes de seguir. Na fase 2 só o Claude Code e as APIs compatíveis com a da OpenAI podem ser conectados; os demais aparecem como "em breve".
    4. **Conhecer o time:** os quatro personagens se apresentam, cada um em uma frase.
-   5. **Conexões por agente, todas opcionais:** pastas autorizadas para a Faina, hooks das sessões de IA e GitHub para o Nuno, primeiro extrato para a Tula. Funcionam as do Nuno (os hooks do Claude Code e o GitHub); as pastas da Faina e o primeiro extrato da Tula chegam com as áreas e aparecem apagados, com "chega com Arquivos" e "chega com Finanças".
+   5. **Conexões por agente, todas opcionais:** pastas autorizadas para a Faina, hooks das sessões de IA e GitHub para o Nuno, primeiro extrato para a Tula. Funcionam as do Nuno e o extrato da Tula ("Escolher arquivo"; a revisão abre em Finanças ao fim da configuração); as pastas da Faina chegam com a área e aparecem apagadas, com "chega com Arquivos".
    6. Notificações (seção abaixo) e início com o Windows.
 2. **Tutorial** (depois da configuração, no próprio app, sem vídeo):
    - um tour de quatro paradas pelo dock, um painel, o Sistema e a captura rápida (`Ctrl+Alt+Espaço`);
    - uma lista **"Primeiros passos"** no Início, com uma missão por agente ("peça um lembrete à Alba", "mande um extrato para a Tula", "peça à Faina para olhar seus Downloads", "abra uma sessão do Claude Code e veja o Nuno acompanhar"), incluindo um cartão de aprovação de treino;
-   - some quando completa e volta pelo submenu Ajuda do ícone na bandeja (o tour, também em Configurações › Geral). Hoje valem as missões da Alba (pedir um lembrete), do cartão de aprovação de treino e do Nuno; as da Tula e dos Downloads aparecem apagadas e não contam.
+   - some quando completa e volta pelo submenu Ajuda do ícone na bandeja (o tour, também em Configurações › Geral). Hoje valem as missões da Alba (pedir um lembrete), do cartão de aprovação de treino, do Nuno e da Tula (fecha quando uma importação é confirmada); a dos Downloads aparece apagada e não conta.
 
 ### Notificações
 
@@ -230,7 +230,7 @@ Todos configuráveis, com detecção de conflito.
 - **Chaves e tokens:** só no Gerenciador de Credenciais do Windows, nunca no banco nem em texto.
 - **Rede:** sai apenas para o provedor de IA configurado e para as conexões que você ligou (hoje o GitHub, pelo `gh`) e, só quando você pede "Buscar cotação", para a fonte da cotação do teto de gasto. A tela de cada conexão diz o que é enviado.
 - **O que vai para o modelo:** cada agente envia só o contexto das próprias ferramentas. A Tula não manda lançamentos para o Nuno, e vice-versa.
-- **Modo privacidade:** esconde valores e textos sensíveis no dock e no Sistema, para compartilhar a tela.
+- **Modo privacidade:** `Ctrl+Alt+H`, o item da bandeja ou Configurações › Privacidade escondem valores e textos sensíveis no dock e no Sistema, para compartilhar a tela. Vale só neste PC, continua depois de reiniciar, e os avisos do Windows saem sem valor (ADR-0047).
 - **Sem telemetria.** Continua valendo do v0.
 - **Levar para outro PC:** os dados ficam em cada máquina. Para levar o Moductus de um PC para outro, você **exporta um arquivo** num e **importa** no outro:
   - **Só configurações** (padrão): tema, dock, atalhos, agentes (nomes, instruções, ferramentas, gatilhos, modelos escolhidos), regras de aprovação, perfis de importação de banco, conexões sem as credenciais.
@@ -253,12 +253,13 @@ Projeto Tauri, dock lateral com os três modos e detecção de tela cheia, Siste
 ### Fase 2 — Os agentes começam a trabalhar ✓ (`v0.6.0-alpha`)
 Camada de provedores (Claude Code CLI e API compatível com a da OpenAI), catálogo de ferramentas e servidor MCP, cartão de aprovação com desfazer, runtime com estados (dormir quando o modelo acaba, pausar pela bandeja), agendador, conversa com o time e com cada agente, notificações. O **Nuno** e as **Sessões de IA** primeiro: o Claude Code é acompanhado por hooks e aprovado pelo dock, o OpenCode por plugin, e o GitHub é lido pelo `gh`. O primeiro uso conecta e testa um modelo de verdade, e a missão do Nuno nos Primeiros passos fecha com a primeira sessão do Claude Code. Alba, Tula e Faina existem e conversam; ganham ferramentas e vigias nas fases 3 a 5. Ficaram fora: os adaptadores do Codex, do Gemini CLI e das APIs da Anthropic e do Gemini, a varredura de processos para sessões sem hook e a moeda do teto de gasto, que a fase 3 resolveu.
 
-### Fase 3 — O dia ✓ (`v0.7.0-alpha`, no PR da fase)
+### Fase 3 — O dia ✓ (`v0.7.0-alpha`)
 Dá o dia à **Alba**. Tarefas (listas, subtarefas, etiquetas, recorrência), lembretes que tocam na hora sem modelo e sem rede, a agenda local, Foco com `Ctrl+Alt+P`, Notas com a nota fixa e a busca, a **captura rápida** que entende a frase em pt-BR sem modelo, o Início com blocos que você reordena, o tour e as missões, Configurações › O dia e a Alba com o **briefing** e o **fechamento**, e os rituais que fecham sozinhos quando ignorados. A casca passou a abrir o que o usuário clica (endereço, arquivo e o login do CLI) e a avisar o desbloqueio da sessão. Fecharam-se pendências da fase 2: o "Tentar agora", o teto de gasto na moeda do usuário, o Claude Code instalado pelo npm, "Restaurar padrão" nos agentes de fábrica e o painel de 400 px.
-Ficaram fora: o roteiro no app real fica para o PR da fase ([AGENTS.md](AGENTS.md#o-que-foi-validado)); gasto e memória pela captura, as linhas da Tula e da Faina no briefing e o Outlook, para as fases seguintes; e a memória em release segue acima da meta, à espera de decisão ([ARCHITECTURE.md](ARCHITECTURE.md#medições-da-fase-3)).
+Ficaram fora: a memória pela captura e a linha da Faina no briefing, para as fases seguintes; e o Outlook. A memória em release segue acima da meta, à espera de decisão ([ARCHITECTURE.md](ARCHITECTURE.md#medições-da-fase-3)).
 
-### Fase 4 — O dinheiro
-Finanças completa (gastos, dívidas e planos) e a **Tula**, com importação de extrato e OCR de comprovante.
+### Fase 4 — O dinheiro ✓ (`v0.8.0-alpha`, no PR da fase)
+Dá o dinheiro à **Tula**. Contas, cartões com fatura e parcelas, categorias com regras, orçamento por categoria, recorrentes, dívidas com simulação de quitação, planos e relatórios; importação de extrato OFX e CSV (Nubank e Inter de fábrica, os outros por mapeamento) sem lançamento repetido; comprovante em imagem lido por OCR no PC; "45 de mercado" pela captura rápida; vigias, linhas no briefing e no fechamento e o modo privacidade.
+Ficaram fora: extrato que cai em Arquivos, comprovante em PDF e memória (fase 5); exportar os dados (fase 7); e ainda sem data: a prévia antes de gravar dívida nova, divisão de pagamento e aporte, desfazer pagamento ligado ao extrato, orçamento com vigência por período e a data de pausa de uma recorrente.
 
 ### Fase 5 — Memória, arquivos e a Faina
 Memória com busca, Arquivos como caixa de entrada, a **Faina** organizando, limpando e criando com prévia e desfazer, e o servidor MCP do Moductus aberto para fora — o Claude Code no seu terminal passa a enxergar suas tarefas e notas.
@@ -300,7 +301,7 @@ Criar, duplicar, exportar e importar agentes, com nome, função, visual, modelo
 | 23 | Conversa com o time e conversa com cada agente, sobre a mesma memória | Pedido que cruza áreas tem um lugar só; assunto longo tem o seu |
 | 24 | Onboarding de configuração seguido de tutorial com missões por agente | O valor depende de conexões que o usuário precisa fazer; o tutorial ensina usando o próprio app |
 | 25 | Notificações configuráveis por agente e tipo, inclusive desligadas | Interrupção é decisão do usuário |
-| 26 | Extratos em OFX, CSV e XML, com perfis de importação dos bancos mais populares | OFX é padrão; CSV e XML variam por banco e precisam de perfil |
+| 26 | Extratos em OFX (inclusive o 2.x, que é XML) e CSV, com perfis de importação de fábrica para Nubank (conta e cartão) e Inter (conta); os outros bancos, pelo mapeamento guiado, que salva o perfil | OFX é padrão; CSV varia por banco, e perfil de fábrica só entra com exportação real anonimizada. Decidido pelo humano em 21/11/2026 |
 | 27 | A Faina nunca toca no sistema nem em nada que afete o uso do PC, e não tem comando de sistema | Um agente que organiza arquivos não pode quebrar a máquina |
 | 28 | Público inicial: o autor e colegas; app só em pt-BR | Sem tráfego pago, o público é pequeno e próximo; esforço vai para o produto |
 | 29 | Sem limite de gasto: o agente dorme até o modelo voltar, com teto diário opcional | Não perder trabalho nem gastar escondido |
@@ -320,6 +321,12 @@ Criar, duplicar, exportar e importar agentes, com nome, função, visual, modelo
 | 43 | O briefing e o fechamento também avisam no Windows depois de 10 minutos fechados (o tipo `rotina` entra no "só o que precisa de mim"); "Encerrar o dia" cala só o aviso do Windows até as 05:00, exceto aprovações e lembretes; 3 briefings ignorados seguidos levam a uma única pergunta (mais curto, desligar ou manter) | Ritual que não aparece não vira hábito, e nada se acumula se for ignorado. Decidido pelo orquestrador (ADR-0027 e ADR-0039) |
 | 44 | Os dias da semana de Configurações › O dia são os dias de trabalho: valem para o briefing, para o fechamento e para o expediente em que a agenda procura horário livre | Um conjunto só evita briefing num dia em que a agenda diz que você não trabalha. Decidido na F3-45 e aceito pelo orquestrador |
 | 45 | A casca abre só endereço `https://`, arquivo de um tipo da lista e terminal com comando fixo, e nenhuma ferramenta de agente chama isso | Abrir o que o serviço pedir seria uma porta para o modelo agir fora do Moductus. Decidido pelo orquestrador (ADR-0038) |
+| 46 | A Tula não paga, não transfere, não acessa banco e não recomenda investimento; o que ela grava tem desfazer | É organização e cálculo; a decisão sobre dinheiro é do usuário |
+| 47 | Arquivo entra só por escolha do usuário (escolher ou soltar), como autorização de uso único; a imagem do comprovante é lida no PC e nunca vai ao modelo | Um agente não pode ler qualquer arquivo do PC. Decidido pelo orquestrador (ADR-0043 e ADR-0044) |
+| 48 | Lançamento repetido é contado por conta, data e valor, com o identificador do OFX só como sinal; o que você apagou de um extrato não volta na importação seguinte | O identificador dos bancos não é confiável, e compra igual no mesmo dia é legítima. Decidido pelo orquestrador (ADR-0042) |
+| 49 | Categoria por regra, depois pelo lançamento igual anterior; o modelo só sugere o que sobrar, num lote por importação | Importar não pode depender de provedor nem mandar o extrato inteiro. Decidido pelo orquestrador (ADR-0045) |
+| 50 | Dinheiro em centavos, saldo e total de fatura calculados, simulação nunca gravada; sem orçamento, nenhum limite é inventado | Números que batem em todas as telas. Decidido pelo orquestrador (ADR-0046) |
+| 51 | Modo privacidade é deste PC, persiste entre reinícios e esconde também o valor nos avisos do Windows | Reiniciar no meio de uma apresentação não pode mostrar tudo. Decidido pelo orquestrador (ADR-0047) |
 
 **Em aberto, do humano:** a **memória em release**: a fase 3 fechou em 353,5 MB, 6,6 MB acima da meta de 346,9 MB (a da fase 2) e muito acima dos 200 MB do orçamento. Resta aceitar o número ou escolher uma das alavancas medidas, que custam algo no visual (ARCHITECTURE §8 e ADR-0013).
 

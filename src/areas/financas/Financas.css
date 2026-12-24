@@ -1,0 +1,46 @@
+/* Sistema · Finanças (AreaLancamentos.dc.html): a sub-navegação vai até a borda, sem a margem das
+   outras áreas, e só a seção ao lado rola. */
+.sistema-conteudo:has(> .financas) {
+  padding: 0;
+  overflow: hidden;
+}
+
+.financas {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+/* ---------- Sub-navegação ---------- */
+.financas-lateral {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: var(--esp-2);
+  width: var(--largura-subnav-tarefas);
+  padding: var(--espaco-cabecalho) var(--esp-12);
+  border-right: var(--espessura-borda) solid var(--borda);
+  overflow-y: auto;
+}
+
+.financas-lateral-titulo {
+  margin: 0;
+  padding: 0 var(--esp-10) var(--esp-12);
+  font-size: var(--tipo-17);
+  font-weight: var(--peso-forte);
+}
+
+.financas-lateral-grupo {
+  padding: var(--esp-14) var(--esp-10) var(--esp-4);
+  font-size: var(--tipo-12);
+  color: var(--texto-3);
+}
+
+.financas-conteudo {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  padding: var(--espaco-pagina) var(--esp-32);
+  overflow-y: auto;
+}

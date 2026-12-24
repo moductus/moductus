@@ -1,4 +1,4 @@
-import { useState, type KeyboardEvent } from "react";
+import { useState, type KeyboardEvent, type Ref } from "react";
 import { Atalho } from "./Atalho.tsx";
 import "./CampoAtalho.css";
 
@@ -32,13 +32,17 @@ interface PropsCampoAtalho {
   valor: string;
   aoCapturar: (combinacao: string) => void;
   desativado?: boolean;
+  /** Manda de novo a mesma combinação (a que o Windows recusou: o outro programa pode ter fechado). */
+  reenviarIgual?: boolean;
+  /** Para quem leva o foco ao campo e começa a gravar (o aviso de atalho recusado). */
+  ref?: Ref<HTMLButtonElement>;
 }
 
 /**
  * Campo que grava uma combinação: Enter ou clique começa, a próxima combinação com tecla
  * comum vale, Esc ou sair do campo cancela. Mostra o chip do atalho atual.
  */
-export function CampoAtalho({ rotulo, valor, aoCapturar, desativado }: PropsCampoAtalho) {
+export function CampoAtalho({ rotulo, valor, aoCapturar, desativado, reenviarIgual, ref }: PropsCampoAtalho) {
   const [gravando, setGravando] = useState(false);
 
   const aoTeclar = (e: KeyboardEvent<HTMLButtonElement>) => {
@@ -53,18 +57,19 @@ export function CampoAtalho({ rotulo, valor, aoCapturar, desativado }: PropsCamp
     const combinacao = combinacaoDoTeclado(e);
     if (!combinacao) return;
     setGravando(false);
-    if (combinacao !== valor) aoCapturar(combinacao);
+    if (combinacao !== valor || reenviarIgual) aoCapturar(combinacao);
   };
 
   return (
     <button
+      ref={ref}
       type="button"
       className="campo-atalho"
       data-gravando={gravando || undefined}
       aria-label={
         gravando
           ? `${rotulo}: pressione a nova combinação, Esc cancela`
-          : `${rotulo}: ${textoDoAtalho(valor)}. Enter para trocar`
+          : `${rotulo}: ${valor === "" ? "sem atalho" : textoDoAtalho(valor)}. Enter para trocar`
       }
       disabled={desativado}
       onClick={() => setGravando(true)}
@@ -73,6 +78,9 @@ export function CampoAtalho({ rotulo, valor, aoCapturar, desativado }: PropsCamp
     >
       {gravando ? (
         <span className="campo-atalho-espera">Pressione a combinação…</span>
+      ) : valor === "" ? (
+        // Ação sem atalho (o padrão colidia com outro): diz isso, como em O dia, em vez do chip vazio.
+        <span className="campo-atalho-vazio">sem atalho</span>
       ) : (
         <Atalho teclas={textoDoAtalho(valor)} />
       )}

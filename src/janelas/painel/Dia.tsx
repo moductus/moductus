@@ -5,7 +5,9 @@ import { Atalho } from "../../componentes/Atalho.tsx";
 import { Botao } from "../../componentes/Botao.tsx";
 import { Caixa } from "../../componentes/Caixa.tsx";
 import { Icone } from "../../componentes/Icone.tsx";
+import { usePrivacidade } from "../../componentes/privacidade.ts";
 import { Selo } from "../../componentes/Selo.tsx";
+import { TextoSensivel } from "../../componentes/TextoSensivel.tsx";
 import { servico } from "../../servico/conexao.ts";
 import { chipsDaPrevia, NOME_DO_TIPO, notaDaTarefa, prioridadeDa, quandoDaTarefa } from "./tarefas.ts";
 import "./Dia.css";
@@ -31,6 +33,11 @@ export const PAUSA_PARA_O_MODELO_MS = 1500;
 /** O que pode ser desfeito agora: o texto da linha e o pedido que desfaz. */
 export interface AvisoDesfazer {
   texto: string;
+  /**
+   * O que vem antes do texto e some com o modo privacidade (a descrição de um lançamento, ADR-0047):
+   * "Padaria Central" e " foi para a Lixeira.".
+   */
+  sensivel?: string;
   desfazer: () => Promise<unknown>;
   /** Até quando, em ms desde a época; depois disso a linha some. */
   ate: number;
@@ -64,7 +71,14 @@ export function LinhaDesfazer({ aviso, aoAcabar }: { aviso: AvisoDesfazer; aoAca
   };
   return (
     <div className="dia-desfazer" role="status">
-      <span className="dia-desfazer-texto">{erro ?? aviso.texto}</span>
+      <span className="dia-desfazer-texto">
+        {erro ?? (
+          <>
+            {aviso.sensivel !== undefined && <TextoSensivel>{aviso.sensivel}</TextoSensivel>}
+            {aviso.texto}
+          </>
+        )}
+      </span>
       <button type="button" className="dia-link" onClick={desfazer} disabled={desfazendo}>
         Desfazer
       </button>
@@ -143,8 +157,18 @@ export function marcarTarefa(
     .catch(() => falhar("Não consegui marcar a tarefa agora. Tente de novo."));
 }
 
-const LANCAVEIS: ReadonlySet<TipoCaptura> = new Set<TipoLancavel>(["tarefa", "lembrete", "evento", "nota"]);
+const LANCAVEIS: ReadonlySet<TipoCaptura> = new Set<TipoLancavel>([
+  "tarefa",
+  "lembrete",
+  "evento",
+  "nota",
+  "gasto",
+]);
 const ehLancavel = (tipo: TipoCaptura): tipo is TipoLancavel => LANCAVEIS.has(tipo);
+/** O gasto sem conta ou sem valor não vai no Enter: o aviso da prévia diz o que falta e oferece tarefa ou nota. */
+const vaiNoEnter = (previa: PreviaCaptura): boolean =>
+  ehLancavel(previa.tipo) &&
+  (previa.tipo !== "gasto" || (previa.campos.contaId !== null && previa.campos.valorCentavos !== null));
 
 /** Como o lançado aparece na linha do Desfazer. */
 const CRIADO: Readonly<Record<TipoLancavel, string>> = {
@@ -152,6 +176,7 @@ const CRIADO: Readonly<Record<TipoLancavel, string>> = {
   nota: "criada",
   lembrete: "criado",
   evento: "criado",
+  gasto: "lançado",
 };
 
 interface PropsCampoFrase {
@@ -235,10 +260,11 @@ export function CampoFrase({
   const aoTeclar = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key !== "Enter") return;
     e.preventDefault();
-    if (atual && ehLancavel(atual.previa.tipo)) lancar(atual.previa.tipo);
+    if (atual && vaiNoEnter(atual.previa) && ehLancavel(atual.previa.tipo)) lancar(atual.previa.tipo);
   };
 
   const pedirTeclado = () => void invoke("painel_foco", { quer: true });
+  const mascarado = usePrivacidade();
   const previa = atual?.previa ?? null;
   return (
     <div className="campo frase">
@@ -266,7 +292,7 @@ export function CampoFrase({
       {previa && (
         <div id={idPrevia} className="frase-previa">
           <span>Entendi:</span>
-          {chipsDaPrevia(previa).map((chip, i) => (
+          {chipsDaPrevia(previa, mascarado).map((chip, i) => (
             <Selo key={i}>{chip}</Selo>
           ))}
         </div>

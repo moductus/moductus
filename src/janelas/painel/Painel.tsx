@@ -8,6 +8,7 @@ import { DADOS_AREAS, eAreaPainel, type AreaPainel } from "../areas.ts";
 import { CabecalhoPainel } from "./Cabecalho.tsx";
 import { PainelAgentes } from "./PainelAgentes.tsx";
 import { PainelDev } from "./PainelDev.tsx";
+import { PainelFinancas } from "./PainelFinancas.tsx";
 import { PainelHoje } from "./PainelHoje.tsx";
 import { PainelNotas } from "./PainelNotas.tsx";
 import { PainelFoco, type Recusas } from "./PainelFoco.tsx";
@@ -35,6 +36,12 @@ function medirTopoDoCartao() {
 /** Um cartão de aprovação ainda sem resposta (ou com a resposta a caminho) no painel. */
 const PEDIDO_ESPERANDO = '.aprovacao[data-estado="pendente"]';
 
+/**
+ * O diálogo de escolher arquivo aberto, ou o arquivo escolhido ainda sendo conferido (Finanças): o
+ * "recebido" precisa de um painel à vista, senão o arquivo some sem aviso.
+ */
+const ARQUIVO_A_CAMINHO = "[data-arquivo-a-caminho]";
+
 /** O estado vazio das áreas que ainda não leem o serviço. */
 function Vazio({ area }: { area: AreaPainel }) {
   const { vazio, icone } = DADOS_AREAS[area];
@@ -50,9 +57,10 @@ function Vazio({ area }: { area: AreaPainel }) {
 }
 
 /**
- * Painel lateral: a casca diz qual área abrir. Agentes, Dev, Hoje, Tarefas, Notas e Foco mostram
- * os dados do serviço (Agentes.dc.html, PainelDev.dc.html, Main.dc.html, PainelTarefas.dc.html,
- * PainelNotas.dc.html, PainelFoco.dc.html); as outras áreas mostram o próprio estado vazio.
+ * Painel lateral: a casca diz qual área abrir. Agentes, Dev, Hoje, Tarefas, Notas, Foco e Finanças
+ * mostram os dados do serviço (Agentes.dc.html, PainelDev.dc.html, Main.dc.html, PainelTarefas.dc.html,
+ * PainelNotas.dc.html, PainelFoco.dc.html, PainelFinancas.dc.html); as outras áreas mostram o próprio
+ * estado vazio.
  */
 export function Painel() {
   // O contador muda a cada abertura, mesmo quando a área é a mesma.
@@ -97,15 +105,16 @@ export function Painel() {
   }, [abertura]);
 
   // Clique em outro app ou na área de trabalho (a casca vê pelo gancho do mouse) fecha o painel,
-  // menos com o tour passando por ele ou com um pedido de aprovação esperando a resposta: quem
-  // vai conferir o comando no terminal volta e encontra o pedido onde estava.
+  // menos com o tour passando por ele, com um pedido de aprovação esperando a resposta (quem
+  // vai conferir o comando no terminal volta e encontra o pedido onde estava) ou com um arquivo
+  // a caminho pelo diálogo.
   const emTour = useRef(false);
   useEffect(() => {
     emTour.current = tour.parada !== null;
   }, [tour.parada]);
   useEffect(() => {
     const parar = listen("painel:clique-fora", () => {
-      if (emTour.current || document.querySelector(PEDIDO_ESPERANDO)) return;
+      if (emTour.current || document.querySelector(`${PEDIDO_ESPERANDO}, ${ARQUIVO_A_CAMINHO}`)) return;
       void invoke("painel_fechar");
     });
     return () => {
@@ -152,6 +161,8 @@ export function Painel() {
             <PainelNotas canal={canal} />
           ) : area === "foco" ? (
             <PainelFoco canal={canal} abertura={abertura?.n ?? 0} recusas={recusas} />
+          ) : area === "financas" ? (
+            <PainelFinancas canal={canal} abertura={abertura?.n ?? 0} />
           ) : (
             <>
               <CabecalhoPainel titulo={dados?.nome ?? ""} icone={dados?.icone} />

@@ -54,6 +54,25 @@ export const EXPORTACAO: Readonly<Record<string, Exportacao>> = {
   notas: "dado",
   // 024-alba-do-dia: até onde os vigias daqui olharam; o PC novo começa a olhar de lá.
   vigias_marcas: "deste_pc",
+  // 029-financas-cadastro: categorias, regras e perfis são como o usuário organiza o dinheiro e vão
+  // ao PC do trabalho sem as finanças (PRODUCT §9); as contas são dado.
+  categorias: "configuracao",
+  regras_categoria: "configuracao",
+  perfis_importacao: "configuracao",
+  contas: "dado",
+  // 030-lancamentos: o movimento do dinheiro e as importações são as finanças, que não vão ao PC do
+  // trabalho em "só configurações".
+  lancamentos: "dado",
+  faturas: "dado",
+  importacoes: "dado",
+  importacao_lapides: "dado",
+  // 031-planejamento: orçamento, recorrências, dívidas e planos são as finanças do usuário, como os
+  // lançamentos, e ficam fora de "só configurações".
+  orcamentos: "dado",
+  recorrencias: "dado",
+  dividas: "dado",
+  planos: "dado",
+  plano_movimentos: "dado",
 };
 
 /**

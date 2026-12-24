@@ -11,9 +11,11 @@ import {
   useState,
 } from "react";
 import { AREA_INICIAL, areaDoAtalho, escreverDestino, lerDestino, type Destino } from "../../areas/areas.ts";
+import { useExtratoDoPainel } from "../../areas/financas/extratoDoPainel.ts";
 import { useConfig } from "../../areas/configuracoes/useConfig.ts";
 import { PrimeirosPassos, useMostrarPrimeirosPassos } from "../../areas/inicio/PrimeirosPassos.tsx";
 import { registrar } from "../../nativo/eventos.ts";
+import { atalhoQueVale } from "../../servico/atalhos.ts";
 import { servico } from "../../servico/conexao.ts";
 import { CamadaTour } from "../tour/CamadaTour.tsx";
 import { EVENTO_REVER_TUTORIAL, EVENTO_VER_TOUR, useTour, type Tour } from "../tour/tour.ts";
@@ -103,6 +105,8 @@ export function Sistema() {
   const configurando = primeiroUso !== null && !primeiroUso.concluido;
   const tour = useTour();
   const emTour = tour.parada !== null;
+  // O extrato escolhido no painel Finanças do dock chega antes do `sistema:ir` da importação.
+  useExtratoDoPainel();
 
   // Em transição: a área que ainda não veio deixa a atual na tela até chegar, sem piscar vazio.
   const ir = useCallback((novo: Destino) => {
@@ -193,7 +197,8 @@ export function Sistema() {
               aoConcluir={(estado, depois) => {
                 setPrimeiroUso(estado);
                 ir(depois);
-                // O tour começa logo depois da configuração; quem vai importar de outro PC segue lá.
+                // O tour começa logo depois da configuração; quem vai importar (o arquivo de outro PC,
+                // o primeiro extrato) segue lá, e o tour fica nos Primeiros passos.
                 if (depois.area === "inicio") andar(1);
               }}
             />
@@ -225,7 +230,7 @@ function TourNoSistema({ tour }: { tour: Tour }) {
       minha={3}
       medir={medirLateral}
       lado="direita"
-      atalho={estado?.config.atalhos.sistema}
+      atalho={estado ? atalhoQueVale(estado, "sistema") : undefined}
     />
   );
 }
@@ -259,7 +264,7 @@ function ConteudoArea({ destino, ir, primeiroUso }: PropsConteudoArea) {
     case "foco":
       return <Foco />;
     case "financas":
-      return <Financas />;
+      return <Financas secao={destino.secao} ir={ir} />;
     case "dev":
       return <Dev />;
     case "notas":

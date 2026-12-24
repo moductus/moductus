@@ -1,0 +1,262 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Moductus · Finanças · categorias e regras</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;600&amp;family=Geist+Mono:wght@400;600&amp;family=Instrument+Sans:wght@400;600&amp;family=JetBrains+Mono:wght@400;600&amp;family=Onest:wght@400;600&amp;family=IBM+Plex+Mono:wght@400;600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:inherit}a:hover{color:inherit}
+button{font:inherit;cursor:pointer}
+input,textarea{font:inherit}
+input::placeholder,textarea::placeholder{color:inherit;opacity:0.7}
+@keyframes corre{0%{transform:translateX(-100%)}100%{transform:translateX(250%)}}
+</style>
+</helmet>
+<div style="width: 2440px; height: 900px; position: relative; overflow: hidden; background: {{t.paredeFundo}}; font-family: {{t.fonte}}; color: {{t.texto}}; font-size: 13px; line-height: 1.45">
+<sc-if value="{{t.vidro}}" hint-placeholder-val="{{ false }}">
+<div style="position: absolute; left: -120px; top: 80px; width: 720px; height: 720px; border-radius: 360px; background: #2C3A5C"></div>
+<div style="position: absolute; left: 520px; top: -260px; width: 640px; height: 640px; border-radius: 320px; background: #3A2F52"></div>
+<div style="position: absolute; right: -160px; bottom: -220px; width: 760px; height: 760px; border-radius: 380px; background: #1F3B44"></div>
+</sc-if>
+<div style="position: absolute; left: 0; top: 0; width: 1440px; height: 900px"><div style="position: absolute; inset: 20px; display: flex; flex-direction: column; background: {{t.janela}}; backdrop-filter: {{t.desfoque}}; border: 1px solid {{t.borda}}; border-radius: {{t.raioJanela}}; overflow: hidden; box-shadow: {{t.sombra}}">
+<div style="height: 40px; flex: none; display: flex; align-items: center; justify-content: space-between; padding: 0 8px 0 16px; border-bottom: 1px solid {{t.borda}}">
+<div style="display: flex; align-items: center; gap: 10px; font-size: 12px; color: {{t.texto3}}"><div style="width: 16px; height: 16px; position: relative; font-size: 16px; color: {{t.destaque}}; flex: none"><div style="position: absolute; left: 0.24em; top: 0.04em; bottom: 0.04em; width: 0.15em; border-radius: 0.075em; background: currentColor"></div><div style="position: absolute; left: 0.5em; top: 0.08em; width: 0.32em; height: 0.32em; border-radius: 0.16em; background: currentColor"></div></div><span>Moductus</span></div>
+<div style="display: flex; gap: 2px; color: {{t.texto3}}">
+<button aria-label="Minimizar" style="width: 40px; height: 30px; border: 0; background: transparent; color: inherit; display: flex; align-items: center; justify-content: center"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M4 12h16"></path></svg></button>
+<button aria-label="Maximizar" style="width: 40px; height: 30px; border: 0; background: transparent; color: inherit; display: flex; align-items: center; justify-content: center"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M5 5h14v14H5z"></path></svg></button>
+<button aria-label="Fechar" style="width: 40px; height: 30px; border: 0; background: transparent; color: inherit; display: flex; align-items: center; justify-content: center"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button>
+</div>
+</div>
+<div style="flex: 1; min-height: 0; display: flex">
+<nav aria-label="Áreas" style="width: 232px; flex: none; border-right: 1px solid {{t.borda}}; background: {{t.lateral}}; padding: 14px 10px; box-sizing: border-box; display: flex; flex-direction: column; gap: 2px">
+<div style="display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 10px; margin-bottom: 10px; border-radius: {{t.raioControle}}; border: 1px solid {{t.borda}}; background: {{t.campo}}; color: {{t.texto3}}">
+<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-3.5-3.5"></path></svg>
+<span style="flex: 1">Buscar</span>
+<span style="{{s.atalho}}">Ctrl K</span>
+</div>
+<sc-for list="{{nav}}" as="n" hint-placeholder-count="12">
+<a href="#" style="{{n.estilo}}">
+<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{n.d}}"></path></svg>
+<span style="flex: 1">{{n.nome}}</span>
+<sc-if value="{{n.temContagem}}" hint-placeholder-val="{{ false }}"><span style="font-family: {{t.mono}}; font-size: 11px; color: {{t.texto3}}">{{n.contagem}}</span></sc-if>
+</a>
+</sc-for>
+</nav>
+<main style="flex: 1; min-width: 0; box-sizing: border-box; display: flex; flex-direction: column; overflow: hidden; flex-direction: row; padding: 0">
+<div style="width: 210px; flex: none; border-right: 1px solid {{t.borda}}; padding: 22px 12px; box-sizing: border-box; display: flex; flex-direction: column; gap: 2px">
+<h2 style="{{s.h2}}; padding: 0 10px 12px">Finanças</h2>
+<sc-for list="{{sub}}" as="x" hint-placeholder-count="10">
+<sc-if value="{{x.titulo}}" hint-placeholder-val="{{ false }}"><div style="padding: 14px 10px 4px; {{s.rot}}">{{x.nome}}</div></sc-if>
+<sc-if value="{{x.item}}" hint-placeholder-val="{{ true }}"><a href="#" style="{{x.estilo}}"><span style="flex: 1">{{x.nome}}</span><span style="{{x.nEstilo}}">{{x.n}}</span></a></sc-if>
+</sc-for>
+</div>
+<div style="flex: 1; min-width: 0; padding: 26px 32px; box-sizing: border-box; display: flex; flex-direction: column; gap: 16px">
+<div style="display: flex; align-items: flex-end; justify-content: space-between; gap: 16px"><div style="display: flex; flex-direction: column; gap: 4px; min-width: 0"><span style="{{s.rot}}">Finanças · como a Tula separa o dinheiro</span><h1 style="{{s.h1}}">Categorias e regras</h1></div><div style="display: flex; gap: 8px; align-items: center"><button style="{{s.btn}}">Nova regra</button><button style="{{s.btnPri}}">Nova categoria</button></div></div>
+<div style="flex: 1; min-height: 0; display: flex; gap: 28px">
+<section aria-label="Categorias" style="width: 330px; flex: none; display: flex; flex-direction: column">
+<div style="display: flex; justify-content: space-between; align-items: baseline; padding: 0 10px 6px; border-bottom: 1px solid {{t.borda}}"><h2 style="{{s.h3}}">Categorias</h2><span style="{{s.rot}}">lançamentos em novembro</span></div>
+<sc-for list="{{cats}}" as="x" hint-placeholder-count="14">
+<sc-if value="{{x.grupo}}" hint-placeholder-val="{{ false }}"><div style="display: flex; justify-content: space-between; padding: 12px 10px 4px; font-size: 12px; font-weight: 600; color: {{t.texto3}}"><span>{{x.nome}}</span><span style="font-weight: 400">{{x.nota}}</span></div></sc-if>
+<sc-if value="{{x.linha}}" hint-placeholder-val="{{ true }}"><a href="#" style="{{x.estilo}}"><span style="{{x.cor}}"></span><span style="{{x.nomeEstilo}}">{{x.nome}}</span><span style="{{s.meta}}">{{x.n}}</span></a></sc-if>
+</sc-for>
+<a href="#" style="display: flex; justify-content: space-between; padding: 10px 10px 0; text-decoration: none; {{s.rot}}"><span>1 arquivada: Academia</span><span>Ver arquivadas</span></a>
+</section>
+<section aria-label="Regras aprendidas" style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 10px">
+<div style="display: flex; justify-content: space-between; align-items: baseline; padding: 0 10px 6px; border-bottom: 1px solid {{t.borda}}"><h2 style="{{s.h3}}">Regras aprendidas</h2><span style="{{s.rot}}">6 regras · 55 lançamentos categorizados por elas</span></div>
+<div style="{{s.elevada}}; padding: 12px 14px; display: flex; flex-direction: column; gap: 10px">
+<span style="font-size: 13px; text-wrap: pretty">Você trocou <span style="{{s.codigo}}">FARMACIA CENTRO</span> para Saúde 2 vezes. Daqui em diante, ela é sempre Saúde?</span>
+<div style="display: flex; align-items: center; gap: 8px"><span style="flex: 1; {{s.rot}}">Vale para os próximos lançamentos e extratos.</span><button style="{{s.btn}}">Agora não</button><button style="{{s.btnPri}}">Criar a regra</button></div>
+</div>
+<div style="display: flex; flex-direction: column">
+<sc-for list="{{regras}}" as="r" hint-placeholder-count="6">
+<div style="{{r.estilo}}">
+<span style="min-width: 0; display: flex; flex-direction: column; gap: 3px">
+<span style="display: flex; align-items: center; gap: 6px; min-width: 0; flex-wrap: wrap"><span style="{{s.rot}}">{{r.tipo}}</span><span style="{{s.codigo}}">{{r.padrao}}</span><span aria-hidden="true" style="color: {{t.texto3}}">→</span><span style="font-size: 12px; font-weight: 600">{{r.cat}}</span></span>
+<span style="display: flex; align-items: center; gap: 6px; {{s.rot}}"><sc-if value="{{r.daTula}}" hint-placeholder-val="{{ false }}"><span style="flex: none; width: 14px; height: 14px; display: flex"><dc-import name="Personagem" agente="tula" estado="descansando" modo="cabeca" tamanho="{{ 14 }}" hint-size="14px,14px"></dc-import></span></sc-if><span>{{r.quem}}</span></span>
+</span>
+<span style="{{r.vezesEstilo}}">{{r.vezes}}</span>
+<span style="display: flex; gap: 2px"><button aria-label="Editar a regra {{r.padrao}}" style="{{s.btnG}}; height: 28px; padding: 0 6px"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"></path></svg></button><button aria-label="Apagar a regra {{r.padrao}}" style="{{s.btnG}}; height: 28px; padding: 0 6px"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"></path></svg></button></span>
+</div>
+</sc-for>
+</div>
+<span style="padding: 2px 10px 0; {{s.rot}}; text-wrap: pretty">Quando duas regras valem, vence a sua; entre duas suas, a de padrão mais longo. O que nenhuma pega vai para a Tula sugerir.</span>
+</section>
+</div>
+</div>
+
+</main>
+</div>
+</div>
+</div><div style="position: absolute; left: 1480px; top: 40px; width: 440px; display: flex; flex-direction: column; gap: 12px"><div style="display: flex; flex-direction: column; gap: 2px; padding: 0 4px; min-height: 52px; box-sizing: border-box"><span style="font-size: 13px; font-weight: 600">Editar uma categoria</span><span style="font-size: 12px; color: {{t.texto2}}; text-wrap: pretty">Nome, categoria pai, tipo e cor. Arquivar tira das listas e do orçamento, sem mexer no histórico.</span></div><aside aria-label="Editar a categoria" style="width: 440px; height: 700px; background: {{t.janela}}; backdrop-filter: {{t.desfoque}}; border: 1px solid {{t.bordaForte}}; border-radius: {{t.raioJanela}}; box-shadow: {{t.sombra}}; padding: 20px 24px; box-sizing: border-box; display: flex; flex-direction: column; gap: 12px; overflow: hidden"><div style="display: flex; align-items: center; gap: 8px; min-height: 26px"><span style="flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; {{s.rot}}">Categoria · gasto</span><button aria-label="Fechar o detalhe" style="{{s.btnG}}; height: 26px"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button></div>
+<div style="display: flex; flex-direction: column; gap: 2px"><label for="nome-cat" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">Nome da categoria</label><input id="nome-cat" value="Mercado" style="border: 0; outline: 0; background: transparent; color: {{t.texto}}; font-family: {{t.fonte}}; font-size: 22px; font-weight: 600; letter-spacing: -0.02em; padding: 0; width: 100%"></div>
+<span style="{{s.rot}}">Casa › Mercado · 18 lançamentos em novembro · limite de R$ 600 por mês</span>
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 12px"><div style="display: flex; flex-direction: column; gap: 4px; min-width: 0; "><label for="pai-cat" style="{{s.rot}}">Dentro de</label><button id="pai-cat" style="{{s.campo}}; width: 100%; justify-content: flex-start; text-align: left"><span style="flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">Casa</span><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true" style="flex: none"><path d="M6 9l6 6 6-6"></path></svg></button></div><div style="display: flex; flex-direction: column; gap: 4px; min-width: 0; "><label for="orc-cat" style="{{s.rot}}">Orçamento</label><button id="orc-cat" style="{{s.campo}}; width: 100%; justify-content: flex-start; text-align: left"><span style="flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">R$ 600 por mês</span><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true" style="flex: none"><path d="M6 9l6 6 6-6"></path></svg></button></div></div>
+<span style="{{s.rot}}; text-wrap: pretty">Um nível só: Casa › Mercado. Uma categoria que tem filhas não entra em outra.</span>
+<div role="radiogroup" aria-label="Tipo" style="display: flex; flex-direction: column; gap: 4px"><span style="{{s.rot}}">Tipo</span><div style="display: flex; gap: 2px; padding: 3px; border-radius: {{t.raioControle}}; background: {{t.chip}}"><sc-for list="{{tipos}}" as="x" hint-placeholder-count="3"><button role="radio" aria-checked="{{x.on}}" style="{{x.estilo}}">{{x.nome}}</button></sc-for></div><span style="{{s.rot}}">Transferência fica fora de gasto e de receita.</span></div>
+<div role="radiogroup" aria-label="Cor" style="display: flex; flex-direction: column; gap: 6px"><span style="{{s.rot}}">Cor</span><div style="display: flex; gap: 8px"><sc-for list="{{cores}}" as="c" hint-placeholder-count="8"><button role="radio" aria-checked="{{c.on}}" aria-label="{{c.nome}}" style="{{c.estilo}}"></button></sc-for></div></div>
+<div style="display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: {{t.raioControle}}; border: 1px solid {{t.borda}}"><span style="flex: 1; display: flex; flex-direction: column"><span style="font-size: 12px">2 regras mandam para cá</span><span style="{{s.rot}}">MERCADO BOM PRECO e PADARIA</span></span><button style="{{s.btnP}}">Ver regras</button></div>
+<div style="flex: 1"></div>
+<div style="display: flex; flex-direction: column; gap: 2px; padding-top: 10px; border-top: 1px solid {{t.borda}}"><div style="display: flex; align-items: center; gap: 8px"><button style="{{s.btnG}}; color: {{t.texto2}}; padding: 0 4px">Arquivar categoria</button><span style="margin-left: auto; {{s.meta}}">salvo agora</span></div><span style="{{s.rot}}; padding-left: 4px; text-wrap: pretty">Sai das listas de escolha, do orçamento e das sugestões da Tula. Os 18 lançamentos ficam com ela no histórico.</span></div></aside></div><div style="position: absolute; left: 1960px; top: 40px; width: 440px; display: flex; flex-direction: column; gap: 12px"><div style="display: flex; flex-direction: column; gap: 2px; padding: 0 4px; min-height: 52px; box-sizing: border-box"><span style="font-size: 13px; font-weight: 600">Editar uma regra</span><span style="font-size: 12px; color: {{t.texto2}}; text-wrap: pretty">Padrão, como compara e a categoria. Mostra quem criou e onde já valeu; apagar tem desfazer.</span></div><aside aria-label="Editar a regra" style="width: 440px; height: 660px; background: {{t.janela}}; backdrop-filter: {{t.desfoque}}; border: 1px solid {{t.bordaForte}}; border-radius: {{t.raioJanela}}; box-shadow: {{t.sombra}}; padding: 20px 24px; box-sizing: border-box; display: flex; flex-direction: column; gap: 12px; overflow: hidden"><div style="display: flex; align-items: center; gap: 8px; min-height: 26px"><span style="flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; {{s.rot}}">Regra · criada pela Tula</span><button aria-label="Fechar o detalhe" style="{{s.btnG}}; height: 26px"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button></div>
+<div style="display: flex; flex-direction: column; gap: 8px">
+<span style="{{s.rot}}">Quando a descrição</span>
+<div style="display: grid; grid-template-columns: 130px minmax(0, 1fr); gap: 8px"><label for="tipo-regra" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">Como compara</label><button id="tipo-regra" style="{{s.campo}}; width: 100%; justify-content: flex-start"><span style="flex: 1; text-align: left">contém</span><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true" style="flex: none"><path d="M6 9l6 6 6-6"></path></svg></button><label for="padrao-regra" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">Padrão</label><input id="padrao-regra" value="IFOOD" style="{{s.campo}}; width: 100%; outline: 0; font-family: {{t.mono}}; font-size: 12px"></div>
+<span style="{{s.rot}}">o lançamento vai para</span>
+<button aria-label="Categoria" style="{{s.campo}}; width: 100%; justify-content: flex-start"><span style="width: 10px; height: 10px; border-radius: 3px; background: #C67757; flex: none"></span><span style="flex: 1; text-align: left">Restaurantes</span><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true" style="flex: none"><path d="M6 9l6 6 6-6"></path></svg></button>
+</div>
+<section aria-label="Onde a regra vale" style="{{s.cartao}}; padding: 12px; display: flex; flex-direction: column; gap: 6px">
+<div style="display: flex; justify-content: space-between; gap: 8px"><span style="font-size: 12px">Valeu 23 vezes</span><span style="{{s.rot}}">a última, ontem</span></div>
+<sc-for list="{{exemplos}}" as="e" hint-placeholder-count="3"><div style="display: flex; justify-content: space-between; gap: 8px; font-size: 12px"><span style="{{s.codigo}}">{{e.desc}}</span><span style="{{s.num}}">{{e.valor}}</span></div></sc-for>
+</section>
+<div style="display: flex; align-items: flex-start; gap: 10px; {{s.rot}}"><span style="flex: none; width: 18px; height: 18px; display: flex"><dc-import name="Personagem" agente="tula" estado="descansando" modo="cabeca" tamanho="{{ 18 }}" hint-size="18px,18px"></dc-import></span><span style="text-wrap: pretty">A Tula criou em qui 8 out, depois que você pôs 3 pedidos em Restaurantes.</span></div>
+<span style="{{s.rot}}; text-wrap: pretty">Mudar a regra vale para o que vier daqui em diante. Os 23 lançamentos já categorizados ficam como estão.</span>
+<div style="flex: 1"></div>
+<div style="display: flex; flex-direction: column; gap: 2px; padding-top: 10px; border-top: 1px solid {{t.borda}}"><div style="display: flex; align-items: center; gap: 8px"><button style="{{s.btnG}}; color: {{t.perigo}}; padding: 0 4px">Apagar regra</button><span style="margin-left: auto; {{s.meta}}">salvo agora</span></div><span style="{{s.rot}}; padding-left: 4px; text-wrap: pretty">Dá para desfazer logo depois. Os lançamentos que ela categorizou continuam onde estão.</span></div></aside></div></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"tema": {"editor": "enum", "options": ["Grafite", "Papel", "Vidro"], "default": "Papel"}, "$preview": {"width": 2440, "height": 900}}'>
+class Component extends DCLogic {
+  renderVals() {
+    var TEMA_PADRAO = 'Papel';
+    var NAV_ATIVO = 'financas';
+    var self = this;
+
+    var TEMAS = {
+      Grafite: {
+        paredeFundo: '#191B1F', janelaFantasma: '#141619', linhaFantasma: '#1E2125', painel: '#131417', janela: '#111214', lateral: '#0D0E10', cartao: '#16181B', elevada: '#1A1C20', campo: '#0F1012', chip: 'rgba(255,255,255,0.06)', trilho: 'rgba(255,255,255,0.08)',
+        borda: 'rgba(255,255,255,0.07)', bordaForte: 'rgba(255,255,255,0.14)', ativo: 'rgba(255,255,255,0.08)',
+        texto: '#E8E9EB', texto2: '#B5B8BD', texto3: '#8C9097', apagado: '#6F737A',
+        destaque: '#E8E9EB', sobreDestaque: '#0D0E10', sucesso: '#7FB89E', aviso: '#E3B262', perigo: '#E5787A',
+        raioJanela: '10px', raioPainel: '12px', raioCartao: '10px', raioControle: '8px', raioBotao: '8px', raioCaixa: '4px',
+        fonte: "'Geist', 'Segoe UI', system-ui, sans-serif", mono: "'Geist Mono', Consolas, monospace",
+        desfoque: 'none', sombra: '0 24px 64px rgba(0,0,0,0.45)', sombraPainel: '0 24px 48px rgba(0,0,0,0.45)', vidro: false, claro: false, painelEsq: '76px'
+      },
+      Papel: {
+        paredeFundo: '#E3E1DC', janelaFantasma: '#F1F0EC', linhaFantasma: '#E6E4DF', painel: '#FFFFFF', janela: '#FFFFFF', lateral: '#F6F5F2', cartao: '#FFFFFF', elevada: '#F6F5F2', campo: '#FFFFFF', chip: '#EFEEEA', trilho: '#E6E4DF',
+        borda: 'rgba(20,20,19,0.08)', bordaForte: 'rgba(20,20,19,0.16)', ativo: '#EAE8E3',
+        texto: '#1A1A18', texto2: '#3E3D39', texto3: '#6B6A64', apagado: '#8A8983',
+        destaque: '#1A1A18', sobreDestaque: '#FBFAF8', sucesso: '#2F7A52', aviso: '#B5761A', perigo: '#B4443C',
+        raioJanela: '14px', raioPainel: '16px', raioCartao: '14px', raioControle: '10px', raioBotao: '17px', raioCaixa: '8px',
+        fonte: "'Instrument Sans', 'Segoe UI', system-ui, sans-serif", mono: "'JetBrains Mono', Consolas, monospace",
+        desfoque: 'none', sombra: '0 24px 64px rgba(40,36,28,0.16)', sombraPainel: '0 16px 40px rgba(40,36,28,0.12)', vidro: false, claro: true, painelEsq: '88px'
+      },
+      Vidro: {
+        paredeFundo: '#161B26', janelaFantasma: 'rgba(18,21,29,0.82)', linhaFantasma: '#222733', painel: 'rgba(22,25,34,0.66)', janela: 'rgba(18,21,29,0.62)', lateral: 'rgba(0,0,0,0.16)', cartao: 'rgba(255,255,255,0.05)', elevada: 'rgba(255,255,255,0.07)', campo: 'rgba(0,0,0,0.18)', chip: 'rgba(255,255,255,0.08)', trilho: 'rgba(255,255,255,0.10)',
+        borda: 'rgba(255,255,255,0.09)', bordaForte: 'rgba(255,255,255,0.18)', ativo: 'rgba(255,255,255,0.10)',
+        texto: '#EEF0F6', texto2: '#C4C9D4', texto3: '#9AA1B1', apagado: '#7C8394',
+        destaque: '#A3B5FF', sobreDestaque: '#10131C', sucesso: '#7CCBA2', aviso: '#E8B86A', perigo: '#F08A8A',
+        raioJanela: '16px', raioPainel: '18px', raioCartao: '14px', raioControle: '10px', raioBotao: '10px', raioCaixa: '5px',
+        fonte: "'Onest', 'Segoe UI', system-ui, sans-serif", mono: "'IBM Plex Mono', Consolas, monospace",
+        desfoque: 'blur(40px) saturate(140%)', sombra: '0 24px 64px rgba(0,0,0,0.35)', sombraPainel: 'none', vidro: true, claro: false, painelEsq: '88px'
+      }
+    };
+    var nome = (this.state && this.state.tema) || this.props.tema || TEMA_PADRAO;
+    if (!TEMAS[nome]) nome = 'Grafite';
+    var t = TEMAS[nome];
+    var ag = t.claro
+      ? { alba: '#9A6A1E', tula: '#2F7A52', faina: '#A34E2E', nuno: '#3F64A8' }
+      : { alba: '#D9A55A', tula: '#6FAE8C', faina: '#D2805E', nuno: '#7C9CD6' };
+    var btnBase = 'height: 32px; padding: 0 14px; border-radius: ' + t.raioBotao + '; font-size: 12px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; white-space: nowrap; flex: none; ';
+    var s = {
+      btn: btnBase + 'border: 1px solid ' + t.bordaForte + '; background: transparent; color: ' + t.texto + ';',
+      btnPri: btnBase + 'border: 0; background: ' + t.destaque + '; color: ' + t.sobreDestaque + '; font-weight: 600;',
+      btnG: btnBase + 'border: 0; background: transparent; color: ' + t.texto3 + '; padding: 0 8px;',
+      btnP: 'height: 26px; padding: 0 10px; border-radius: ' + t.raioBotao + '; font-size: 12px; border: 1px solid ' + t.bordaForte + '; background: transparent; color: ' + t.texto + '; white-space: nowrap; flex: none;',
+      btnPPri: 'height: 26px; padding: 0 10px; border-radius: ' + t.raioBotao + '; font-size: 12px; border: 0; background: ' + t.destaque + '; color: ' + t.sobreDestaque + '; font-weight: 600; white-space: nowrap; flex: none;',
+      cartao: 'background: ' + t.cartao + '; border: 1px solid ' + t.borda + '; border-radius: ' + t.raioCartao + '; padding: 14px; box-sizing: border-box;',
+      elevada: 'background: ' + t.elevada + '; border: 1px solid ' + t.bordaForte + '; border-radius: ' + t.raioCartao + '; padding: 14px; box-sizing: border-box;',
+      linha: 'border-bottom: 1px solid ' + t.borda + ';',
+      rot: 'font-size: 12px; color: ' + t.texto3,
+      meta: 'font-family: ' + t.mono + '; font-size: 11px; color: ' + t.texto3 + ';',
+      num: 'font-family: ' + t.mono + '; font-size: 12px; color: ' + t.texto2 + ';',
+      atalho: 'font-family: ' + t.mono + '; font-size: 11px; padding: 1px 5px; border-radius: 4px; background: ' + t.chip + '; color: ' + t.texto2 + ';',
+      codigo: 'font-family: ' + t.mono + '; font-size: 11px; padding: 1px 5px; border-radius: 4px; background: ' + t.chip + '; color: ' + t.texto + ';',
+      campo: 'height: 34px; padding: 0 10px; border-radius: ' + t.raioControle + '; border: 1px solid ' + t.bordaForte + '; background: ' + t.campo + '; color: ' + t.texto + '; display: flex; align-items: center; gap: 8px; box-sizing: border-box;',
+      trilho: 'height: 4px; border-radius: 2px; background: ' + t.trilho + '; overflow: hidden;',
+      h1: 'margin: 0; font-size: 26px; font-weight: 600; letter-spacing: -0.02em;',
+      h2: 'margin: 0; font-size: 18px; font-weight: 600; letter-spacing: -0.01em;',
+      h3: 'margin: 0; font-size: 14px; font-weight: 600;'
+    };
+    var barra = function (pct, cor, alt) { var h = alt || 4; return 'width: ' + pct + '%; height: ' + h + 'px; border-radius: ' + (h / 2) + 'px; background: ' + (cor || t.destaque) + ';'; };
+    var pill = function (cor) { return 'font-size: 11px; padding: 1px 7px; border-radius: 10px; border: 1px solid ' + t.borda + '; color: ' + cor + '; white-space: nowrap;'; };
+    var ponto = function (cor) { return 'width: 8px; height: 8px; border-radius: 4px; flex: none; background: ' + cor + ';'; };
+    var caixa = function (feita) { return 'width: 16px; height: 16px; border-radius: ' + t.raioCaixa + '; box-sizing: border-box; flex: none; ' + (feita ? 'background: ' + t.apagado + '; border: 1px solid ' + t.apagado + ';' : 'border: 1.5px solid ' + t.apagado + ';'); };
+    var marcada = function () { var svg = "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path d='M5 12.5l4.5 4.5L19 7.5' fill='none' stroke='" + t.sobreDestaque + "' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/></svg>"; return 'width: 16px; height: 16px; border-radius: ' + t.raioCaixa + '; box-sizing: border-box; flex: none; background: ' + t.destaque + ' url(data:image/svg+xml,' + encodeURIComponent(svg).replace(/'/g, '%27') + ') center / 12px no-repeat;'; };
+    var radio = function (on) { return 'width: 16px; height: 16px; border-radius: 8px; box-sizing: border-box; flex: none; ' + (on ? 'border: 5px solid ' + t.destaque + ';' : 'border: 1.5px solid ' + t.apagado + ';'); };
+    var chave = function (on) { return 'width: 32px; height: 18px; border-radius: 9px; flex: none; position: relative; box-sizing: border-box; ' + (on ? 'background: ' + t.destaque + ';' : 'background: ' + t.trilho + '; border: 1px solid ' + t.bordaForte + ';'); };
+    var chaveBola = function (on) { return 'position: absolute; top: ' + (on ? 3 : 2) + 'px; ' + (on ? 'right: 3px;' : 'left: 2px;') + ' width: 12px; height: 12px; border-radius: 6px; background: ' + (on ? t.sobreDestaque : t.apagado) + ';'; };
+    var segmento = function (on) { return 'height: 28px; padding: 0 12px; border: 0; border-radius: 6px; font-size: 12px; white-space: nowrap; ' + (on ? 'background: ' + (t.claro ? '#FFFFFF' : t.elevada) + '; color: ' + t.texto + '; font-weight: 600; box-shadow: 0 1px 2px rgba(0,0,0,0.12);' : 'background: transparent; color: ' + t.texto3 + ';'); };
+    var item = 'display: flex; align-items: center; gap: 10px; height: 32px; padding: 0 10px; border-radius: ' + t.raioControle + '; text-decoration: none; font-size: 13px; ';
+    var nav = [
+      { id: 'inicio', nome: 'Início', d: 'M3 10.5L12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z' },
+      { id: 'agentes', nome: 'Agentes', d: 'M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z' },
+      { id: 'sessoes', nome: 'Sessões de IA', d: 'M4 17l6-6-6-6M12 19h8', contagem: '3' },
+      { id: 'tarefas', nome: 'Tarefas', d: 'M9 11l3 3L22 4M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11', contagem: '7' },
+      { id: 'foco', nome: 'Foco', d: 'M10 2h4M12 14l3-3M12 22a8 8 0 1 0 0-16 8 8 0 0 0 0 16z' },
+      { id: 'financas', nome: 'Finanças', d: 'M19 7V5a2 2 0 0 0-2-2H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4' },
+      { id: 'dev', nome: 'Dev', d: 'M6 9v12M18 15V9a3 3 0 0 0-3-3h-4M14 3l-3 3 3 3M9 6a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM21 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0z', contagem: '2' },
+      { id: 'notas', nome: 'Notas', d: 'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M16 13H8M16 17H8' },
+      { id: 'arquivos', nome: 'Arquivos', d: 'M22 12h-6l-2 3h-4l-2-3H2M5.45 5.11L2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z' },
+      { id: 'memoria', nome: 'Memória', d: 'M12 3a9 9 0 1 0 9 9M12 7v5l3 3M21 3v6h-6' },
+      { id: 'ferramentas', nome: 'Ferramentas', d: 'M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-.6-.6-2.4z' },
+      { id: 'config', nome: 'Configurações', d: 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM4 12h2M18 12h2M12 4v2M12 18v2M6.3 6.3l1.4 1.4M16.3 16.3l1.4 1.4M6.3 17.7l1.4-1.4M16.3 7.7l1.4-1.4' }
+    ].map(function (n) {
+      var on = n.id === NAV_ATIVO;
+      return Object.assign({}, n, { estilo: item + (on ? 'background: ' + t.ativo + '; color: ' + t.texto + '; font-weight: 600;' : 'background: transparent; color: ' + t.texto2 + ';'), temContagem: !!n.contagem });
+    });
+    var R = function (o) { return Object.assign({ t: t, s: s, nome: nome, nav: nav, ag: ag }, o || {}); };
+
+
+    var SUB_ATIVO = 'Categorias e regras';
+    var sub = [['Visão do mês'], ['Lançamentos'], ['Contas e cartões'], ['Orçamento'], ['Categorias e regras'], ['Dívidas e planos'], ['Recorrentes'], ['Relatórios'], 'Trazer', ['Importar extrato'], ['Comprovante']].map(function (x) {
+      if (typeof x === 'string') return { titulo: true, item: false, nome: x };
+      var on = x[0] === SUB_ATIVO;
+      return { titulo: false, item: true, nome: x[0], n: x[1] || '', nEstilo: 'font-family: ' + t.mono + '; font-size: 11px; color: ' + t.texto3 + ';',
+        estilo: 'display: flex; align-items: center; height: 32px; padding: 0 10px; border-radius: ' + t.raioControle + '; text-decoration: none; ' + (on ? 'background: ' + t.ativo + '; font-weight: 600; color: ' + t.texto + ';' : 'color: ' + t.texto2 + ';') };
+    });
+    var pendente = 'font-size: 12px; padding: 1px 8px; border-radius: 10px; border: 1px dashed ' + t.aviso + '; color: ' + t.aviso + '; white-space: nowrap;';
+    var parc = 'font-family: ' + t.mono + '; font-size: 11px; padding: 0 6px; border-radius: 4px; background: ' + t.chip + '; color: ' + t.texto2 + '; flex: none;';
+    var stat = function (cor) { return 'display: inline-flex; align-items: center; gap: 6px; font-size: 12px; white-space: nowrap; color: ' + cor + ';'; };
+
+    var G = function (nome, nota) { return { grupo: true, linha: false, nome: nome, nota: nota || '' }; };
+    var K = function (nome, n, cor, ex) { ex = ex || {};
+      return { grupo: false, linha: true, nome: nome, n: n,
+        cor: 'width: 10px; height: 10px; border-radius: 3px; flex: none; background: ' + cor + ';' + (ex.filha ? ' margin-left: 18px;' : ''),
+        nomeEstilo: 'flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; ' + (ex.pai ? 'font-weight: 600;' : ''),
+        estilo: 'display: flex; align-items: center; gap: 10px; min-height: 34px; padding: 0 10px; border-radius: ' + t.raioControle + '; text-decoration: none; color: ' + t.texto + '; ' + (ex.sel ? 'background: ' + t.ativo + '; box-shadow: inset 3px 0 0 ' + t.destaque + ';' : '') };
+    };
+    var cats = [
+      G('Gasto', '9 categorias'),
+      K('Casa', '23', '#C9974D', { pai: true }), K('Mercado', '18', '#C9974D', { filha: true }), K('Contas', '4', '#C9974D', { filha: true }), K('Aluguel', '1', '#C9974D', { filha: true }),
+      K('Transporte', '9', '#7590C6'), K('Restaurantes', '12', '#C67757'), K('Compras', '5', '#8A8983'), K('Lazer', '7', '#6CA283'), K('Saúde', '3', '#B4443C'),
+      G('Receita', '2 categorias'), K('Renda', '2', '#3F7F5C'), K('Rendimentos', '1', '#46639F'),
+      G('Transferência', 'fora de gasto e receita'), K('Entre contas', '3', '#6F737A'), K('Pagamento de fatura', '1', '#6F737A')
+    ];
+    var Rg = function (tipo, padrao, cat, quem, tula, vezes, sel) {
+      return { tipo: tipo, padrao: padrao, cat: cat, quem: quem, daTula: tula, vezes: vezes,
+        vezesEstilo: 'font-family: ' + t.mono + '; font-size: 11px; white-space: nowrap; color: ' + (vezes === 'ainda não valeu' ? t.texto3 : t.texto2) + ';',
+        estilo: 'display: grid; grid-template-columns: minmax(0, 1fr) 96px 64px; gap: 12px; align-items: center; min-height: 52px; padding: 0 10px; border-radius: ' + t.raioControle + '; ' + (sel ? 'background: ' + t.ativo + '; box-shadow: inset 3px 0 0 ' + t.destaque + ';' : 'border-bottom: 1px solid ' + t.borda + ';') };
+    };
+    var regras = [
+      Rg('contém', 'IFOOD', 'Restaurantes', 'Tula criou em 8 out', true, 'valeu 23 vezes'),
+      Rg('contém', 'MERCADO BOM PRECO', 'Casa › Mercado', 'você criou em 2 out', false, 'valeu 14 vezes'),
+      Rg('começa com', 'POSTO', 'Transporte', 'você criou em 2 out', false, 'valeu 9 vezes'),
+      Rg('contém', 'ASSINATURA', 'Lazer', 'Tula criou em 6 out', true, 'valeu 6 vezes'),
+      Rg('regex', '^PIX .*ALUGUEL', 'Casa › Aluguel', 'você criou em 5 out', false, 'valeu 3 vezes'),
+      Rg('contém', 'PADARIA', 'Casa › Mercado', 'Tula criou ontem', true, 'ainda não valeu')
+    ];
+    var tipos = ['Gasto', 'Receita', 'Transferência'].map(function (n, i) { var on = i === 0; return { nome: n, on: on ? 'true' : 'false', estilo: segmento(on) + ' flex: 1;' }; });
+    var cores = [['Areia', '#C9974D'], ['Azul', '#7590C6'], ['Terra', '#C67757'], ['Verde', '#6CA283'], ['Vermelho', '#B4443C'], ['Musgo', '#3F7F5C'], ['Anil', '#46639F'], ['Cinza', '#8A8983']].map(function (c, i) { var on = i === 0;
+      return { nome: c[0], on: on ? 'true' : 'false', estilo: 'width: 26px; height: 26px; border-radius: 13px; padding: 0; border: 0; background: ' + c[1] + '; ' + (on ? 'box-shadow: 0 0 0 2px ' + t.janela + ', 0 0 0 4px ' + t.destaque + ';' : '') }; });
+    var exemplos = [['IFOOD *RESTAURANTE SABOR', 'R$ 42,90'], ['IFOOD *PIZZARIA DO BAIRRO', 'R$ 58,00'], ['IFOOD *LANCHES DA PRACA', 'R$ 31,40']].map(function (e) { return { desc: e[0], valor: e[1] }; });
+    return R({ sub: sub, cats: cats, regras: regras, tipos: tipos, cores: cores, exemplos: exemplos });
+  }
+}
+</script>
+</body>
+</html>

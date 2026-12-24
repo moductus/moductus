@@ -36,7 +36,7 @@ input::placeholder,textarea::placeholder{color:inherit;opacity:0.7}
 <section style="position: absolute; left: {{t.painelEsq}}; top: 12px; width: 400px; max-height: 876px; overflow: hidden; background: {{t.painel}}; backdrop-filter: {{t.desfoque}}; border: 1px solid {{t.bordaForte}}; border-radius: {{t.raioPainel}}; box-shadow: {{t.sombraPainel}}; padding: 18px; box-sizing: border-box; display: flex; flex-direction: column; gap: 16px">
 
 <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px">
-<div style="display: flex; flex-direction: column; gap: 2px"><h1 style="{{s.h2}}">Fechamento do dia</h1><span style="{{s.rot}}">Quinta · <span style="font-family: {{t.mono}}">18:00</span> · uns 2 minutos</span></div>
+<div style="display: flex; flex-direction: column; gap: 2px"><h1 style="{{s.h2}}">Fechamento do dia</h1><span style="{{s.rot}}">Sexta · <span style="font-family: {{t.mono}}">18:00</span> · uns 2 minutos</span></div>
 <button style="{{s.btnG}}">Adiar 30 min</button>
 </div>
 <div style="display: flex; flex-direction: column; gap: 8px">
@@ -48,9 +48,9 @@ input::placeholder,textarea::placeholder{color:inherit;opacity:0.7}
 <div style="display: flex; gap: 6px"><button style="{{s.btnPPri}}">Amanhã</button><button style="{{s.btnP}}">Outra data</button><button style="{{s.btnP}}">Descartar</button></div>
 </div>
 </sc-for>
-<span style="color: {{t.texto2}}">Amanhã: Daily às 9h30, e a prioridade é o PR do relatório mensal.</span>
+<span style="color: {{t.texto2}}">Segunda: Daily às 9h30, e a prioridade é o PR do relatório mensal.</span>
 </div>
-<sc-for list="{{outros}}" as="o" hint-placeholder-count="3">
+<sc-for list="{{outros}}" as="o" hint-placeholder-count="2">
 <div style="display: flex; gap: 12px; padding-top: 12px; border-top: 1px solid {{t.borda}}">
 <span style="flex: none; width: 24px; height: 24px; display: flex"><dc-import name="Personagem" agente="{{o.agente}}" estado="descansando" modo="cabeca" tamanho="{{ 24 }}" hint-size="24px,24px"></dc-import></span>
 <div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px"><span style="{{o.rotulo}}">{{o.quem}}</span><span style="color: {{t.texto2}}; text-wrap: pretty">{{o.texto}}</span></div>
@@ -158,9 +158,8 @@ class Component extends DCLogic {
 
     var abertas = [{ nome: 'Separar comprovantes do mês' }, { nome: 'Ligar para o contador' }];
     var outros = [
-      { agente: 'tula', quem: 'Tula', texto: 'Hoje: R$ 86,40 em 3 lançamentos. Faltou lançar algo?', acao: 'Lançar' },
-      { agente: 'nuno', quem: 'Nuno', texto: '1 sessão aberta (moductus) · CI do api-pedidos rodando · 64% do limite semanal.' },
-      { agente: 'faina', quem: 'Faina', texto: 'Organizei 142 arquivos de Downloads. Dá para desfazer até amanhã, 18h.', acao: 'Desfazer' }
+      { agente: 'tula', quem: 'Tula', texto: 'Hoje: R$ 86,40 em 3 lançamentos. Lançar algo que faltou?', acao: 'Lançar gasto' },
+      { agente: 'nuno', quem: 'Nuno', texto: '1 sessão aberta, nenhuma esperando você · 1 CI rodando · 2 PRs a observar.' }
     ].map(function (o) { return Object.assign({}, o, { temAcao: !!o.acao, rotulo: 'font-size: 12px; font-weight: 600; color: ' + ag[o.agente] + ';' }); });
     return R({ abertas: abertas, outros: outros });
   }

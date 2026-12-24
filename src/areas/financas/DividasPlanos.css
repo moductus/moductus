@@ -1,0 +1,611 @@
+/* Finanças · Dívidas e planos (DividaPlano.dc.html): três números, as dívidas com a simulação embaixo
+   e os planos numa coluna à direita; a dívida aberta, o plano aberto e os formulários novos ficam na
+   coluna do detalhe. */
+.dvp-conteudo {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: min(
+    var(--largura-min-lista-tarefas-area) + 2 * var(--esp-32),
+    100% - var(--largura-subnav-tarefas) - var(--largura-min-detalhe-area)
+  );
+  padding: var(--espaco-pagina) var(--esp-32);
+  overflow-y: auto;
+}
+
+.dvp-conteudo[data-com-detalhe] {
+  padding-right: var(--esp-24);
+}
+
+.dvp-acoes {
+  display: flex;
+  gap: var(--esp-8);
+}
+
+.dvp-corpo {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-14);
+  min-width: 0;
+}
+
+.dvp-rot {
+  margin: 0;
+  font-size: var(--tipo-12);
+  color: var(--texto-3);
+  text-wrap: pretty;
+}
+
+.dvp-erro {
+  margin: 0;
+  font-size: var(--tipo-12);
+  color: var(--perigo);
+}
+
+.dvp-valor {
+  font-family: var(--fonte-mono);
+  font-size: var(--tipo-13);
+  white-space: nowrap;
+}
+
+.dvp-nota {
+  font-size: var(--tipo-11);
+  color: var(--texto-3);
+  white-space: nowrap;
+}
+
+.dvp-vazio {
+  padding: var(--esp-12) var(--esp-10);
+}
+
+/* ---------- Os três números ---------- */
+.dvp-numeros {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
+  gap: var(--esp-12);
+}
+
+.dvp-conteudo[data-com-detalhe] .dvp-numeros {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.dvp-numero {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-4);
+  min-width: 0;
+  padding: var(--esp-12) var(--esp-14);
+  border: var(--espessura-borda) solid var(--borda);
+  border-radius: var(--raio-cartao);
+  background: var(--fundo-cartao);
+}
+
+.dvp-numero-valor {
+  display: flex;
+  min-width: 0;
+  overflow: hidden;
+  font-family: var(--fonte-mono);
+  font-size: var(--tipo-20);
+  letter-spacing: var(--tracado-titulo);
+  white-space: nowrap;
+}
+
+.dvp-numero-nota {
+  overflow: hidden;
+  font-size: var(--tipo-12);
+  color: var(--texto-3);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---------- As duas colunas ---------- */
+.dvp-colunas {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--esp-20);
+  min-width: 0;
+}
+
+.dvp-conteudo[data-com-detalhe] .dvp-colunas {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.dvp-principal {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--esp-14);
+  min-width: 0;
+}
+
+/* ---------- As dívidas ---------- */
+.dvp-dividas {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.dvp-cabeca,
+.dvp-abrir {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-14);
+}
+
+.dvp-cabeca {
+  padding: 0 var(--esp-10) var(--esp-6);
+  border-bottom: var(--espessura-borda) solid var(--borda);
+  font-size: var(--tipo-12);
+  color: var(--texto-3);
+}
+
+.dvp-cabeca-nome {
+  flex: 1;
+  margin: 0;
+  font-size: var(--tipo-13);
+  font-weight: var(--peso-forte);
+  color: var(--texto);
+}
+
+.dvp-col-saldo,
+.dvp-col-juros {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--esp-1);
+  text-align: end;
+}
+
+.dvp-col-saldo {
+  width: var(--largura-col-saldo-dvp);
+}
+
+.dvp-col-juros {
+  width: var(--largura-col-juros-dvp);
+}
+
+.dvp-linhas {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dvp-abrir {
+  width: 100%;
+  min-height: var(--altura-linha-dvp);
+  padding: var(--esp-5) var(--esp-10);
+  border: 0;
+  border-bottom: var(--espessura-borda) solid var(--borda);
+  border-radius: 0;
+  background: transparent;
+  color: var(--texto);
+  font: inherit;
+  font-size: var(--tipo-13);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--dur-entrada) ease-out;
+}
+
+.dvp-abrir:hover {
+  background: var(--fundo-ativo);
+}
+
+.dvp-abrir:focus-visible {
+  outline: var(--espessura-foco) solid var(--cor-foco);
+  outline-offset: var(--recuo-foco-interno);
+}
+
+/* A dívida aberta no detalhe: fundo ativo e o traço do destaque, como a recorrente aberta. */
+.dvp-linha[data-aberta] .dvp-abrir {
+  border-bottom-color: transparent;
+  border-radius: var(--raio-controle);
+  background: var(--fundo-ativo);
+  box-shadow: var(--sombra-linha-aberta-area) var(--destaque);
+}
+
+.dvp-nome {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--esp-1);
+  min-width: 0;
+}
+
+.dvp-nome-linha {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-8);
+  min-width: 0;
+}
+
+.dvp-nome-texto {
+  overflow: hidden;
+  font-weight: var(--peso-forte);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dvp-selo {
+  flex: none;
+  padding: var(--esp-1) var(--esp-7);
+  border: var(--espessura-borda) solid var(--sucesso);
+  border-radius: var(--raio-selo);
+  font-size: var(--tipo-11);
+  color: var(--sucesso);
+}
+
+.dvp-meta {
+  overflow: hidden;
+  font-size: var(--tipo-12);
+  color: var(--texto-3);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dvp-linha[data-quitada] .dvp-nome-texto {
+  color: var(--texto-2);
+}
+
+.dvp-linha[data-quitada] .dvp-valor {
+  color: var(--texto-3);
+}
+
+/* ---------- A simulação ---------- */
+.dvp-simular {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-10);
+  padding: var(--esp-12) var(--esp-14);
+}
+
+.dvp-simular-cabeca {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--esp-10);
+}
+
+.dvp-simular-titulo {
+  flex: 1;
+  margin: 0;
+  font-size: var(--tipo-13);
+  font-weight: var(--peso-forte);
+}
+
+.dvp-extra {
+  box-sizing: border-box;
+  width: var(--largura-extra-dvp);
+  height: var(--altura-campo);
+  padding: 0 var(--esp-10);
+  border: var(--espessura-borda) solid var(--borda-forte);
+  border-radius: var(--raio-controle);
+  background: transparent;
+  color: var(--texto);
+  font-family: var(--fonte-mono);
+  font-size: var(--tipo-12);
+  text-align: right;
+}
+
+.dvp-extra:focus-visible {
+  outline: var(--espessura-foco) solid var(--cor-foco);
+  outline-offset: var(--recuo-foco-interno);
+}
+
+.dvp-extra-fixo {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-10);
+}
+
+.dvp-falhou {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--esp-10);
+}
+
+.dvp-estrategias {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--esp-12);
+}
+
+.dvp-estrategia {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-8);
+  min-width: 0;
+  padding: var(--esp-12);
+  border: var(--espessura-borda) solid var(--borda);
+  border-radius: var(--raio-controle);
+}
+
+.dvp-estrategia-cabeca {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--esp-8);
+}
+
+.dvp-estrategia-nome {
+  font-weight: var(--peso-forte);
+}
+
+.dvp-estrategia-fim {
+  font-family: var(--fonte-mono);
+  font-size: var(--tipo-17);
+  letter-spacing: var(--tracado-titulo);
+  white-space: nowrap;
+}
+
+.dvp-estrategia-juros {
+  font-size: var(--tipo-12);
+  text-wrap: pretty;
+}
+
+.dvp-estrategia-juros .dvp-valor {
+  font-size: var(--tipo-12);
+}
+
+.dvp-fila {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-4);
+  margin: 0;
+  padding: var(--esp-8) 0 0;
+  border-top: var(--espessura-borda) solid var(--borda);
+  list-style: none;
+}
+
+.dvp-fila-item {
+  display: flex;
+  gap: var(--esp-8);
+  font-size: var(--tipo-12);
+}
+
+.dvp-fila-n {
+  color: var(--texto-3);
+}
+
+.dvp-fila-nome {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---------- Os planos ---------- */
+.dvp-planos {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: var(--esp-8);
+  width: var(--largura-coluna-planos);
+}
+
+.dvp-conteudo[data-com-detalhe] .dvp-planos {
+  width: auto;
+}
+
+.dvp-planos-cabeca {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: 0 var(--esp-2) var(--esp-6);
+  border-bottom: var(--espessura-borda) solid var(--borda);
+}
+
+.dvp-plano {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-6);
+  padding: var(--esp-12);
+}
+
+.dvp-plano[data-aberto] {
+  border-color: var(--destaque);
+}
+
+.dvp-plano-cabeca {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--esp-8);
+  min-height: var(--altura-cabeca-plano-dvp);
+}
+
+.dvp-plano-nome {
+  min-width: 0;
+  overflow: hidden;
+  font-weight: var(--peso-forte);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dvp-plano-linha {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--esp-8);
+}
+
+.dvp-plano-estado {
+  font-size: var(--tipo-12);
+  color: var(--texto-2);
+  white-space: nowrap;
+}
+
+.dvp-plano[data-estado="concluido"] .dvp-plano-estado {
+  color: var(--sucesso);
+}
+
+.dvp-plano[data-estado="pausado"] .dvp-plano-estado,
+.dvp-plano[data-estado="pausado"] .dvp-valor {
+  color: var(--texto-3);
+}
+
+/* ---------- O detalhe e os formulários ---------- */
+.dvp-detalhe {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--esp-12);
+}
+
+.dvp-grade {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.dvp-resumo {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-4);
+}
+
+.dvp-resumo-linha {
+  display: flex;
+  align-items: baseline;
+  gap: var(--esp-8);
+}
+
+.dvp-resumo-valor {
+  font-family: var(--fonte-mono);
+  font-size: var(--tipo-22);
+  letter-spacing: var(--tracado-titulo);
+  white-space: nowrap;
+}
+
+.dvp-pagamento,
+.dvp-guardar {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-10);
+  padding: var(--esp-12) var(--esp-14);
+  border: var(--espessura-borda) solid var(--borda);
+  border-radius: var(--raio-cartao);
+  background: var(--fundo-cartao);
+}
+
+.dvp-secao-titulo {
+  font-size: var(--tipo-13);
+  font-weight: var(--peso-forte);
+}
+
+.dvp-origens {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-6);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.dvp-origem {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-10);
+  padding: var(--esp-8) var(--esp-12);
+  border: var(--espessura-borda) solid var(--borda-forte);
+  border-radius: var(--raio-controle);
+  font-size: var(--tipo-13);
+  cursor: pointer;
+}
+
+.dvp-origem[data-marcada] {
+  border-color: var(--destaque);
+}
+
+.dvp-origem:has(.dvp-origem-radio:focus-visible) {
+  outline: var(--espessura-foco) solid var(--cor-foco);
+  outline-offset: var(--recuo-foco-interno);
+}
+
+.dvp-origem-radio {
+  flex: none;
+  margin: 0;
+  accent-color: var(--destaque);
+}
+
+.dvp-origem-radio:focus-visible {
+  outline: 0;
+}
+
+.dvp-origem-textos {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-1);
+  min-width: 0;
+}
+
+.dvp-origem-nome {
+  font-weight: var(--peso-forte);
+}
+
+.dvp-movimentos {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-6);
+}
+
+.dvp-movimentos-lista {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dvp-movimento {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--esp-8);
+  font-size: var(--tipo-12);
+  color: var(--texto-2);
+}
+
+.dvp-movimento .dvp-valor {
+  font-size: var(--tipo-12);
+}
+
+.dvp-rodape {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-6);
+  padding-top: var(--esp-10);
+  border-top: var(--espessura-borda) solid var(--borda);
+}
+
+.dvp-rodape-linha {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--esp-8);
+}
+
+.dvp-acoes-fim {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--esp-8);
+}
+
+/* O campo só para ler: o que veio do extrato, ou o que o modo privacidade mascara. */
+.dvp-fixo {
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  height: var(--altura-campo);
+  padding: 0 var(--esp-10);
+  border: var(--espessura-borda) solid var(--borda);
+  border-radius: var(--raio-controle);
+  overflow: hidden;
+  font-size: var(--tipo-13);
+  color: var(--texto-2);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

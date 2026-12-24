@@ -1,25 +1,28 @@
 import { z } from "zod";
 import { Dia, Id, Instante, Recorrencia } from "./comum.ts";
 import { HoraDoDia } from "./config.ts";
+import { Mes } from "./financas.ts";
 import { MinutosAntes } from "./tarefas.ts";
 
 /**
- * Captura rápida (PRODUCT.md §3; ADR-0034): uma frase solta vira tarefa, lembrete, evento ou nota.
- * O entendedor de frases do serviço devolve a prévia ("entendeu como") antes de lançar; nada é
- * criado sem ela. Gasto e memória são reconhecidos, mas só chegam com a Tula e a Memória (fases 4 e
- * 5): a prévia diz isso e oferece tarefa ou nota.
+ * Captura rápida (PRODUCT.md §3; ADR-0034): uma frase solta vira tarefa, lembrete, evento, nota ou
+ * gasto. O entendedor de frases do serviço devolve a prévia ("entendeu como") antes de lançar; nada
+ * é criado sem ela. Memória é reconhecida, mas só chega com a Memória (fase 5): a prévia diz isso e
+ * oferece nota ou tarefa.
  */
 
 export const TipoCaptura = z.enum(["tarefa", "lembrete", "evento", "nota", "gasto", "memoria"]);
 export type TipoCaptura = z.infer<typeof TipoCaptura>;
 
 /** O que dá para lançar nesta versão. */
-export const TipoLancavel = TipoCaptura.extract(["tarefa", "lembrete", "evento", "nota"]);
+export const TipoLancavel = TipoCaptura.extract(["tarefa", "lembrete", "evento", "nota", "gasto"]);
 export type TipoLancavel = z.infer<typeof TipoLancavel>;
 
 /**
- * Os campos que a frase deu, editáveis com Tab antes de lançar. O que a frase não disse vem vazio;
- * `valorCentavos` é o valor em reais que marcou um gasto.
+ * Os campos que a frase deu, editáveis com Tab antes de lançar. O que a frase não disse vem vazio.
+ * No gasto, `valorCentavos` é a quantia sem sinal (o lançamento sai negativo), `titulo` é a
+ * descrição, `dia` a data, `contaId` a conta ("no débito", "no Nubank") e `categoriaId` a categoria
+ * que a regra deu; vazia é "sem categoria".
  */
 export const CamposCaptura = z.object({
   titulo: z.string().trim().min(1).max(500),
@@ -30,6 +33,8 @@ export const CamposCaptura = z.object({
   lembreteMinutosAntes: MinutosAntes.nullable(),
   listaId: Id.nullable(),
   valorCentavos: z.number().int().nullable(),
+  contaId: Id.nullable(),
+  categoriaId: Id.nullable(),
 });
 export type CamposCaptura = z.infer<typeof CamposCaptura>;
 
@@ -54,11 +59,39 @@ export const PedidoEntender = z.object({
 });
 export type PedidoEntender = z.infer<typeof PedidoEntender>;
 
+const Quantia = z.number().int().nonnegative();
+
+/**
+ * A linha do orçamento antes do Enter ("Outubro fica em R$ 1.285 de R$ 1.980 · Mercado chega a 93%
+ * do orçamento"): o mês do gasto com ele somado, contra a soma dos limites, e a categoria com
+ * limite que ele toca (a dele ou a mãe), em percentual. Mês sem orçamento não tem linha.
+ */
+export const OrcamentoDoGasto = z.object({
+  mes: Mes,
+  gastoCentavos: Quantia,
+  limiteCentavos: Quantia,
+  categoria: z
+    .object({ categoriaId: Id, nome: z.string().min(1), percentual: z.number().int().nonnegative() })
+    .nullable(),
+});
+export type OrcamentoDoGasto = z.infer<typeof OrcamentoDoGasto>;
+
+/**
+ * O que a prévia do gasto mostra além dos campos: o nome da conta e da categoria que ela entendeu
+ * (vazio quando não entendeu) e a linha do orçamento.
+ */
+export const DetalheGasto = z.object({
+  conta: z.string().min(1).nullable(),
+  categoria: z.string().min(1).nullable(),
+  orcamento: OrcamentoDoGasto.nullable(),
+});
+export type DetalheGasto = z.infer<typeof DetalheGasto>;
+
 /**
  * A prévia. `alternativas` são os outros tipos do "Na verdade é", na ordem das teclas 1, 2 e 3.
- * `aviso` é o que a captura diz quando o tipo ainda não chegou (gasto, memória). `entendidoPor`
- * diz se foi o entendedor de frases ou o modelo da Alba, que só entra quando o código não reconhece
- * nada além do título.
+ * `aviso` é o que a captura diz quando o tipo ainda não chegou (memória) ou falta algo que a frase
+ * não deu (a conta do gasto). `entendidoPor` diz se foi o entendedor de frases ou o modelo da Alba,
+ * que só entra quando o código não reconhece nada além do título. `gasto` vem só no gasto.
  */
 export const PreviaCaptura = z.object({
   texto: z.string(),
@@ -68,8 +101,18 @@ export const PreviaCaptura = z.object({
   alternativas: z.array(TipoLancavel),
   aviso: z.string().min(1).nullable(),
   entendidoPor: z.enum(["codigo", "modelo"]),
+  gasto: DetalheGasto.nullable(),
 });
 export type PreviaCaptura = z.infer<typeof PreviaCaptura>;
+
+/** A linha do orçamento de novo, depois que a pessoa trocou o valor, a categoria, a conta ou a data. */
+export const PedidoOrcamentoGasto = z.object({
+  contaId: Id,
+  categoriaId: Id.nullable(),
+  valorCentavos: z.number().int().positive(),
+  dia: Dia,
+});
+export type PedidoOrcamentoGasto = z.infer<typeof PedidoOrcamentoGasto>;
 
 /** Lançar o que a prévia mostrou, com os campos como ficaram depois do Tab. */
 export const PedidoLancar = z.object({

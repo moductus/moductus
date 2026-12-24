@@ -22,6 +22,12 @@ export const Atalhos = z.object({
    * `falhasAtalhos.foco` até ele escolher outro.
    */
   foco: z.string(),
+  /**
+   * Liga e desliga o modo privacidade de qualquer lugar (ADR-0047). Vazio é sem atalho, como o do
+   * foco: o padrão (Ctrl+Alt+H) colidia com um atalho já salvo; a bandeja e Configurações continuam
+   * ligando o modo.
+   */
+  privacidade: z.string(),
 });
 export type Atalhos = z.infer<typeof Atalhos>;
 
@@ -105,6 +111,13 @@ const BlocosSemRepetir = z
 export const ConfigInicio = z.object({ ordem: BlocosSemRepetir, escondidos: BlocosSemRepetir });
 export type ConfigInicio = z.infer<typeof ConfigInicio>;
 
+/**
+ * O modo privacidade (ADR-0047): esconde valores e textos sensíveis na tela e nos avisos do Windows.
+ * Estado deste PC, que sobrevive a reiniciar e não vai para outro PC.
+ */
+export const Privacidade = z.object({ ativo: z.boolean() });
+export type Privacidade = z.infer<typeof Privacidade>;
+
 export const Config = z.object({
   tema: Tema,
   dock: ConfigDock,
@@ -115,6 +128,7 @@ export const Config = z.object({
   /** As cotações do teto diário (ADR-0040): digitadas ou buscadas e confirmadas; nenhuma de fábrica. */
   cambio: Cambio,
   inicio: ConfigInicio,
+  privacidade: Privacidade,
 });
 export type Config = z.infer<typeof Config>;
 
@@ -125,7 +139,13 @@ export type Config = z.infer<typeof Config>;
 export const CONFIG_PADRAO: Config = {
   tema: "automatico",
   dock: { lado: "esquerda", modo: "fixo", forma: "colada" },
-  atalhos: { sistema: "Ctrl+Alt+N", dock: "Ctrl+Alt+D", captura: "Ctrl+Alt+Space", foco: "Ctrl+Alt+P" },
+  atalhos: {
+    sistema: "Ctrl+Alt+N",
+    dock: "Ctrl+Alt+D",
+    captura: "Ctrl+Alt+Space",
+    foco: "Ctrl+Alt+P",
+    privacidade: "Ctrl+Alt+H",
+  },
   autostart: false,
   silencio: { horario: { ligado: false, inicio: "22:00", fim: "07:30" }, telaCheia: true, foco: true },
   dia: {
@@ -135,7 +155,11 @@ export const CONFIG_PADRAO: Config = {
   },
   cambio: { cotacoes: {} },
   inicio: { ordem: [...BLOCOS_INICIO], escondidos: [] },
+  privacidade: { ativo: false },
 };
+
+/** As chaves que são estado deste PC: não vão no arquivo de levar para outro PC nem vêm dele. */
+export const CHAVES_DESTE_PC: readonly (keyof Config)[] = ["privacidade"];
 
 /** Mudança parcial: só as chaves de primeiro nível que mudam. */
 export const MudancaConfig = Config.partial();

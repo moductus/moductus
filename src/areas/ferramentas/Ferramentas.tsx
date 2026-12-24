@@ -7,7 +7,7 @@ export function Ferramentas() {
         icone="ferramentas"
         titulo="Nenhuma ferramenta ainda"
         texto="Os 4 utilitários do v0 mudam para cá: Freeze com OCR, Portas, Links e Kill."
-        quando="Depois da fase 1"
+        quando="Em breve"
       />
     </Pagina>
   );

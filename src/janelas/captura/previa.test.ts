@@ -7,6 +7,13 @@ import {
   ERRO_DIA,
   ERRO_HORA,
   ERRO_TITULO,
+  ERRO_VALOR,
+  AVISO_CONTA_COM_PRIVACIDADE,
+  AVISO_CONTA_COM_TAB,
+  AVISO_VALOR_COM_PRIVACIDADE,
+  AVISO_VALOR_COM_TAB,
+  avisoDoGastoNaJanela,
+  exemploDoCampo,
   formatarCampo,
   formatarDia,
   formatarMinutos,
@@ -16,13 +23,21 @@ import {
   lerDia,
   lerDuracao,
   lerHora,
+  lerValorDoGasto,
+  mesPorExtenso,
   quemEntendeu,
+  valorImplicito,
   type Contexto,
 } from "./previa.ts";
 
 // 18/10/2026 é um domingo.
 const HOJE = "2026-10-18";
-const CONTEXTO: Contexto = { hoje: HOJE, listas: [{ id: "01LISTA", nome: "Casa" }] };
+const CONTEXTO: Contexto = {
+  hoje: HOJE,
+  listas: [{ id: "01LISTA", nome: "Casa" }],
+  contas: [{ id: "01NUBANK", nome: "Nubank", moeda: "BRL" }],
+  categorias: [{ id: "mercado", nome: "Mercado" }],
+};
 
 const VAZIOS: CamposCaptura = {
   titulo: "ligar pro banco",
@@ -33,6 +48,8 @@ const VAZIOS: CamposCaptura = {
   lembreteMinutosAntes: null,
   listaId: null,
   valorCentavos: null,
+  contaId: null,
+  categoriaId: null,
 };
 
 const previa = (p: Partial<PreviaCaptura>): PreviaCaptura => ({
@@ -43,6 +60,7 @@ const previa = (p: Partial<PreviaCaptura>): PreviaCaptura => ({
   alternativas: ["lembrete", "evento", "nota"],
   aviso: null,
   entendidoPor: "codigo",
+  gasto: null,
   ...p,
 });
 
@@ -108,12 +126,72 @@ describe("os campos de cada tipo", () => {
     ]);
   });
 
-  it("repetição só aparece; gasto e memória não se editam", () => {
+  it("repetição só aparece; memória não se edita", () => {
     const comRegra = camposDoTipo("tarefa", { ...VAZIOS, recorrencia: "FREQ=DAILY" });
     expect(comRegra.find((c) => c.campo === "recorrencia")?.editavel).toBe(false);
     expect(comRegra.find((c) => c.campo === "hora")?.editavel).toBe(true);
-    expect(camposDoTipo("gasto", VAZIOS).every((c) => !c.editavel)).toBe(true);
+    expect(camposDoTipo("memoria", VAZIOS).every((c) => !c.editavel)).toBe(true);
     expect(camposDoTipo("nota", VAZIOS).map((c) => c.campo)).toEqual(["titulo"]);
+  });
+
+  it("o gasto mostra valor, categoria, conta e data, e a descrição embaixo, tudo editável", () => {
+    const gasto = camposDoTipo("gasto", VAZIOS);
+    expect(gasto.map((c) => [c.campo, c.rotulo])).toEqual([
+      ["valorCentavos", "Valor"],
+      ["categoriaId", "Categoria"],
+      ["contaId", "Conta"],
+      ["dia", "Data"],
+      ["titulo", "Descrição"],
+    ]);
+    expect(gasto.every((c) => c.editavel)).toBe(true);
+    const campos = { ...VAZIOS, valorCentavos: 4500, contaId: "01NUBANK", categoriaId: "mercado" };
+    expect(formatarCampo("contaId", campos, CONTEXTO)).toBe("Nubank");
+    expect(formatarCampo("categoriaId", campos, CONTEXTO)).toBe("Mercado");
+    expect(formatarCampo("categoriaId", VAZIOS, CONTEXTO)).toBe("Sem categoria");
+    expect(formatarCampo("contaId", VAZIOS, CONTEXTO)).toBe("");
+    // A data do gasto que a frase não disse é hoje.
+    expect(exemploDoCampo("dia", "gasto")).toBe("Hoje");
+    expect(exemploDoCampo("dia", "tarefa")).toBe("sem dia");
+    // E aparece como valor; a tarefa sem dia continua vazia, com o exemplo.
+    expect(valorImplicito("dia", "gasto", CONTEXTO)).toBe("Hoje");
+    expect(valorImplicito("dia", "tarefa", CONTEXTO)).toBe("");
+    expect(valorImplicito("hora", "gasto", CONTEXTO)).toBe("");
+    expect(mesPorExtenso("2026-10")).toBe("Outubro");
+  });
+
+  it("o aviso do gasto ganha o Tab aqui e segue os campos como estão", () => {
+    const pedeConta = "Qual conta? Diga na frase (no débito, no Nubank).";
+    const semConta = previa({
+      tipo: "gasto",
+      campos: { ...VAZIOS, valorCentavos: 4500 },
+      aviso: pedeConta,
+    });
+    const aviso = (
+      p: PreviaCaptura,
+      campos: Partial<CamposCaptura>,
+      mascarado = false,
+      contexto = CONTEXTO,
+    ) => avisoDoGastoNaJanela(p, { ...p.campos, ...campos }, contexto, mascarado);
+    expect(aviso(semConta, {})).toBe(`${pedeConta} Ou escolha com Tab.`);
+    // Escolhida a conta, o aviso sai; sem conta cadastrada, não há o que escolher.
+    expect(aviso(semConta, { contaId: "01NUBANK" })).toBeNull();
+    const cadastre = "Para lançar o gasto, cadastre uma conta em Finanças.";
+    expect(aviso({ ...semConta, aviso: cadastre }, {}, false, { ...CONTEXTO, contas: [] })).toBe(cadastre);
+    // A conta tirada no campo pede de novo; o valor que faltar diz como preencher.
+    const pronta = previa({
+      tipo: "gasto",
+      campos: { ...VAZIOS, valorCentavos: 4500, contaId: "01NUBANK" },
+    });
+    expect(aviso(pronta, { contaId: null })).toBe(AVISO_CONTA_COM_TAB);
+    expect(aviso(pronta, { valorCentavos: null })).toBe(AVISO_VALOR_COM_TAB);
+    expect(aviso(pronta, { valorCentavos: null }, true)).toBe(AVISO_VALOR_COM_PRIVACIDADE);
+    // Com o modo privacidade a conta não se escolhe com Tab: o aviso manda dizê-la na frase.
+    expect(aviso(semConta, {}, true)).toBe(pedeConta);
+    expect(aviso(pronta, { contaId: null }, true)).toBe(AVISO_CONTA_COM_PRIVACIDADE);
+    // O da moeda vale enquanto a conta for a da prévia.
+    const moeda = { ...pronta, aviso: "O valor está em reais, e Conta em dólar é em USD: confira a conta." };
+    expect(aviso(moeda, {})).toBe(moeda.aviso);
+    expect(aviso(moeda, { contaId: "01OUTRA" })).toBeNull();
   });
 });
 
@@ -175,6 +253,28 @@ describe("ler o que a pessoa digitou", () => {
     expect(aplicarEdicoes(campos, { titulo: "   " }, CONTEXTO).erros).toEqual({ titulo: ERRO_TITULO });
     expect(aplicarEdicoes(campos, { listaId: "" }, CONTEXTO).campos.listaId).toBeNull();
   });
+
+  it("no gasto: valor em reais, conta, categoria e a data sem ano para trás", () => {
+    const campos = { ...VAZIOS, valorCentavos: 4500, contaId: "01NUBANK", categoriaId: "mercado" };
+    const corrigido = aplicarEdicoes(
+      campos,
+      { valorCentavos: "R$ 52,90", contaId: "", categoriaId: "", dia: "20/12" },
+      CONTEXTO,
+      "gasto",
+    );
+    expect(corrigido).toEqual({
+      campos: { ...campos, valorCentavos: 5290, contaId: null, categoriaId: null, dia: "2025-12-20" },
+      erros: {},
+    });
+    expect(lerValorDoGasto("45")).toEqual({ ok: true, valor: 4500 });
+    expect(lerValorDoGasto("0")).toEqual({ ok: false, erro: ERRO_VALOR });
+    expect(lerValorDoGasto("muito")).toEqual({ ok: false, erro: ERRO_VALOR });
+    expect(aplicarEdicoes(campos, { valorCentavos: "" }, CONTEXTO, "gasto").erros).toEqual({
+      valorCentavos: ERRO_VALOR,
+    });
+    expect(lerDia("ontem", HOJE, true)).toEqual({ ok: true, valor: "2026-10-17" });
+    expect(lerDia("05/10", HOJE, true)).toEqual({ ok: true, valor: "2026-10-05" });
+  });
 });
 
 describe("quem entendeu e o Na verdade é", () => {
@@ -189,9 +289,14 @@ describe("quem entendeu e o Na verdade é", () => {
   it("trocar devolve o tipo entendido ao lugar do escolhido, sem inventar o que o serviço tirou", () => {
     expect(alternativasPara(previa({}), "tarefa")).toEqual(["lembrete", "evento", "nota"]);
     expect(alternativasPara(previa({}), "evento")).toEqual(["tarefa", "lembrete", "nota"]);
-    // Gasto não se lança: escolhida a tarefa, sobra a nota.
+    // Escolhida a tarefa no lugar do gasto, o gasto volta ao "Na verdade é".
     expect(alternativasPara(previa({ tipo: "gasto", alternativas: ["tarefa", "nota"] }), "tarefa")).toEqual([
+      "gasto",
       "nota",
+    ]);
+    // A memória ainda não se lança: escolhida a nota, sobra a tarefa.
+    expect(alternativasPara(previa({ tipo: "memoria", alternativas: ["nota", "tarefa"] }), "nota")).toEqual([
+      "tarefa",
     ]);
     // O lembrete que viraria tarefa ficou fora das alternativas e continua fora.
     expect(alternativasPara(previa({ alternativas: ["evento", "nota"] }), "nota")).toEqual([

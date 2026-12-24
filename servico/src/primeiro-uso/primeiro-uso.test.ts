@@ -81,7 +81,7 @@ describe("primeiro uso", () => {
     expect(servico.obter().concluido).toBe(false);
   });
 
-  test("tutorial: pular esconde, rever traz de volta; as três missões que valem o encerram", () => {
+  test("tutorial: pular esconde, rever traz de volta; as quatro missões que valem o encerram", () => {
     const { servico } = montar();
     servico.concluir({ passos: {} });
     expect(servico.marcar({ alvo: "tutorial", estado: "pulado" }).tutorial).toBe("pulado");
@@ -89,11 +89,12 @@ describe("primeiro uso", () => {
 
     servico.marcar({ alvo: "missao", missao: "alba-lembrete", estado: "feito" });
     servico.marcar({ alvo: "missao", missao: "faina-aprovacao", estado: "feito" });
+    servico.marcar({ alvo: "missao", missao: "nuno-sessao", estado: "feito" });
+    // Com Finanças, a missão da Tula vale: sem ela, o tutorial segue aberto.
     expect(servico.obter().tutorial).toBe("pendente");
-    const fim = servico.marcar({ alvo: "missao", missao: "nuno-sessao", estado: "feito" });
+    const fim = servico.marcar({ alvo: "missao", missao: "tula-extrato", estado: "feito" });
     expect(fim.tutorial).toBe("feito");
-    // A da Tula e a dos Downloads chegam com Finanças e Arquivos: pendentes, não seguram o fim.
-    expect(fim.missoes["tula-extrato"]).toBe("pendente");
+    // A dos Downloads chega com Arquivos: pendente, não segura o fim.
     expect(fim.missoes["faina-downloads"]).toBe("pendente");
   });
 
@@ -101,6 +102,7 @@ describe("primeiro uso", () => {
     const { servico, eventos } = montar();
     servico.concluir({ passos: {} });
     servico.marcar({ alvo: "missao", missao: "faina-aprovacao", estado: "feito" });
+    servico.marcar({ alvo: "missao", missao: "tula-extrato", estado: "feito" });
     servico.sessaoDoClaudeCode();
     expect(servico.obter().tutorial).toBe("pendente");
     servico.lembretePedido();
@@ -148,6 +150,28 @@ describe("primeiro uso", () => {
     outro.servico.lembretePedido();
     expect(outro.servico.obter().missoes["alba-lembrete"]).toBe("pulado");
     expect(outro.eventos).toHaveLength(1);
+  });
+
+  test("a primeira importação faz a missão da Tula e, sendo a última, encerra o tutorial", () => {
+    const { servico, eventos } = montar();
+    servico.concluir({ passos: {} });
+    servico.lembretePedido();
+    servico.marcar({ alvo: "missao", missao: "faina-aprovacao", estado: "feito" });
+    servico.sessaoDoClaudeCode();
+    expect(servico.obter().tutorial).toBe("pendente");
+    const antes = eventos.length;
+    servico.extratoImportado();
+    expect(servico.obter().missoes["tula-extrato"]).toBe("feito");
+    expect(servico.obter().tutorial).toBe("feito");
+    expect(eventos).toHaveLength(antes + 1);
+    // As importações seguintes não gravam nem avisam.
+    servico.extratoImportado();
+    expect(eventos).toHaveLength(antes + 1);
+
+    const outro = montar();
+    outro.servico.marcar({ alvo: "missao", missao: "tula-extrato", estado: "pulado" });
+    outro.servico.extratoImportado();
+    expect(outro.servico.obter().missoes["tula-extrato"]).toBe("pulado");
   });
 
   test("quem atualiza com preferências já gravadas não vê a configuração de novo", () => {

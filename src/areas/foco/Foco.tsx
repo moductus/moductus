@@ -30,6 +30,7 @@ import {
 } from "../../janelas/painel/foco.ts";
 import { useAcoesSistema } from "../../janelas/sistema/primeiro-uso/estado.ts";
 import { useServico } from "../../nativo/eventos.ts";
+import { atalhoQueVale } from "../../servico/atalhos.ts";
 import { servico, useCanal } from "../../servico/conexao.ts";
 import {
   fracaoFeita,
@@ -103,7 +104,8 @@ const fracaoCss = (fracao: number) => ({ "--fracao": fracao }) as CSSProperties;
 export function Foco() {
   const canal = useCanal(useServico({ silencioso: true }));
   const foco = useEstadoFoco(canal);
-  const config = useConfigDoFoco(canal)?.config ?? null;
+  const estadoConfig = useConfigDoFoco(canal);
+  const config = estadoConfig?.config ?? null;
   const agora = useAgora();
   const fuso = config?.dia.fuso ?? null;
   const hoje = diaNoFuso(agora, fuso);
@@ -129,7 +131,7 @@ export function Foco() {
       },
     );
 
-  const atalho = config?.atalhos.foco ?? "";
+  const atalho = estadoConfig ? atalhoQueVale(estadoConfig, "foco") : "";
   const rotulo = atalho ? (
     <>
       Alba guarda o tempo · <Atalho teclas={atalho} /> de qualquer lugar

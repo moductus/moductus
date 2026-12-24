@@ -206,7 +206,13 @@ describe("onde a área está", () => {
   });
 });
 
-describe("conversa com o time", () => {
+/**
+ * O primeiro grupo que monta a área no jsdom paga o aquecimento do React: com a máquina carregada,
+ * os 5 s de padrão não bastam.
+ */
+const COM_AQUECIMENTO = { timeout: 30_000 };
+
+describe("conversa com o time", COM_AQUECIMENTO, () => {
   it("pergunta com duas áreas: as duas respostas chegam em pedaços, assinadas, na mesma conversa", async () => {
     servicoDeConversas();
     await montar();

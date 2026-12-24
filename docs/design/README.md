@@ -16,9 +16,9 @@ Fontes dos desenhos do canvas [Moductus — identidade visual](https://claude.ai
 | `canvas/Dock.dc.html` | Componente do dock, com tema e item ativo, usado pelos painéis |
 | `canvas/Time.dc.html` | Os quatro agentes (Alba, Tula, Faina, Nuno) como personagens, com as expressões de cada estado e o esboço de criar um agente |
 | `canvas/Personagem.dc.html` | Componente do personagem: agente, expressão, corpo inteiro ou só a cabeça, tamanho; na cabeça, o recorte da Faina começa 3 unidades à direita para o nó da bandana caber inteiro |
-| `canvas/Uso1Boas.dc.html` a `canvas/Uso5Conexoes.dc.html` | Primeiro uso: boas-vindas, tema e dock, modelo, conhecer o time, conexões; no passo 5, pastas e extrato marcados "chega com Arquivos" e "chega com Finanças" |
+| `canvas/Uso1Boas.dc.html` a `canvas/Uso5Conexoes.dc.html` | Primeiro uso: boas-vindas, tema e dock, modelo, conhecer o time, conexões; no passo 5, o extrato da Tula se escolhe ali e as pastas da Faina vêm marcadas "chega com Arquivos" |
 | `canvas/Tutorial.dc.html` | "Primeiros passos" no Início, com o cartão de aprovação de treino |
-| `canvas/TutorialTour.dc.html` | O tour curto em quatro paradas (dock, um painel, o Sistema, a captura rápida) e os Primeiros passos desta versão, com as missões que ainda não valem em "Chegam depois" |
+| `canvas/TutorialTour.dc.html` | O tour curto em quatro paradas (dock, um painel, o Sistema, a captura rápida) e os Primeiros passos desta versão, com as missões que ainda não valem em "Chegam depois" (chegam com Arquivos) |
 | `canvas/Briefing.dc.html`, `canvas/Fechamento.dc.html` | Briefing da manhã e fechamento do dia |
 | `canvas/PainelFoco.dc.html`, `PainelFinancas`, `PainelDev`, `PainelArquivos` | Painéis do dock de cada agente |
 | `canvas/PainelTarefas.dc.html`, `canvas/PainelNotas.dc.html` | Painéis Tarefas (adicionar por frase, atrasadas, hoje, marcar com desfazer) e Notas (nota fixa editável, busca e recentes), em 400 px |
@@ -35,6 +35,13 @@ Fontes dos desenhos do canvas [Moductus — identidade visual](https://claude.ai
 | `canvas/AreaFoco.dc.html`, `AreaFocoEstados`, `AreaFocoVazio` | Sistema · Foco: ciclo rodando com a tarefa ligada, etapas da rodada, hoje, semana e relatório por tarefa; em pausa, ciclo terminado, na pausa e rodada completa; nenhum ciclo ainda |
 | `canvas/DetalheTarefa.dc.html`, `DetalheEvento` | Detalhe de tarefa (todos os campos, origem, apagar) e de evento ao lado da agenda do dia |
 | `canvas/InicioEditar.dc.html` | Início no modo de editar blocos: ordenar por arraste ou teclado, esconder e mostrar |
+| `canvas/ContaCartao.dc.html`, `FaturaCartao` | Finanças › Contas e cartões e a fatura do cartão, com "Pagar fatura" |
+| `canvas/AreaLancamentos.dc.html`, `DetalheLancamento` | Finanças › Lançamentos: o mês, filtros, origem de cada linha; detalhe ao lado, transferência e novo lançamento |
+| `canvas/OrcamentoEditar.dc.html`, `CategoriasRegras` | Finanças › Orçamento por categoria, remanejar, categorias e regras |
+| `canvas/DividaPlano.dc.html` | Finanças › Dívidas e planos, com a simulação de quitação |
+| `canvas/Recorrentes.dc.html`, `RelatorioMes` | Finanças › Recorrentes e Relatórios |
+| `canvas/Comprovante.dc.html` | Finanças › Comprovante: o texto lido no PC e o lançamento editável |
+| `canvas/ConfigPrivacidade.dc.html` | Configurações › Privacidade: o modo privacidade e o que ele esconde |
 | `canvas/canvas.json` | Disposição dos quadros no canvas |
 | `marca/` | Ícone do app (`.ico` e PNG), ícones da bandeja claro e escuro (16, 20, 24 e 32 px) e a marca em SVG; saem do `kit/icones.py` da orquestra, que grava os mesmos arquivos em `src-tauri/icons` |
 

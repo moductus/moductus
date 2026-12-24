@@ -8,14 +8,17 @@ import {
   type LembretesDeHoje,
   type Lista,
   type PreviaCaptura,
+  type ResumoMes,
   type Tarefa,
 } from "@moductus/contrato";
 import { RecusaDoServico } from "@moductus/contrato/cliente";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { PrivacidadeContexto } from "../../componentes/privacidade.ts";
 import { auditar } from "../../teste/acessibilidade.ts";
 import { lembrete, tarefa } from "../../teste/dia.ts";
+import { resumoMes, totais } from "../../teste/financas.ts";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -89,6 +92,7 @@ const previaDe = (texto: string, campos: Partial<PreviaCaptura["campos"]> = {}):
   alternativas: ["lembrete", "evento", "nota"],
   aviso: null,
   entendidoPor: "codigo",
+  gasto: null,
   campos: {
     titulo: texto,
     dia: null,
@@ -98,6 +102,8 @@ const previaDe = (texto: string, campos: Partial<PreviaCaptura["campos"]> = {}):
     lembreteMinutosAntes: null,
     listaId: null,
     valorCentavos: null,
+    contaId: null,
+    categoriaId: null,
     ...campos,
   },
 });
@@ -111,6 +117,7 @@ const servidor: {
   foco: EstadoFoco;
   pendentes: Aprovacao[];
   entender: (dados: { texto: string; comModelo?: boolean }) => Promise<PreviaCaptura>;
+  resumo: ResumoMes | (() => Promise<ResumoMes>);
 } = {
   hoje: [],
   atrasadas: [],
@@ -120,7 +127,20 @@ const servidor: {
   foco: PARADO,
   pendentes: [],
   entender: async ({ texto }) => previaDe(texto),
+  resumo: resumoMes("2026-10"),
 };
+
+/** Outubro do quadro (Main.dc.html): R$ 1.240 de R$ 1.980, 62% do orçamento. */
+const OUTUBRO: ResumoMes = resumoMes("2026-10", {
+  totais: totais(124_000),
+  orcamento: {
+    limiteCentavos: 198_000,
+    gastoCentavos: 124_000,
+    percentual: 62,
+    percentualDoMes: 26,
+    situacao: "ok",
+  },
+});
 const ouvintes = new Map<string, Set<(dados: unknown) => void>>();
 const pedir = vi.fn(async (metodo: string, dados?: unknown): Promise<unknown> => {
   switch (metodo) {
@@ -168,6 +188,8 @@ const pedir = vi.fn(async (metodo: string, dados?: unknown): Promise<unknown> =>
           },
         ],
       };
+    case "financas.resumo":
+      return typeof servidor.resumo === "function" ? servidor.resumo() : servidor.resumo;
     case "captura.entender":
       return servidor.entender(dados as { texto: string; comModelo?: boolean });
     case "captura.lancar":
@@ -220,6 +242,7 @@ beforeEach(() => {
   servidor.foco = PARADO;
   servidor.pendentes = [];
   servidor.entender = async ({ texto }) => previaDe(texto);
+  servidor.resumo = OUTUBRO;
   pedir.mockClear();
   chamadasCasca.length = 0;
 });
@@ -232,11 +255,17 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-async function abrir(area: string) {
+async function abrir(area: string, privacidade = false) {
   recipiente = document.createElement("div");
   document.body.appendChild(recipiente);
   raiz = createRoot(recipiente);
-  await act(async () => raiz!.render(<Painel />));
+  await act(async () =>
+    raiz!.render(
+      <PrivacidadeContexto value={privacidade}>
+        <Painel />
+      </PrivacidadeContexto>,
+    ),
+  );
   await act(async () => eventosCasca.get("painel:area")?.({ payload: area }));
 }
 
@@ -244,6 +273,12 @@ function avisar(evento: string, dados: unknown) {
   act(() => ouvintes.get(evento)?.forEach((fn) => fn(dados)));
 }
 
+/** O texto que se vê, sem o que é só do leitor de tela (o valor por extenso, o nome da área). */
+function visivel(el: Element): string {
+  const copia = el.cloneNode(true) as Element;
+  copia.querySelectorAll(".so-leitor").forEach((s) => s.remove());
+  return copia.textContent ?? "";
+}
 const botaoCom = (dentro: ParentNode, texto: string) =>
   [...dentro.querySelectorAll("button")].find((b) => b.textContent === texto)!;
 const secao = (rotulo: string) =>
@@ -533,13 +568,67 @@ describe("painel Hoje: foco, tarefas, finanças e sessões", () => {
     expect(titulos()).toEqual(["Ligar para o contador"]);
   });
 
-  it("finanças é vazio honesto: nenhum número até a Tula", async () => {
+  it("finanças do mês com dados do serviço: o gasto contra o orçamento e a barra", async () => {
     await abrir("hoje");
     const financas = secao("Finanças");
-    expect(financas.textContent).toBe(
-      "Finançaschega com FinançasO orçamento do mês aparece aqui quando a Tula chegar.",
-    );
-    expect(financas.textContent).not.toMatch(/R\$|%/);
+    expect(visivel(financas)).toBe("Outubro62% do orçamentoR$ 1.240de R$ 1.980");
+    expect(financas.querySelector("h2")?.textContent).toBe("Finanças, Outubro");
+    expect(financas.textContent).not.toContain("chega com Finanças");
+    expect(financas.querySelector("[role=progressbar]")?.getAttribute("aria-valuenow")).toBe("62");
+    expect(chamou("financas.resumo")).toContainEqual({ mes: "2026-10" });
+  });
+
+  it("finanças: estourado fica no tom de perigo; outra moeda vem à parte, na moeda dela", async () => {
+    servidor.resumo = {
+      ...OUTUBRO,
+      outrasMoedas: [totais(4_000, "USD")],
+      orcamento: { ...OUTUBRO.orcamento!, gastoCentavos: 210_000, percentual: 106, situacao: "estourado" },
+    };
+    await abrir("hoje");
+    const financas = secao("Finanças");
+    expect(financas.querySelector(".progresso")?.className).toContain("progresso--perigo");
+    expect(financas.querySelector("[role=progressbar]")?.getAttribute("aria-valuenow")).toBe("100");
+    expect(visivel(financas.querySelector(".dia-financas-outras")!)).toBe("Em outra moeda: US$ 40,00");
+  });
+
+  it("finanças sem limite diz o que saiu; sem conta, leva à área; no modo privacidade, nada aparece", async () => {
+    servidor.resumo = { ...OUTUBRO, orcamento: null };
+    await abrir("hoje");
+    expect(visivel(secao("Finanças"))).toBe("Outubrosem limite no mêsR$ 1.240saíram em outubro");
+    act(() => raiz?.unmount());
+    recipiente.remove();
+
+    servidor.resumo = resumoMes("2026-10", { contas: [] });
+    await abrir("hoje");
+    await act(async () => botaoCom(secao("Finanças"), "Abrir Finanças").click());
+    expect(chamadasCasca).toContainEqual({ comando: "sistema_abrir", args: { area: "financas" } });
+    act(() => raiz?.unmount());
+    recipiente.remove();
+
+    servidor.resumo = OUTUBRO;
+    await abrir("hoje", true);
+    const valores = [...secao("Finanças").querySelectorAll(".valor")];
+    expect(valores).toHaveLength(2);
+    expect(valores.every((v) => v.hasAttribute("data-mascarado"))).toBe(true);
+    // O leitor de tela também não ouve o valor; a barra é percentual, não dinheiro.
+    expect([...secao("Finanças").querySelectorAll(".valor .so-leitor")].map((s) => s.textContent)).toEqual([
+      "valor escondido",
+      "valor escondido",
+    ]);
+  });
+
+  it("finanças que não leu dizem isso, com Tentar de novo", async () => {
+    let falhar = true;
+    servidor.resumo = async () => {
+      if (falhar) throw new Error("caiu");
+      return OUTUBRO;
+    };
+    await abrir("hoje");
+    expect(secao("Finanças").textContent).toContain("Não consegui ler as finanças agora.");
+    falhar = false;
+    await act(async () => botaoCom(secao("Finanças"), "Tentar de novo").click());
+    await act(async () => undefined);
+    expect(secao("Finanças").textContent).toContain("62% do orçamento");
   });
 
   it("a sessão de IA esperando você vem com o cartão de aprovação", async () => {
@@ -733,24 +822,57 @@ describe("painel Tarefas", () => {
     expect(chamou("captura.entender")).not.toContainEqual({ texto: "vacina", comModelo: true });
   });
 
-  it("gasto ainda não chega: a prévia diz isso e oferece lançar como outro tipo", async () => {
+  it("gasto sem conta: a prévia pede a conta, o Enter espera e dá para lançar como outro tipo", async () => {
+    // O painel não tem Tab: o aviso do serviço não fala dele.
+    const aviso = "Qual conta? Diga na frase (no débito, no Nubank).";
     servidor.entender = async ({ texto }) => ({
       ...previaDe(texto, { titulo: "Mercado", valorCentavos: 4500 }),
       tipo: "gasto",
       alternativas: ["tarefa", "nota"],
-      aviso: "Gastos chegam com a Tula. Quer guardar como tarefa ou nota?",
+      aviso,
+      gasto: { conta: null, categoria: "Mercado", orcamento: null },
     });
     await abrir("tarefas");
     const campo = recipiente.querySelector<HTMLInputElement>(".frase input")!;
     await digitar(campo, "45 de mercado");
     await enter(campo);
     expect(chamou("captura.lancar")).toHaveLength(0);
-    expect(recipiente.querySelector(".frase-aviso p")?.textContent).toBe(
-      "Gastos chegam com a Tula. Quer guardar como tarefa ou nota?",
-    );
+    expect(recipiente.querySelector(".frase-aviso p")?.textContent).toBe(aviso);
     await act(async () => botaoCom(recipiente, "Lançar como nota").click());
     expect(chamou("captura.lancar")).toEqual([
       { texto: "45 de mercado", tipo: "nota", campos: expect.objectContaining({ titulo: "Mercado" }) },
+    ]);
+  });
+
+  it("gasto com a conta: o Entendi mostra valor, categoria e conta, e o Enter lança o gasto", async () => {
+    servidor.entender = async ({ texto }) => ({
+      ...previaDe(texto, {
+        titulo: "mercado",
+        valorCentavos: 4500,
+        contaId: "01NUBANK",
+        categoriaId: "mercado",
+      }),
+      tipo: "gasto",
+      alternativas: ["tarefa", "nota"],
+      aviso: null,
+      gasto: { conta: "Nubank", categoria: "Mercado", orcamento: null },
+    });
+    await abrir("tarefas");
+    const campo = recipiente.querySelector<HTMLInputElement>(".frase input")!;
+    await digitar(campo, "45 de mercado no débito");
+    expect([...recipiente.querySelectorAll(".frase-previa .selo")].map((s) => s.textContent)).toEqual([
+      "gasto",
+      "R$ 45,00",
+      "Mercado",
+      "Nubank",
+    ]);
+    await enter(campo);
+    expect(chamou("captura.lancar")).toEqual([
+      {
+        texto: "45 de mercado no débito",
+        tipo: "gasto",
+        campos: expect.objectContaining({ valorCentavos: 4500, contaId: "01NUBANK" }),
+      },
     ]);
   });
 });

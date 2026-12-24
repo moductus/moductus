@@ -20,7 +20,8 @@
 
   .campo-caixa:focus-within,
   .busca-caixa:focus-within,
-  .captura-campo:focus-within {
+  .captura-campo:focus-within,
+  .lanc-busca:focus-within {
     border-color: Highlight;
     outline-color: Highlight;
   }
@@ -28,10 +29,25 @@
   /* ---------- selecionado, ativo, marcado: Highlight com HighlightText ---------- */
   .navegacao-item[aria-current="page"],
   .seletor-opcao[aria-checked="true"],
+  .config-dia-semana-dia[aria-pressed="true"],
   .dock-botao[data-ativo],
   .dock-controle[aria-pressed="true"],
+  .dock .dock-privacidade,
   .uso-passo[data-estado="atual"] .uso-passo-marca,
   .contagem,
+  .lanc-sem-categoria-filtro[aria-pressed="true"],
+  .lanc[data-aberta] .lanc-abrir,
+  .contas-linha[data-aberta] .contas-abrir,
+  .orc-linha[data-aberta] .orc-abrir,
+  .rec-linha[data-aberta] .rec-abrir,
+  .rel-linha[data-aberta] .rel-abrir,
+  .dvp-linha[data-aberta] .dvp-abrir,
+  .imp-repetido[data-aberta] .imp-repetido-abrir,
+  .imp-etapa[data-estado="atual"] .imp-etapa-numero,
+  li[data-aberta] > .cat-linha,
+  .cat-regra[data-aberta],
+  .fatura-item[aria-pressed="true"],
+  .comp-numero,
   .botao--primario:not(:disabled),
   .botao-janela--fechar:hover {
     forced-color-adjust: none;
@@ -44,6 +60,33 @@
     color: inherit;
   }
 
+  /* O lançamento aberto e o "Sem categoria" ligado: o que está dentro segue o HighlightText. */
+  .lanc[data-aberta] .lanc-abrir *,
+  .contas-linha[data-aberta] .contas-abrir *,
+  .rec-linha[data-aberta] .rec-abrir *,
+  .rel-linha[data-aberta] .rel-abrir *,
+  .dvp-linha[data-aberta] .dvp-abrir *,
+  .imp-repetido[data-aberta] .imp-repetido-abrir *,
+  li[data-aberta] > .cat-linha *,
+  .cat-regra[data-aberta] *,
+  .fatura-item[aria-pressed="true"] *,
+  .lanc-sem-categoria-filtro[aria-pressed="true"] * {
+    border-color: currentColor;
+    color: inherit;
+  }
+
+  .lanc-sem-categoria-filtro[aria-pressed="true"] .lanc-ponto-aviso,
+  .contas-linha[data-aberta] .contas-ponto-aviso,
+  .fatura-item[aria-pressed="true"] .fatura-ponto {
+    background: HighlightText;
+  }
+
+  /* A linha aberta do orçamento: além do nome, o contorno da linha inteira. */
+  .orc-linha[data-aberta] {
+    outline: var(--espessura-foco) solid Highlight;
+    outline-offset: var(--recuo-foco-interno);
+  }
+
   /* O time aberto no painel: o grupo inteiro ganha contorno (as cabeças mantêm as cores). */
   .dock-agentes[data-ativo] {
     outline: var(--espessura-foco) solid Highlight;
@@ -51,7 +94,13 @@
   }
 
   .uso-opcao[data-marcada="true"],
-  .inicio-editar-bloco[data-selecionado] {
+  .imp-extrato[data-marcada],
+  .imp-decide-opcao[data-marcada],
+  .imp-alvo[data-sobre],
+  .imp-csv-tipo:not([data-ignorada]) select,
+  .inicio-editar-bloco[data-selecionado],
+  .dvp-origem[data-marcada],
+  .dvp-plano[data-aberto] {
     border-color: Highlight;
     outline: var(--espessura-borda) solid Highlight;
   }
@@ -95,11 +144,15 @@
     color: HighlightText;
   }
 
-  .progresso {
+  .progresso,
+  .comp-trilho,
+  .imp-trilho {
     border: var(--espessura-borda) solid CanvasText;
   }
 
-  .progresso-barra {
+  .progresso-barra,
+  .comp-trilho::after,
+  .imp-trilho::after {
     forced-color-adjust: none;
     background: Highlight;
   }
@@ -108,13 +161,53 @@
   .dock-divisor,
   .dock-estado-ponto,
   .dock-agente-ponto,
-  .selo-ponto {
+  .selo-ponto,
+  .lanc-ponto-aviso,
+  .contas-ponto-aviso,
+  .contas-ponto-apagado,
+  .fatura-ponto,
+  .lanc-parcelas-segmento[data-estado="antes"],
+  .rel-coluna-barra,
+  .imp-etapa + .imp-etapa::before,
+  .comp-ilegivel > span {
     forced-color-adjust: none;
     background: CanvasText;
   }
 
-  .busca-atalho {
+  /* As saídas do mês do relatório, entre as dos três anteriores. */
+  .rel-coluna[data-atual] .rel-coluna-barra {
+    background: Highlight;
+  }
+
+  .busca-atalho,
+  .linha-lancamento-parcela,
+  .lanc-parcela,
+  .lanc-codigo,
+  .comp-trecho,
+  .lanc-parcelas-segmento {
     border: var(--espessura-borda) solid CanvasText;
+  }
+
+  /* A parcela deste lançamento na barra das parcelas. */
+  .lanc-parcelas-segmento[data-estado="esta"] {
+    forced-color-adjust: none;
+    border-color: Highlight;
+    background: Highlight;
+  }
+
+  /* ---------- cores de categoria: ficam como são, com contorno; a marcada ganha o anel ---------- */
+  .cat-cor,
+  .orc-cor,
+  .rec-cor,
+  .rel-cor,
+  .cat-amostra {
+    forced-color-adjust: none;
+    border: var(--espessura-borda) solid CanvasText;
+  }
+
+  .cat-amostra[aria-checked="true"],
+  .cat-amostra:focus-visible {
+    outline-color: Highlight;
   }
 
   /* ---------- desenhos: ficam com as próprias cores, como imagem ---------- */
@@ -147,5 +240,11 @@
   .tour-ponto[data-atual] {
     forced-color-adjust: none;
     background: Highlight;
+  }
+}
+
+@media (forced-colors: active) {
+  .config-dia-semana-dia[aria-pressed="true"] {
+    border-color: Highlight;
   }
 }

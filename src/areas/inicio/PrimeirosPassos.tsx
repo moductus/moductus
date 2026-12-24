@@ -43,9 +43,9 @@ const MISSOES: Readonly<Record<MissaoTutorial, DadosMissao>> = {
   "tula-extrato": {
     agente: "tula",
     nome: "Mande um extrato para a Tula",
-    dica: "Arraste um OFX ou CSV para o painel de Finanças",
-    chegaCom: "Finanças",
-    dicaDepois: "A Tula começa a ler extratos quando Finanças chegar.",
+    // Feita pelo serviço quando uma importação termina lançada.
+    dica: "OFX ou CSV do seu banco. Vale quando a primeira importação termina.",
+    acao: { rotulo: "Importar extrato", destino: { area: "financas", secao: "importar" } },
   },
   "faina-aprovacao": {
     agente: "faina",

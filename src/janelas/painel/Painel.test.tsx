@@ -26,6 +26,23 @@ const eventosCasca = new Map<string, (e: { payload: unknown }) => void>();
 const chamadasCasca: { comando: string; args: unknown }[] = [];
 /** A área que a casca já tinha aberto quando o painel montou (`painel_area_atual`). */
 const casca = { areaAberta: null as string | null };
+// O arrastar e soltar da janela: o painel não deve se inscrever (plano B do ADR-0044).
+const soltura: { ouvinte: ((e: { payload: unknown }) => void) | null } = { ouvinte: null };
+vi.mock("@tauri-apps/api/webview", () => ({
+  getCurrentWebview: () => ({
+    onDragDropEvent: async (fn: (e: { payload: unknown }) => void) => {
+      soltura.ouvinte = fn;
+      return () => {
+        if (soltura.ouvinte === fn) soltura.ouvinte = null;
+      };
+    },
+  }),
+}));
+// O diálogo de abrir do Windows: o "Escolher arquivo" do painel Finanças devolve este caminho.
+vi.mock("@tauri-apps/plugin-dialog", () => ({
+  open: vi.fn(async () => "C:/Users/eu/extrato.ofx"),
+  save: vi.fn(async () => null),
+}));
 vi.mock("@tauri-apps/api/core", () => ({
   invoke: vi.fn(async (comando: string, args?: unknown) => {
     chamadasCasca.push({ comando, args });
@@ -35,10 +52,15 @@ vi.mock("@tauri-apps/api/core", () => ({
     return undefined;
   }),
 }));
+// O que o painel manda a outra janela (o extrato escolhido vai ao Sistema).
+const mandados: { janela: string; evento: string; dados: unknown }[] = [];
 vi.mock("@tauri-apps/api/event", () => ({
   listen: vi.fn(async (nome: string, fn: (e: { payload: unknown }) => void) => {
     eventosCasca.set(nome, fn);
     return () => eventosCasca.delete(nome);
+  }),
+  emitTo: vi.fn(async (janela: string, evento: string, dados: unknown) => {
+    mandados.push({ janela, evento, dados });
   }),
 }));
 
@@ -111,6 +133,7 @@ const servidor: {
   conexoes: Conexao[];
   provedores: Provedor[];
   acordar: () => Promise<unknown>;
+  falhasAtalhos: Record<string, string>;
 } = {
   agentes: [],
   pendentes: [],
@@ -119,6 +142,7 @@ const servidor: {
   conexoes: [],
   provedores: [PROVEDOR],
   acordar: async () => [],
+  falhasAtalhos: {},
 };
 const ouvintes = new Map<string, Set<(dados: unknown) => void>>();
 const pedir = vi.fn(async (metodo: string, _dados?: unknown): Promise<unknown> => {
@@ -146,9 +170,21 @@ const pedir = vi.fn(async (metodo: string, _dados?: unknown): Promise<unknown> =
     case "agentes.liberarTeto":
       return servidor.acordar();
     case "config.obter":
-      return { config: { atalhos: { sistema: "Ctrl+Shift+M" } }, portable: false, falhasAtalhos: {} };
+      return {
+        config: { atalhos: { sistema: "Ctrl+Shift+M" } },
+        portable: false,
+        falhasAtalhos: servidor.falhasAtalhos,
+      };
     case "aprovacoes.decidir":
       return new Promise(() => {});
+    case "arquivos.autorizar":
+      return {
+        id: "5f0c9a52-7d1e-4c43-9b8e-2a6f0d1c3b47",
+        finalidade: "extrato",
+        nome: "extrato.ofx",
+        bytes: 2048,
+        valeAte: "2026-11-27T12:10:00.000Z",
+      };
   }
   throw new Error(`método ${metodo} sem atendente`);
 });
@@ -166,6 +202,7 @@ vi.mock("../../servico/conexao.ts", () => ({
 }));
 
 const { Painel } = await import("./Painel.tsx");
+const dialogo = await import("@tauri-apps/plugin-dialog");
 
 const pedido = (id: string, command: string, extra: Partial<Aprovacao> = {}): Aprovacao => ({
   id,
@@ -251,8 +288,10 @@ beforeEach(() => {
   servidor.conexoes = [conexao("hooks-claude-code"), conexao("github")];
   servidor.provedores = [PROVEDOR];
   servidor.acordar = async () => [];
+  servidor.falhasAtalhos = {};
   pedir.mockClear();
   chamadasCasca.length = 0;
+  mandados.length = 0;
   casca.areaAberta = null;
 });
 
@@ -342,6 +381,71 @@ describe("painel: encostado no dock e o clique fora", () => {
     await clicarFora();
     expect(fechou()).toBe(false);
     avisar("aprovacoes.mudou", pedido("a1", "npm test -- --watch=false", { estado: "aprovada" }));
+    await clicarFora();
+    expect(fechou()).toBe(true);
+  });
+
+  it("nas Finanças, só o Importar extrato pelo diálogo, sem alvo nem convite a soltar, e o clique fora fecha", async () => {
+    servidor.pendentes = [];
+    await montar();
+    await abrir("financas");
+    expect(botaoCom(recipiente, "Importar extrato")).toBeDefined();
+    expect(recipiente.querySelector(".alvo-arquivo")).toBeNull();
+    expect(recipiente.textContent).not.toMatch(/solte|soltar|arraste/i);
+    // A janela do painel não recebe o arquivo solto: nem se inscreve no arrastar.
+    expect(soltura.ouvinte).toBeNull();
+    await clicarFora();
+    expect(fechou()).toBe(true);
+  });
+
+  it("nas Finanças, o extrato escolhido vai à importação do Sistema e não fica na abertura seguinte", async () => {
+    await montar();
+    await abrir("financas");
+    await act(async () => botaoCom(recipiente, "Importar extrato").click());
+    expect(pedir).toHaveBeenCalledWith("arquivos.autorizar", {
+      caminho: "C:/Users/eu/extrato.ofx",
+      finalidade: "extrato",
+    });
+    // Só a autorização viaja ao Sistema, que abre a importação; o painel fecha.
+    expect(mandados).toEqual([
+      {
+        janela: "sistema",
+        evento: "financas:extrato",
+        dados: expect.objectContaining({ id: "5f0c9a52-7d1e-4c43-9b8e-2a6f0d1c3b47", nome: "extrato.ofx" }),
+      },
+    ]);
+    expect(chamadasCasca).toContainEqual({ comando: "sistema_abrir", args: { area: "financas/importar" } });
+    expect(chamadasCasca.map((c) => c.comando)).toContain("painel_fechar");
+    expect(recipiente.querySelector(".alvo-arquivo-estado")?.textContent).toBe("extrato.ofx recebido, 2 KB.");
+    await abrir("financas");
+    expect(botaoCom(recipiente, "Importar extrato")).toBeDefined();
+    expect(recipiente.querySelector(".alvo-arquivo-estado")).toBeNull();
+  });
+
+  it("nas Finanças, com o diálogo de arquivo aberto o clique fora não fecha, e o recebido aparece", async () => {
+    servidor.pendentes = [];
+    let escolher: (caminho: string | null) => void = () => {};
+    vi.mocked(dialogo.open).mockImplementationOnce(
+      () => new Promise<string | null>((resolver) => (escolher = resolver)),
+    );
+    await montar();
+    await abrir("financas");
+    await act(async () => botaoCom(recipiente, "Importar extrato").click());
+    await clicarFora();
+    expect(fechou()).toBe(false);
+    await act(async () => escolher("C:/Users/eu/extrato.ofx"));
+    expect(recipiente.querySelector(".alvo-arquivo-estado")?.textContent).toBe("extrato.ofx recebido, 2 KB.");
+    // Arquivo conferido, o clique fora volta a fechar.
+    await clicarFora();
+    expect(fechou()).toBe(true);
+  });
+
+  it("nas Finanças, diálogo cancelado: o clique fora volta a fechar", async () => {
+    servidor.pendentes = [];
+    vi.mocked(dialogo.open).mockResolvedValueOnce(null);
+    await montar();
+    await abrir("financas");
+    await act(async () => botaoCom(recipiente, "Importar extrato").click());
     await clicarFora();
     expect(fechou()).toBe(true);
   });
@@ -606,6 +710,14 @@ describe("painel Agentes: o time", () => {
     await montar();
     await abrir("agentes");
     expect(recipiente.querySelector(".painel-abrir")?.textContent).toBe("Abrir no sistemaCtrlShiftM");
+  });
+
+  it("o atalho do Sistema recusado pelo Windows não aparece ao lado de Abrir no sistema", async () => {
+    servidor.falhasAtalhos = { sistema: "O Windows não deixou registrar Ctrl+Shift+M" };
+    await montar();
+    await abrir("agentes");
+    expect(recipiente.querySelector(".painel-abrir")?.textContent).toBe("Abrir no sistema");
+    expect(recipiente.querySelector(".painel-abrir kbd.atalho")).toBeNull();
   });
 
   it("Abrir no sistema leva à área Agentes e fecha o painel", async () => {

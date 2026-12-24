@@ -54,6 +54,9 @@
   --tamanho-capa: 30px;
   --raio-capa: 7px;
   --largura-divisor-dock: 24px;
+  /* Selo do modo privacidade acima do relógio (Dock.dc.html): 36 de altura, contorno no destaque */
+  --altura-selo-privacidade: 36px;
+  --espessura-selo-privacidade: 1.5px;
   /* A janela flutuante tem 80 px (src-tauri/src/dock.rs): 8 de margem em volta dos 64 */
   --margem-dock-flutuante: 8px;
   --tamanho-ponto-estado: 6px;
@@ -176,9 +179,11 @@
   /* Silêncio e prévia lado a lado só com esta largura cada; abaixo, um embaixo do outro */
   --largura-min-coluna-notificacoes: 300px;
   /* O dia (ConfigDia.dc.html): os botões dos dias da semana, o campo da hora, a lista do fuso e a
-     largura mínima de cada cartão nas duas colunas; abaixo dela, um cartão embaixo do outro */
+     largura mínima de cada cartão nas duas colunas; abaixo dela, um cartão embaixo do outro. A
+     hora vai em ch da fonte mono do campo: "00:00" e a folga dos campos do Chromium cabem em
+     qualquer tema e zoom, e a caixa dá os 84 do quadro. */
   --largura-dia-semana: 44px;
-  --largura-campo-hora: 84px;
+  --largura-campo-hora: 9ch;
   --largura-campo-fuso: 300px;
   --largura-min-cartao-dia: 320px;
   /* Modelos e Conexões (ConfigModelos*.dc.html, ConfigConexoes*.dc.html): colunas Estado,
@@ -322,6 +327,34 @@
      agenda com o anel de 2 (a cor vem junto, o destaque) */
   --sombra-linha-aberta-area: inset 3px 0 0;
   --sombra-bloco-aberto-area: 0 0 0 2px;
+  /* Finanças · lançamentos (AreaLancamentos.dc.html, DetalheLancamento.dc.html): as colunas da
+     lista (categoria de 190, conta de 120 e valor de 110; com o detalhe aberto, categoria de 130,
+     valor de 104 e sem conta; a categoria cede até a descrição ter 120), a linha de 46, a lista
+     ao lado do detalhe com pelo menos 360, o segmento da parcela de 6 com canto de 3, o campo das
+     vezes de 48 por 30 e o trilho do orçamento de 80 no novo lançamento. Os totais com o detalhe
+     aberto seguem a largura do cartão: 12% dela cabe "− R$ 12.345,67" em mono */
+  --largura-col-categoria-lanc: 190px;
+  --largura-col-conta-lanc: 120px;
+  --largura-col-valor-lanc: 110px;
+  --largura-col-categoria-lanc-detalhe: 130px;
+  --largura-col-valor-lanc-detalhe: 104px;
+  --largura-min-descricao-lanc-detalhe: 120px;
+  --escala-total-lanc-detalhe: 12cqi;
+  --altura-linha-lanc: 46px;
+  --altura-parcela-lanc: 6px;
+  --raio-parcela-lanc: 3px;
+  --largura-vezes-lanc: 48px;
+  --altura-vezes-lanc: 30px;
+  --largura-trilho-orcamento-lanc: 80px;
+  /* Finanças · contas e cartões (ContaCartao.dc.html, FaturaCartao.dc.html): a linha da conta de
+     52 com o ícone numa caixa de 30, a coluna das faturas de 290 e, na
+     lista da fatura, o dia de 52, a categoria de 150 e o valor de 100 */
+  --altura-linha-conta: 52px;
+  --tamanho-icone-conta: 30px;
+  --largura-coluna-faturas: 290px;
+  --largura-dia-fatura: 52px;
+  --largura-categoria-fatura: 150px;
+  --largura-valor-fatura: 100px;
   /* Notas (AreaNotas.dc.html, PainelNotas.dc.html): a lista à esquerda, a coluna do que está
      ligado à nota à direita, a margem do texto, a linha de leitura e o entrelinha de quem escreve */
   --largura-lista-notas: 290px;
@@ -367,6 +400,70 @@
   --altura-linha-esboco: 8px;
   --raio-linha-esboco: 4px;
   --altura-min-bloco-inicio: 150px;
+  /* Finanças · orçamento e categorias (OrcamentoEditar.dc.html, CategoriasRegras.dc.html): as oito
+     cores de categoria, as mesmas nos três temas (a categoria guarda a chave); o quadradinho de 10
+     com canto de 3, a amostra de cor de 26 com o anel de 2 por fora, o recuo de 18 da subcategoria;
+     as colunas do orçamento (já foi de 320, limite de 118, vale de 96, alerta de 56), a linha de 44,
+     o campo do limite de 30, o mês do histórico de 70 e a barra dele de 6; a coluna das regras de 96 e
+     a dos botões de 64, e a linha da regra de 52 */
+  --categoria-areia: #c9974d;
+  --categoria-azul: #7590c6;
+  --categoria-terra: #c67757;
+  --categoria-verde: #6ca283;
+  --categoria-vermelho: #b4443c;
+  --categoria-musgo: #3f7f5c;
+  --categoria-anil: #46639f;
+  --categoria-cinza: #8a8983;
+  --tamanho-cor-categoria: 10px;
+  --raio-cor-categoria: 3px;
+  --tamanho-amostra-cor: 26px;
+  --anel-amostra-cor: 2px;
+  --recuo-subcategoria: 18px;
+  --largura-col-foi-orc: 320px;
+  --largura-col-limite-orc: 118px;
+  --largura-col-vale-orc: 96px;
+  --largura-col-alerta-orc: 56px;
+  --altura-linha-orc: 44px;
+  --altura-limite-orc: 30px;
+  --largura-col-mes-historico-orc: 70px;
+  --altura-barra-historico-orc: 6px;
+  --largura-col-vezes-regra: 96px;
+  --largura-col-botoes-regra: 64px;
+  --altura-linha-regra: 52px;
+  /* Finanças · comprovante (Comprovante.dc.html): a bolinha de 18 que liga o campo ao trecho
+     lido, o texto lido numa folha de até 340, e a imagem ilegível de 150 desfocada a 2,5 */
+  --tamanho-numero-trecho: 18px;
+  --largura-texto-lido: 340px;
+  --altura-imagem-ilegivel: 150px;
+  --desfoque-imagem-ilegivel: blur(2.5px);
+  /* Finanças · recorrentes e relatórios (Recorrentes.dc.html, RelatorioMes.dc.html): a linha da
+     recorrente de 50 com a próxima data em 84 e o valor em 104; a tabela do mês por categoria com o
+     "do mês" em 112, os valores em 92, a média em 100 e a linha de 34; o gráfico das saídas de 136 */
+  --altura-linha-rec: 50px;
+  --largura-col-proxima-rec: 84px;
+  --largura-col-valor-rec: 104px;
+  --largura-col-parte-rel: 112px;
+  --largura-col-valor-rel: 92px;
+  --largura-col-media-rel: 100px;
+  --altura-linha-rel: 34px;
+  --altura-grafico-rel: 136px;
+  /* Finanças · dívidas e planos (DividaPlano.dc.html): a linha da dívida de 54 com o saldo em 112 e
+     os juros em 104; a coluna dos planos de 296 com a cabeça do plano de 26; o campo do valor a mais
+     por mês de 112 */
+  --altura-linha-dvp: 54px;
+  --largura-col-saldo-dvp: 112px;
+  --largura-col-juros-dvp: 104px;
+  --largura-coluna-planos: 296px;
+  --altura-cabeca-plano-dvp: 26px;
+  --largura-extra-dvp: 112px;
+  /* Finanças · importar extrato (ExtratoColunas.dc.html, ExtratoRevisar.dc.html): a coluna da
+     direita de 300, a revisão com data de 70, categoria de 170 e valor de 110, e cada coluna do
+     CSV com pelo menos 110 */
+  --largura-lado-importar: 300px;
+  --largura-col-data-importar: 70px;
+  --largura-col-categoria-importar: 170px;
+  --largura-col-valor-importar: 110px;
+  --largura-min-col-csv: 110px;
 }
 
 /* Menos animação no Windows: pela mídia do WebView ou pelo "Efeitos de animação" que a casca
@@ -402,6 +499,7 @@
   --fundo-campo: #0f1012;
   --fundo-chip: rgba(255, 255, 255, 0.06);
   --fundo-ativo: rgba(255, 255, 255, 0.08);
+  --fundo-selo-privacidade: var(--fundo-ativo);
   --fundo-trilho: rgba(255, 255, 255, 0.08);
   --borda: rgba(255, 255, 255, 0.07);
   --borda-forte: rgba(255, 255, 255, 0.14);
@@ -460,6 +558,7 @@
   --fundo-campo: #ffffff;
   --fundo-chip: #efeeea;
   --fundo-ativo: #eae8e3;
+  --fundo-selo-privacidade: var(--fundo-ativo);
   --fundo-trilho: #e6e4df;
   --borda: rgba(20, 20, 19, 0.08);
   --borda-forte: rgba(20, 20, 19, 0.16);
@@ -518,6 +617,8 @@
   --fundo-campo: rgba(0, 0, 0, 0.18);
   --fundo-chip: rgba(255, 255, 255, 0.08);
   --fundo-ativo: rgba(255, 255, 255, 0.1);
+  /* O selo do modo privacidade no dock (Dock.dc.html): no Vidro, um tom acima do fundo-ativo */
+  --fundo-selo-privacidade: rgba(255, 255, 255, 0.12);
   --fundo-trilho: rgba(255, 255, 255, 0.1);
   --borda: rgba(255, 255, 255, 0.09);
   --borda-forte: rgba(255, 255, 255, 0.18);

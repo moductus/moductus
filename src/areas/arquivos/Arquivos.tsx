@@ -7,7 +7,7 @@ export function Arquivos() {
         agentes={["faina"]}
         titulo="Caixa de entrada vazia"
         texto="A Faina resume, classifica e extrai o texto do que você soltar aqui, ou manda para Finanças."
-        quando="Fase 5"
+        quando="Em breve"
       />
     </Pagina>
   );

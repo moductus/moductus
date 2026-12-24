@@ -1,0 +1,711 @@
+/* Finanças · Importar extrato (ExtratoColunas.dc.html, ExtratoRevisar.dc.html): as etapas no alto,
+   o arquivo, a grade com a coluna da direita de 300, a lista da revisão e o rodapé dos botões. */
+
+.imp-conteudo {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  padding: var(--espaco-pagina) var(--esp-32);
+  overflow-y: auto;
+}
+
+.imp-conteudo[data-com-detalhe] {
+  padding-right: var(--esp-24);
+}
+
+.imp-corpo,
+.imp-etapa-corpo {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--esp-14);
+  min-width: 0;
+  min-height: 0;
+}
+
+/* ---------- Etapas ---------- */
+.imp-etapas {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-8);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.imp-etapa {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-6);
+  font-size: var(--tipo-12);
+  color: var(--texto-3);
+}
+
+/* O traço entre as etapas. */
+.imp-etapa + .imp-etapa::before {
+  content: "";
+  width: var(--esp-24);
+  height: var(--espessura-borda);
+  margin-right: var(--esp-2);
+  background: var(--borda-forte);
+}
+
+.imp-etapa[data-estado="atual"] {
+  font-weight: var(--peso-forte);
+  color: var(--texto);
+}
+
+.imp-etapa-numero {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: var(--tamanho-numero-passo);
+  height: var(--tamanho-numero-passo);
+  border: var(--espessura-borda) solid var(--borda-forte);
+  border-radius: 50%;
+  font-size: var(--tipo-11);
+  font-weight: var(--peso-forte);
+}
+
+.imp-etapa[data-estado="atual"] .imp-etapa-numero {
+  border-color: var(--destaque);
+  background: var(--destaque);
+  color: var(--sobre-destaque);
+}
+
+.imp-etapa[data-estado="feita"] .imp-etapa-numero {
+  border-color: transparent;
+  background: var(--fundo-chip);
+  color: var(--texto-2);
+}
+
+/* ---------- O arquivo ---------- */
+.imp-arquivo,
+.imp-lendo-linha {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-10);
+}
+
+.imp-arquivo {
+  padding: var(--esp-10) var(--esp-12);
+  border: var(--espessura-borda) solid var(--borda);
+  border-radius: var(--raio-cartao);
+  background: var(--fundo-cartao);
+}
+
+.imp-arquivo-icone {
+  display: flex;
+  flex: none;
+  color: var(--texto-2);
+}
+
+.imp-arquivo-texto {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--esp-1);
+  min-width: 0;
+}
+
+.imp-arquivo-nome,
+.imp-lendo-titulo,
+.imp-extrato-nome {
+  font-weight: var(--peso-forte);
+}
+
+/* ---------- Soltar ou escolher ---------- */
+.imp-alvo {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--esp-10);
+  padding: var(--esp-24) var(--esp-20);
+  border: var(--espessura-borda) dashed var(--borda-forte);
+  border-radius: var(--raio-cartao);
+  text-align: center;
+  transition: border-color var(--dur-entrada);
+}
+
+/* Arquivo arrastado por cima: a borda na cor de destaque e o texto muda, não só a cor. */
+.imp-alvo[data-sobre] {
+  border-color: var(--destaque);
+  background: var(--fundo-ativo);
+}
+
+.imp-alvo-icone {
+  display: flex;
+  color: var(--texto-2);
+}
+
+.imp-alvo-titulo {
+  margin: 0;
+  font-size: var(--tipo-15);
+  font-weight: var(--peso-forte);
+}
+
+.imp-escolher {
+  margin-top: var(--esp-4);
+}
+
+.imp-alvo-erro {
+  max-width: var(--largura-texto-vazio);
+  overflow-wrap: anywhere;
+}
+
+/* ---------- Lendo ---------- */
+.imp-lendo {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-10);
+  padding: var(--esp-14);
+  border: var(--espessura-borda) solid var(--borda-forte);
+  border-radius: var(--raio-cartao);
+  background: var(--fundo-elevado);
+}
+
+/* A barra corre no trilho até a resposta chegar; para com menos animação. */
+.imp-trilho {
+  position: relative;
+  display: block;
+  height: var(--altura-progresso);
+  overflow: hidden;
+  border-radius: var(--raio-progresso);
+  background: var(--fundo-trilho);
+}
+
+.imp-trilho::after {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: var(--largura-barra-trabalho);
+  background: var(--destaque);
+  animation: imp-correr var(--dur-correr) linear infinite;
+}
+
+@keyframes imp-correr {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(250%);
+  }
+}
+
+/* ---------- Grade e cartões ---------- */
+.imp-grade {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--largura-lado-importar);
+  gap: var(--esp-20);
+  align-items: start;
+}
+
+.imp-principal,
+.imp-lado,
+.imp-destino,
+.imp-nova-conta {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-14);
+  min-width: 0;
+}
+
+.imp-nova-conta {
+  gap: var(--esp-10);
+}
+
+.imp-dias {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--esp-10);
+}
+
+.imp-cartao {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-10);
+  padding: var(--esp-14);
+  border: var(--espessura-borda) solid var(--borda);
+  border-radius: var(--raio-cartao);
+  background: var(--fundo-cartao);
+}
+
+.imp-cartao:focus-visible {
+  outline: var(--espessura-foco) solid var(--cor-foco);
+  outline-offset: var(--recuo-foco);
+}
+
+.imp-botoes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--esp-8);
+}
+
+/* As linhas que não deram para ler, com o motivo do serviço. */
+.imp-recusadas,
+.imp-recusadas-lista {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-6);
+}
+
+.imp-recusadas-lista {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* O erro com o "Tentar de novo" ao lado. */
+.imp-erro {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--esp-8);
+}
+
+.imp-rodape {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--esp-8);
+  margin-top: auto;
+  padding-top: var(--esp-12);
+  border-top: var(--espessura-borda) solid var(--borda);
+}
+
+/* ---------- Banco ---------- */
+.imp-extratos {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-8);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.imp-extratos > legend {
+  margin-bottom: var(--esp-8);
+  padding: 0;
+}
+
+.imp-extrato,
+.imp-decide-opcao {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-10);
+  padding: var(--esp-10) var(--esp-12);
+  border: var(--espessura-borda) solid var(--borda-forte);
+  border-radius: var(--raio-controle);
+  cursor: pointer;
+}
+
+.imp-extrato[data-marcada],
+.imp-decide-opcao[data-marcada] {
+  border-color: var(--destaque);
+}
+
+.imp-extrato input,
+.imp-decide-opcao input {
+  flex: none;
+  margin: 0;
+  accent-color: var(--destaque);
+}
+
+.imp-extrato:has(input:focus-visible),
+.imp-decide-opcao:has(input:focus-visible) {
+  outline: var(--espessura-foco) solid var(--cor-foco);
+  outline-offset: var(--recuo-foco);
+}
+
+.imp-extrato input:focus-visible,
+.imp-decide-opcao input:focus-visible {
+  outline: none;
+}
+
+/* ---------- Colunas ---------- */
+.imp-csv {
+  display: flex;
+  flex-direction: column;
+  overflow-x: auto;
+  border: var(--espessura-borda) solid var(--borda);
+  border-radius: var(--raio-cartao);
+}
+
+/* Uma coluna do arquivo por trilha: quantas o CSV tiver, cada uma com pelo menos 110. */
+.imp-csv-linha {
+  display: grid;
+  grid-auto-columns: minmax(var(--largura-min-col-csv), 1fr);
+  grid-auto-flow: column;
+  gap: var(--esp-10);
+  padding: var(--esp-6) var(--esp-12);
+  border-bottom: var(--espessura-borda) solid var(--borda);
+}
+
+.imp-csv-linha:last-child {
+  border-bottom: 0;
+}
+
+.imp-csv-cabeca {
+  padding-block: var(--esp-10);
+  background: var(--fundo-elevado);
+}
+
+.imp-csv-coluna {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-6);
+  min-width: 0;
+}
+
+.imp-csv-titulo {
+  overflow: hidden;
+  font-family: var(--fonte-mono);
+  font-size: var(--tipo-11);
+  color: var(--texto-3);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.imp-csv-celula {
+  min-width: 0;
+  overflow: hidden;
+  font-family: var(--fonte-mono);
+  font-size: var(--tipo-12);
+  color: var(--texto-2);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* A escolha da coluna: cheia quando a coluna conta, só o contorno quando é ignorada. */
+.imp-csv-tipo,
+.imp-categoria {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.imp-csv-tipo select,
+.imp-categoria select {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  height: var(--altura-botao-pequeno);
+  padding: 0 calc(var(--esp-8) + var(--icone-12) + var(--esp-4)) 0 var(--esp-8);
+  overflow: hidden;
+  border: var(--espessura-borda) solid var(--borda-forte);
+  border-radius: var(--raio-controle);
+  background: var(--fundo-campo);
+  color: var(--texto);
+  font: inherit;
+  font-size: var(--tipo-12);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  appearance: none;
+  cursor: pointer;
+}
+
+.imp-csv-tipo select {
+  border-color: var(--destaque);
+  background: var(--destaque);
+  color: var(--sobre-destaque);
+  font-weight: var(--peso-forte);
+}
+
+.imp-csv-tipo[data-ignorada] select {
+  border-color: var(--borda-forte);
+  background: var(--fundo-campo);
+  color: var(--texto-3);
+}
+
+.imp-csv-tipo > .icone,
+.imp-categoria > .icone {
+  position: absolute;
+  right: var(--esp-8);
+  pointer-events: none;
+}
+
+.imp-csv-tipo > .icone {
+  color: var(--sobre-destaque);
+}
+
+.imp-csv-tipo[data-ignorada] > .icone {
+  color: var(--texto-3);
+}
+
+.imp-csv-tipo option,
+.imp-categoria option {
+  background: var(--fundo-lista-nativa);
+  color: var(--texto-lista-nativa);
+}
+
+.imp-csv-tipo select:focus-visible,
+.imp-categoria select:focus-visible {
+  outline: var(--espessura-foco) solid var(--cor-foco);
+  outline-offset: var(--recuo-foco);
+}
+
+.imp-opcoes {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--esp-10);
+}
+
+/* ---------- Revisar ---------- */
+.imp-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--esp-6);
+}
+
+.imp-chip {
+  padding: var(--esp-4) var(--esp-8);
+}
+
+.imp-selo {
+  align-self: flex-start;
+  padding: var(--esp-4) var(--esp-8);
+  border: var(--espessura-borda) solid var(--borda);
+  border-radius: var(--raio-selo);
+  font-size: var(--tipo-11);
+  color: var(--texto-3);
+  white-space: nowrap;
+}
+
+.imp-selo[data-tom="aviso"] {
+  border-style: dashed;
+  border-color: var(--aviso);
+  color: var(--aviso);
+}
+
+.imp-lista,
+.imp-repetidos {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.imp-colunas,
+.imp-linha {
+  display: grid;
+  grid-template-columns:
+    var(--largura-col-data-importar) minmax(0, 1fr) var(--largura-col-categoria-importar)
+    var(--largura-col-valor-importar);
+  gap: var(--esp-12);
+  align-items: center;
+}
+
+.imp-colunas {
+  padding: 0 var(--esp-10) var(--esp-6);
+  border-bottom: var(--espessura-borda) solid var(--borda);
+  font-size: var(--tipo-12);
+  color: var(--texto-3);
+}
+
+.imp-colunas-valor {
+  text-align: end;
+}
+
+.imp-linhas,
+.imp-repetidos-lista {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.imp-linha {
+  min-height: var(--altura-linha-lanc);
+  padding: 0 var(--esp-10);
+  border-bottom: var(--espessura-borda) solid var(--borda);
+}
+
+.imp-dia {
+  font-family: var(--fonte-mono);
+  font-size: var(--tipo-12);
+  color: var(--texto-2);
+}
+
+.imp-descricao,
+.imp-original {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.imp-original {
+  font-family: var(--fonte-mono);
+  font-size: var(--tipo-12);
+}
+
+.imp-nota {
+  overflow: hidden;
+  font-size: var(--tipo-11);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.imp-nota[data-tom="original"] {
+  font-family: var(--fonte-mono);
+}
+
+.imp-nota[data-tom="falta"] {
+  color: var(--aviso);
+}
+
+.imp-nota[data-tom="tula"] {
+  color: var(--agente-tula);
+}
+
+/* Sem categoria: a escolha tracejada no tom de aviso, como no quadro. */
+.imp-categoria[data-falta] select {
+  border-style: dashed;
+  border-color: var(--aviso);
+  background: transparent;
+  color: var(--aviso);
+}
+
+.imp-categoria[data-falta] > .icone {
+  color: var(--aviso);
+}
+
+.imp-categoria-fixa {
+  overflow: hidden;
+  font-size: var(--tipo-12);
+  color: var(--texto-2);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.imp-valor {
+  justify-self: end;
+  font-size: var(--tipo-13);
+  text-align: end;
+  white-space: nowrap;
+}
+
+.imp-mais {
+  display: flex;
+  justify-content: center;
+  padding-top: var(--esp-8);
+}
+
+.imp-repetidos {
+  gap: var(--esp-6);
+  padding: var(--esp-12);
+  border: var(--espessura-borda) dashed var(--aviso);
+  border-radius: var(--raio-cartao);
+}
+
+.imp-repetidos-alto {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--esp-8);
+}
+
+.imp-repetidos-titulo {
+  font-weight: var(--peso-forte);
+  color: var(--aviso);
+}
+
+.imp-repetido {
+  display: grid;
+  grid-template-columns: var(--tamanho-caixa) minmax(0, 1fr);
+  gap: var(--esp-10);
+  align-items: center;
+}
+
+.imp-repetido-abrir {
+  display: grid;
+  grid-template-columns:
+    var(--largura-col-data-importar) minmax(0, 1fr)
+    var(--largura-col-valor-importar);
+  gap: var(--esp-12);
+  align-items: center;
+  width: 100%;
+  min-height: var(--altura-linha-lanc);
+  padding: 0 var(--esp-8);
+  border: 0;
+  border-radius: var(--raio-controle);
+  background: transparent;
+  color: var(--texto);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.imp-repetido-abrir:hover,
+.imp-repetido[data-aberta] .imp-repetido-abrir {
+  background: var(--fundo-ativo);
+}
+
+.imp-repetido-abrir:focus-visible {
+  outline: var(--espessura-foco) solid var(--cor-foco);
+  outline-offset: var(--recuo-foco-interno);
+}
+
+.imp-totais {
+  gap: var(--esp-8);
+}
+
+.imp-total {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--esp-8);
+  font-size: var(--tipo-13);
+}
+
+.imp-total-sobra {
+  padding-top: var(--esp-8);
+  border-top: var(--espessura-borda) solid var(--borda);
+  font-weight: var(--peso-forte);
+}
+
+.imp-regra {
+  align-items: flex-start;
+  font-size: var(--tipo-12);
+  color: var(--texto-2);
+}
+
+/* ---------- Possível repetido, aberto ---------- */
+.imp-dois {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--esp-10);
+}
+
+.imp-lado-a-lado {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-4);
+  min-width: 0;
+  padding: var(--esp-12);
+  border: var(--espessura-borda) solid var(--borda);
+  border-radius: var(--raio-cartao);
+  background: var(--fundo-cartao);
+}
+
+.imp-lado-valor {
+  font-size: var(--tipo-15);
+  font-weight: var(--peso-forte);
+}
+
+.imp-decide {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-8);
+}
+
+/* ---------- Depois de lançar ---------- */
+.imp-concluida {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-14);
+  max-width: var(--largura-detalhe-area);
+}
