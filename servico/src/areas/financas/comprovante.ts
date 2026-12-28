@@ -330,21 +330,24 @@ function temDataOuHora(l: Linha, hoje: string): boolean {
   return l.p.some((_, j) => dataEm(l, j, hoje) !== null || horaEm(l, j) !== null);
 }
 
-/** O que o OCR lê no lugar do zero (cortado, nas fontes de cupom) e do um. */
-const trocar = (c: string): string => ("oOeE".includes(c) ? "0" : "1");
-const COM_TROCA = /[\doOeElI|][\doOeElI|.,:/h-]*[\doOeElI|]/g;
-const FORMATOS = [NUMERO_COM_CENTAVOS, DATA_COM_BARRA, DATA_COM_PONTO, DATA_ISO, HORA];
+const COM_TROCA = /[\doOeElI][\doOeElI.,:/h-]*[\doOeElI]/g;
+const MES_PARTIDO = /(?<!\d)(\d{1,2}\/[01]) (\d\/(?:\d{4}|\d{2}))(?!\d)/g;
+const FORMATOS_DE_TEMPO = [DATA_COM_BARRA, DATA_COM_PONTO, DATA_ISO, HORA];
 
 /**
- * "2ee,ee" é 200,00 e "IOh08" é 10h08. Só troca a palavra que já tem algum dígito e que, trocada, vira
- * um valor, uma data ou uma hora; o tamanho do texto não muda.
+ * O zero cortado das fontes de cupom vem como "e", e o um como "l" ou "I": "2ee,ee" é 200,00 e
+ * "IOh08" é 10h08. Só troca a palavra que já tem algum dígito e que, trocada, vira um valor, uma
+ * data ou uma hora. No valor só o zero é trocado: "2,0l" são dois litros.
+ * O espaço que o OCR põe no meio do mês ("27/1 1/2026") sai.
  */
 export function corrigirDigitos(texto: string): string {
-  return texto.replace(COM_TROCA, (palavra: string, em: number) => {
+  return texto.replace(MES_PARTIDO, "$1$2").replace(COM_TROCA, (palavra: string, em: number) => {
     const vizinhos = (texto[em - 1] ?? "") + (texto[em + palavra.length] ?? "");
-    if (!/\d/.test(palavra) || !/[oOeElI|]/.test(palavra) || /[\p{L}\d]/u.test(vizinhos)) return palavra;
-    const trocada = palavra.replace(/[oOeElI|]/g, trocar);
-    return FORMATOS.some((f) => f.test(trocada)) ? trocada : palavra;
+    if (!/\d/.test(palavra) || !/[oOeElI]/.test(palavra) || /[\p{L}\d]/u.test(vizinhos)) return palavra;
+    const comZeros = palavra.replace(/[oOeE]/g, "0");
+    if (NUMERO_COM_CENTAVOS.test(comZeros)) return comZeros;
+    const trocada = comZeros.replace(/[lI]/g, "1");
+    return FORMATOS_DE_TEMPO.some((f) => f.test(trocada)) ? trocada : palavra;
   });
 }
 
@@ -463,6 +466,54 @@ const NAO_E_NOME = new Set(
   ),
 );
 const SEPARADORES = new Set([":", "-", "–", "—", "•", "*"]);
+
+/** O que abre um rótulo nas colunas de um boleto: "Desconto | Valor pago", "Beneficiário | Pagador". */
+const ABRE_ROTULO = new Set([
+  ...OUTROS_ROTULOS,
+  ...NAO_E_O_VALOR,
+  ...NAO_E_A_DATA,
+  ...frase("total nome horario meio forma origem remetente destino destinatario recebedor favorecido"),
+  ...frase("beneficiario cedente pagador sacado estabelecimento"),
+]);
+/** Rótulos que só valem sozinhos na linha ou com dois-pontos. */
+const SO_SOZINHO = new Set(frase("de para loja local"));
+
+/**
+ * As linhas do OCR, que separa as colunas com TAB, no formato que os leitores entendem. Rótulo e
+ * valor lado a lado ficam na mesma linha. Quando a linha só tem rótulos e a de baixo os valores
+ * deles, cada valor vai para baixo do seu rótulo.
+ */
+export function desfazerColunas(lidas: readonly string[]): string[] {
+  const linhas = lidas
+    .map((l) =>
+      l
+        .split("\t")
+        .map((c) => c.replace(/\s+/g, " ").trim())
+        .filter((c) => c !== ""),
+    )
+    .filter((l) => l.length > 0);
+  const formasDe = (coluna: string) => soltas(palavras(coluna).map((x) => x.forma));
+  const ehRotulo = (coluna: string) => !/\d/.test(coluna) && ABRE_ROTULO.has(formasDe(coluna)[0] ?? "");
+  const saida: string[] = [];
+  for (let i = 0; i < linhas.length; i++) {
+    const colunas = linhas[i]!;
+    const abaixo = linhas[i + 1];
+    if (
+      colunas.length > 1 &&
+      abaixo?.length === colunas.length &&
+      colunas.every(ehRotulo) &&
+      !abaixo.some(ehRotulo)
+    ) {
+      colunas.forEach((rotuloDaColuna, c) => saida.push(rotuloDaColuna, abaixo[c]!));
+      i++;
+    } else if (colunas.length > 1 && SO_SOZINHO.has(formasDe(colunas[0]!).join(" "))) {
+      saida.push(colunas[0]!, colunas.slice(1).join(" "));
+    } else {
+      saida.push(colunas.join(" "));
+    }
+  }
+  return saida;
+}
 
 interface AchadoNome extends Achado {
   nome: string;
@@ -873,13 +924,7 @@ export class ServicoComprovante {
       }
       throw erro;
     }
-    const texto = corrigirDigitos(
-      lido.linhas
-        .map((l) => l.replace(/\s+/g, " ").trim())
-        .filter((l) => l !== "")
-        .join("\n")
-        .slice(0, TAMANHO_DO_TEXTO),
-    );
+    const texto = corrigirDigitos(desfazerColunas(lido.linhas).join("\n").slice(0, TAMANHO_DO_TEXTO));
     if (!/[\p{L}\p{N}]/u.test(texto)) return { estado: "ilegivel", mensagem: MENSAGEM_SEM_TEXTO };
 
     const hoje = diaNoFuso(this.agora(), this.deps.lerFuso());

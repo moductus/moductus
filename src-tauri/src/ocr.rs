@@ -11,7 +11,8 @@
 //!
 //! O motor devolve um comprovante de duas colunas com todos os rótulos antes de todos os valores, e
 //! num print de alta densidade deixa passar palavras que acha na metade do tamanho. Por isso as linhas
-//! saem remontadas pela posição, e a segunda leitura só preenche o que a primeira deixou vazio.
+//! saem remontadas pela posição, com TAB entre as colunas, e a segunda leitura só preenche o que a
+//! primeira deixou vazio.
 //! O registro leva quantas linhas e quanto tempo, nunca o caminho nem o texto.
 
 use std::{
@@ -136,27 +137,43 @@ impl Trecho {
             && outro.topo < self.base
     }
 
+    /// O centro do mais baixo cai dentro da altura do outro.
     fn na_mesma_linha(&self, outro: &Trecho) -> bool {
-        (self.centro() - outro.centro()).abs() < self.altura().min(outro.altura()) / 2.0
+        let (menor, maior) = if self.altura() < outro.altura() { (self, outro) } else { (outro, self) };
+        (maior.topo..maior.base).contains(&menor.centro())
     }
 }
 
-/// As linhas como quem lê vê: de cima para baixo e, na mesma altura, da esquerda para a direita, com o
-/// rótulo e o valor de duas colunas juntos.
-fn em_ordem_de_leitura(mut trechos: Vec<Trecho>) -> Vec<String> {
-    trechos.sort_by(|a, b| a.centro().total_cmp(&b.centro()));
-    let mut linhas: Vec<Vec<Trecho>> = Vec::new();
-    for trecho in trechos {
+/// Espaço entre duas palavras, em alturas de letra, a partir do qual são colunas diferentes.
+const VAO_ENTRE_COLUNAS: f32 = 2.0;
+
+/// As linhas como quem lê vê: de cima para baixo e, na mesma altura, da esquerda para a direita, com
+/// TAB entre as colunas. Cada item é uma linha do motor ou uma palavra da segunda leitura.
+fn em_ordem_de_leitura(itens: Vec<Vec<Trecho>>) -> Vec<String> {
+    let mut itens: Vec<(Trecho, Vec<Trecho>)> =
+        itens.into_iter().filter_map(|palavras| Some((cobrir(&palavras)?, palavras))).collect();
+    itens.sort_by(|a, b| a.0.centro().total_cmp(&b.0.centro()));
+    let mut linhas: Vec<(Trecho, Vec<Trecho>)> = Vec::new();
+    for (area, palavras) in itens {
         match linhas.last_mut() {
-            Some(linha) if linha[0].na_mesma_linha(&trecho) => linha.push(trecho),
-            _ => linhas.push(vec![trecho]),
+            Some((primeira, linha)) if primeira.na_mesma_linha(&area) => linha.extend(palavras),
+            _ => linhas.push((area, palavras)),
         }
     }
     linhas
         .into_iter()
-        .map(|mut linha| {
-            linha.sort_by(|a, b| a.esquerda.total_cmp(&b.esquerda));
-            linha.into_iter().map(|t| t.texto).collect::<Vec<_>>().join(" ")
+        .map(|(area, mut palavras)| {
+            palavras.sort_by(|a, b| a.esquerda.total_cmp(&b.esquerda));
+            let mut texto = String::new();
+            let mut fim = f32::MAX;
+            for p in palavras {
+                if !texto.is_empty() {
+                    texto.push(if p.esquerda - fim > area.altura() * VAO_ENTRE_COLUNAS { '\t' } else { ' ' });
+                }
+                texto.push_str(&p.texto);
+                fim = p.direita;
+            }
+            texto
         })
         .collect()
 }
@@ -181,26 +198,36 @@ fn palavras(resultado: &OcrResult, escala: f32) -> windows::core::Result<Vec<Vec
     Ok(linhas)
 }
 
-/// A linha do motor num trecho só: o texto dela e o retângulo que cobre as palavras.
-fn juntar(palavras: &[Trecho]) -> Option<Trecho> {
-    let mut linha = palavras.first()?.clone();
+/// O retângulo que cobre as palavras da linha.
+fn cobrir(palavras: &[Trecho]) -> Option<Trecho> {
+    let mut area = palavras.first()?.clone();
     for p in &palavras[1..] {
-        linha.texto.push(' ');
-        linha.texto.push_str(&p.texto);
-        linha.esquerda = linha.esquerda.min(p.esquerda);
-        linha.topo = linha.topo.min(p.topo);
-        linha.direita = linha.direita.max(p.direita);
-        linha.base = linha.base.max(p.base);
+        area.esquerda = area.esquerda.min(p.esquerda);
+        area.topo = area.topo.min(p.topo);
+        area.direita = area.direita.max(p.direita);
+        area.base = area.base.max(p.base);
     }
-    Some(linha)
+    Some(area)
 }
 
 /// Junta as duas leituras: a primeira vale, e da segunda só entra a palavra num lugar que ficou vazio.
-fn completar(primeira: Vec<Vec<Trecho>>, segunda: Vec<Vec<Trecho>>) -> Vec<Trecho> {
-    let lidas: Vec<&Trecho> = primeira.iter().flatten().collect();
-    let novas: Vec<Trecho> =
-        segunda.into_iter().flatten().filter(|nova| !lidas.iter().any(|lida| lida.cruza(nova))).collect();
-    primeira.iter().filter_map(|l| juntar(l)).chain(novas).collect()
+fn completar(mut primeira: Vec<Vec<Trecho>>, segunda: Vec<Vec<Trecho>>) -> Vec<Vec<Trecho>> {
+    let novas: Vec<Vec<Trecho>> = segunda
+        .into_iter()
+        .flatten()
+        .filter(|nova| !primeira.iter().flatten().any(|lida| lida.cruza(nova)))
+        .map(|nova| vec![nova])
+        .collect();
+    primeira.extend(novas);
+    primeira
+}
+
+/// A segunda leitura, na metade do tamanho. Falhar aqui não perde a primeira.
+fn ler_na_metade(motor: &OcrEngine, caminho: &Path, largura: u32, altura: u32) -> Option<Vec<Vec<Trecho>>> {
+    let metade = imagem(caminho, largura.max(altura) / 2).ok()?;
+    let escala = metade.PixelWidth().ok()? as f32 / largura as f32;
+    let resultado = motor.RecognizeAsync(&metade).and_then(|o| o.join()).ok()?;
+    palavras(&resultado, escala).ok()
 }
 
 /// A imagem decodificada em BGRA, já reduzida se passa de `maximo`. `Gray8` gastaria um quarto, mas
@@ -249,17 +276,15 @@ fn ler(caminho: &Path, idioma: &str) -> Result<Vec<String>, Falha> {
         (bitmap.PixelWidth().map_err(falhou)? as u32, bitmap.PixelHeight().map_err(falhou)? as u32);
     drop(bitmap);
     let primeira = palavras(&resultado, 1.0).map_err(falhou)?;
-    let mut segunda = Vec::new();
-    if largura.min(altura) >= LADO_DA_SEGUNDA_LEITURA {
-        let metade = imagem(caminho, largura.max(altura) / 2)?;
-        let escala = metade.PixelWidth().map_err(falhou)? as f32 / largura as f32;
-        let resultado = motor.RecognizeAsync(&metade).and_then(|o| o.join()).map_err(falhou)?;
-        segunda = palavras(&resultado, escala).map_err(falhou)?;
-    }
+    let segunda = if largura.min(altura) >= LADO_DA_SEGUNDA_LEITURA {
+        ler_na_metade(&motor, caminho, largura, altura).unwrap_or_default()
+    } else {
+        Vec::new()
+    };
     Ok(em_ordem_de_leitura(completar(primeira, segunda)))
 }
 
-/// As linhas de texto da imagem, de cima para baixo, pelo motor pt-BR.
+/// As linhas de texto da imagem, de cima para baixo e com TAB entre as colunas, pelo motor pt-BR.
 pub fn ler_texto_imagem(caminho: &str) -> Result<Vec<String>, Falha> {
     let real = validar_caminho(caminho).map_err(Falha::Recusado)?;
     // Uma imagem por vez: cada leitura segura a imagem decodificada inteira na memória.
@@ -472,24 +497,25 @@ mod testes {
     #[test]
     fn duas_colunas_saem_com_rotulo_e_valor_na_mesma_linha() {
         let lidos = vec![
-            trecho("Valor", 60.0, 365.0, 90.0),
-            trecho("Destino", 60.0, 609.0, 120.0),
-            trecho("Nome", 60.0, 717.0, 90.0),
-            trecho("R$ 100,00", 842.0, 362.0, 170.0),
-            trecho("Padaria Teste", 608.0, 715.0, 400.0),
+            vec![trecho("Valor", 60.0, 365.0, 90.0)],
+            vec![trecho("Destino", 60.0, 609.0, 120.0)],
+            vec![trecho("Nome", 60.0, 717.0, 90.0)],
+            vec![trecho("R$", 842.0, 362.0, 50.0), trecho("100,00", 900.0, 362.0, 110.0)],
+            vec![trecho("Padaria", 608.0, 715.0, 200.0), trecho("Teste", 820.0, 715.0, 150.0)],
         ];
-        assert_eq!(em_ordem_de_leitura(lidos), ["Valor R$ 100,00", "Destino", "Nome Padaria Teste"]);
+        assert_eq!(em_ordem_de_leitura(lidos), ["Valor\tR$ 100,00", "Destino", "Nome\tPadaria Teste"]);
     }
 
     #[test]
     fn segunda_leitura_so_preenche_o_que_ficou_vazio() {
-        let primeira = vec![vec![trecho("27", 60.0, 226.0, 40.0), trecho("NOV", 110.0, 226.0, 80.0)]];
+        let primeira = vec![vec![trecho("27", 60.0, 226.0, 40.0), trecho("2026", 200.0, 226.0, 80.0)]];
         let segunda = vec![vec![
-            trecho("27", 61.0, 227.0, 40.0),
-            trecho("N0V", 111.0, 227.0, 80.0),
+            trecho("Z7", 61.0, 227.0, 40.0),
+            trecho("NOV", 110.0, 227.0, 80.0),
+            trecho("2026", 201.0, 227.0, 80.0),
             trecho("10:08", 300.0, 227.0, 100.0),
         ]];
-        assert_eq!(em_ordem_de_leitura(completar(primeira, segunda)), ["27 NOV 10:08"]);
+        assert_eq!(em_ordem_de_leitura(completar(primeira, segunda)), ["27 NOV 2026 10:08"]);
     }
 
     #[test]

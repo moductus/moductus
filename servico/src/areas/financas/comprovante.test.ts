@@ -19,6 +19,7 @@ import { atendentesDoComprovante } from "./canal-comprovante.ts";
 import { RepositorioCategorias, ServicoCategorias } from "./categorias.ts";
 import {
   corrigirDigitos,
+  desfazerColunas,
   estruturadorPeloRuntime,
   lerCamposDoComprovante,
   lerEstruturacao,
@@ -463,23 +464,6 @@ describe("campos por código", () => {
     ]);
   });
 
-  test("duas colunas: o nome sai da linha do rótulo", () => {
-    const texto = linhas(
-      "Valor R$ 100,00",
-      "Tipo de transferência Pix",
-      "Destino",
-      "Nome Padaria Teste",
-      "CNPJ 12.345.678/0001-90",
-      "Origem",
-      "Nome Joana Teste",
-    );
-    expect(lerCamposDoComprovante(texto, HOJE).campos).toMatchObject({
-      valorCentavos: -10000,
-      nome: "Padaria Teste",
-      meio: "pix",
-    });
-  });
-
   test("o número do documento no cupom não é DOC", () => {
     const cupom = linhas("VISA CREDITO", "VALOR: 200,00", "AUT: 100200 DOC: 003004");
     expect(lerCamposDoComprovante(cupom, HOJE).campos.meio).toBe("credito");
@@ -503,18 +487,74 @@ describe("campos por código", () => {
   });
 });
 
+describe("colunas do OCR", () => {
+  const campos = (...lidas: string[]) =>
+    lerCamposDoComprovante(desfazerColunas(lidas).join("\n"), HOJE).campos;
+
+  test("rótulo e valor lado a lado", () => {
+    expect(
+      campos(
+        "Valor\tR$ 100,00",
+        "Tipo de transferência\tPix",
+        "Destino",
+        "Nome\tPadaria Teste",
+        "Origem",
+        "Nome\tJoana Teste",
+      ),
+    ).toMatchObject({ valorCentavos: -10000, nome: "Padaria Teste", meio: "pix" });
+  });
+
+  test("boleto com os rótulos lado a lado e os valores embaixo", () => {
+    expect(
+      campos(
+        "Valor cobrado",
+        "R$ 100,00",
+        "Desconto\tValor pago",
+        "R$ 10,00\tR$ 90,00",
+        "Data do pagamento\tVencimento",
+        "26/11/2026\t30/11/2026",
+        "Beneficiário\tPagador",
+        "Padaria Teste\tJoana Teste",
+      ),
+    ).toMatchObject({ valorCentavos: -9000, data: "2026-11-26", nome: "Padaria Teste" });
+    expect(campos("Valor total\tTarifa", "R$ 100,00\tR$ 2,50").valorCentavos).toBe(-10000);
+    expect(campos("Beneficiário\tCNPJ", "Padaria Teste\t12.345.678/0001-90").nome).toBe("Padaria Teste");
+  });
+
+  test("nome que começa como rótulo não vira cabeçalho", () => {
+    expect(desfazerColunas(["Nome\tTotal Energia", "CNPJ\t12.345.678/0001-90"])).toEqual([
+      "Nome Total Energia",
+      "CNPJ 12.345.678/0001-90",
+    ]);
+  });
+
+  test("para numa coluna e o nome na outra", () => {
+    expect(campos("Pix enviado", "Valor\tR$ 10,00", "Para\tMaria Souza").nome).toBe("Maria Souza");
+  });
+});
+
 describe("dígitos trocados pelo OCR", () => {
   test.each([
     ["VALOR: 2ee,ee", "VALOR: 200,00"],
     ["Valor R$ 1.O5O,00", "Valor R$ 1.050,00"],
     ["Horário IOh08", "Horário 10h08"],
     ["27/1l/2026 le:e5", "27/11/2026 10:05"],
+    ["27/1 1/2026", "27/11/2026"],
   ])("%s vira %s", (lido, certo) => {
     expect(corrigirDigitos(lido)).toBe(certo);
   });
 
   test("palavra, código e documento ficam como vieram", () => {
-    for (const texto of ["Loja 1 e 2", "CNPJ 12.345.678/eee1-ee", "AUT: lee2ee", "Olé", "E0041696820e"]) {
+    for (const texto of [
+      "Loja 1 e 2",
+      "CNPJ 12.345.678/eee1-ee",
+      "AUT: lee2ee",
+      "Olé",
+      "E0041696820e",
+      "COCA 2,0l",
+      "Total l,5l",
+      "R$ |10,00",
+    ]) {
       expect(corrigirDigitos(texto)).toBe(texto);
     }
   });
