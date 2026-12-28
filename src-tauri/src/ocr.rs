@@ -8,6 +8,10 @@
 //! O motor é sempre o pt-BR (`TryCreateFromLanguage`), nunca o do perfil: com o en-US os acentos saem
 //! errados. Sem o pt-BR instalado, a resposta é `sem_idioma` e nada cai para outro idioma. Imagem
 //! maior que `MaxImageDimension` (10.000 px) é reduzida no próprio decodificador antes da leitura.
+//!
+//! O motor devolve um comprovante de duas colunas com todos os rótulos antes de todos os valores, e
+//! num print de alta densidade deixa passar palavras que acha na metade do tamanho. Por isso as linhas
+//! saem remontadas pela posição, e a segunda leitura só preenche o que a primeira deixou vazio.
 //! O registro leva quantas linhas e quanto tempo, nunca o caminho nem o texto.
 
 use std::{
@@ -26,7 +30,7 @@ use windows::{
         BitmapAlphaMode, BitmapDecoder, BitmapInterpolationMode, BitmapPixelFormat, BitmapTransform, ColorManagementMode,
         ExifOrientationMode, SoftwareBitmap,
     },
-    Media::Ocr::OcrEngine,
+    Media::Ocr::{OcrEngine, OcrResult},
     Storage::{FileAccessMode, StorageFile},
     Win32::System::WinRT::{RoInitialize, RO_INIT_MULTITHREADED},
 };
@@ -43,6 +47,10 @@ pub const EXTENSOES: &[&str] = &["png", "jpg", "jpeg", "bmp", "gif", "tif", "tif
 /// Acima disso a imagem nem é decodificada: 200 megapixels já passam de qualquer print ou foto de
 /// comprovante, e um PNG pequeno pode dizer que tem 100.000 × 100.000 px.
 const LIMITE_PIXELS: u64 = 200_000_000;
+
+/// A partir deste lado menor a imagem é um print de alta densidade, e vale ler também na metade do
+/// tamanho. Abaixo dele a letra já ficaria pequena demais.
+const LADO_DA_SEGUNDA_LEITURA: u32 = 1_000;
 
 static LEITURA: Mutex<()> = Mutex::new(());
 
@@ -102,6 +110,99 @@ fn motor(idioma: &str) -> Result<OcrEngine, Falha> {
     OcrEngine::TryCreateFromLanguage(&idioma).map_err(|_| Falha::SemIdioma)
 }
 
+/// Um pedaço de texto lido e onde ele está na imagem.
+#[derive(Clone, Debug)]
+struct Trecho {
+    texto: String,
+    esquerda: f32,
+    topo: f32,
+    direita: f32,
+    base: f32,
+}
+
+impl Trecho {
+    fn altura(&self) -> f32 {
+        self.base - self.topo
+    }
+
+    fn centro(&self) -> f32 {
+        (self.topo + self.base) / 2.0
+    }
+
+    fn cruza(&self, outro: &Trecho) -> bool {
+        self.esquerda < outro.direita
+            && outro.esquerda < self.direita
+            && self.topo < outro.base
+            && outro.topo < self.base
+    }
+
+    fn na_mesma_linha(&self, outro: &Trecho) -> bool {
+        (self.centro() - outro.centro()).abs() < self.altura().min(outro.altura()) / 2.0
+    }
+}
+
+/// As linhas como quem lê vê: de cima para baixo e, na mesma altura, da esquerda para a direita, com o
+/// rótulo e o valor de duas colunas juntos.
+fn em_ordem_de_leitura(mut trechos: Vec<Trecho>) -> Vec<String> {
+    trechos.sort_by(|a, b| a.centro().total_cmp(&b.centro()));
+    let mut linhas: Vec<Vec<Trecho>> = Vec::new();
+    for trecho in trechos {
+        match linhas.last_mut() {
+            Some(linha) if linha[0].na_mesma_linha(&trecho) => linha.push(trecho),
+            _ => linhas.push(vec![trecho]),
+        }
+    }
+    linhas
+        .into_iter()
+        .map(|mut linha| {
+            linha.sort_by(|a, b| a.esquerda.total_cmp(&b.esquerda));
+            linha.into_iter().map(|t| t.texto).collect::<Vec<_>>().join(" ")
+        })
+        .collect()
+}
+
+/// As palavras de cada linha do resultado, nas medidas da imagem original.
+fn palavras(resultado: &OcrResult, escala: f32) -> windows::core::Result<Vec<Vec<Trecho>>> {
+    let mut linhas = Vec::new();
+    for linha in &resultado.Lines()? {
+        let mut palavras = Vec::new();
+        for palavra in &linha.Words()? {
+            let r = palavra.BoundingRect()?;
+            palavras.push(Trecho {
+                texto: palavra.Text()?.to_string(),
+                esquerda: r.X / escala,
+                topo: r.Y / escala,
+                direita: (r.X + r.Width) / escala,
+                base: (r.Y + r.Height) / escala,
+            });
+        }
+        linhas.push(palavras);
+    }
+    Ok(linhas)
+}
+
+/// A linha do motor num trecho só: o texto dela e o retângulo que cobre as palavras.
+fn juntar(palavras: &[Trecho]) -> Option<Trecho> {
+    let mut linha = palavras.first()?.clone();
+    for p in &palavras[1..] {
+        linha.texto.push(' ');
+        linha.texto.push_str(&p.texto);
+        linha.esquerda = linha.esquerda.min(p.esquerda);
+        linha.topo = linha.topo.min(p.topo);
+        linha.direita = linha.direita.max(p.direita);
+        linha.base = linha.base.max(p.base);
+    }
+    Some(linha)
+}
+
+/// Junta as duas leituras: a primeira vale, e da segunda só entra a palavra num lugar que ficou vazio.
+fn completar(primeira: Vec<Vec<Trecho>>, segunda: Vec<Vec<Trecho>>) -> Vec<Trecho> {
+    let lidas: Vec<&Trecho> = primeira.iter().flatten().collect();
+    let novas: Vec<Trecho> =
+        segunda.into_iter().flatten().filter(|nova| !lidas.iter().any(|lida| lida.cruza(nova))).collect();
+    primeira.iter().filter_map(|l| juntar(l)).chain(novas).collect()
+}
+
 /// A imagem decodificada em BGRA, já reduzida se passa de `maximo`. `Gray8` gastaria um quarto, mas
 /// o decodificador com transformação não entrega esse formato (`E_INVALIDARG`, "pixel format is
 /// unsupported"), e converter depois só somaria uma cópia.
@@ -144,8 +245,18 @@ fn ler(caminho: &Path, idioma: &str) -> Result<Vec<String>, Falha> {
     let bitmap = imagem(caminho, maximo)?;
     let falhou = |_| Falha::Ilegivel("o Windows não conseguiu ler o texto da imagem".into());
     let resultado = motor.RecognizeAsync(&bitmap).and_then(|o| o.join()).map_err(falhou)?;
-    let linhas = resultado.Lines().map_err(falhou)?;
-    Ok((&linhas).into_iter().filter_map(|l| l.Text().ok()).map(|t| t.to_string()).collect())
+    let (largura, altura) =
+        (bitmap.PixelWidth().map_err(falhou)? as u32, bitmap.PixelHeight().map_err(falhou)? as u32);
+    drop(bitmap);
+    let primeira = palavras(&resultado, 1.0).map_err(falhou)?;
+    let mut segunda = Vec::new();
+    if largura.min(altura) >= LADO_DA_SEGUNDA_LEITURA {
+        let metade = imagem(caminho, largura.max(altura) / 2)?;
+        let escala = metade.PixelWidth().map_err(falhou)? as f32 / largura as f32;
+        let resultado = motor.RecognizeAsync(&metade).and_then(|o| o.join()).map_err(falhou)?;
+        segunda = palavras(&resultado, escala).map_err(falhou)?;
+    }
+    Ok(em_ordem_de_leitura(completar(primeira, segunda)))
 }
 
 /// As linhas de texto da imagem, de cima para baixo, pelo motor pt-BR.
@@ -352,6 +463,33 @@ mod testes {
         bmp_com_texto(&imagem, 900, 160, [18, 18, 20], [230, 230, 230]);
         confere_leitura(&imagem);
         let _ = fs::remove_dir_all(&p);
+    }
+
+    fn trecho(texto: &str, esquerda: f32, topo: f32, largura: f32) -> Trecho {
+        Trecho { texto: texto.into(), esquerda, topo, direita: esquerda + largura, base: topo + 30.0 }
+    }
+
+    #[test]
+    fn duas_colunas_saem_com_rotulo_e_valor_na_mesma_linha() {
+        let lidos = vec![
+            trecho("Valor", 60.0, 365.0, 90.0),
+            trecho("Destino", 60.0, 609.0, 120.0),
+            trecho("Nome", 60.0, 717.0, 90.0),
+            trecho("R$ 100,00", 842.0, 362.0, 170.0),
+            trecho("Padaria Teste", 608.0, 715.0, 400.0),
+        ];
+        assert_eq!(em_ordem_de_leitura(lidos), ["Valor R$ 100,00", "Destino", "Nome Padaria Teste"]);
+    }
+
+    #[test]
+    fn segunda_leitura_so_preenche_o_que_ficou_vazio() {
+        let primeira = vec![vec![trecho("27", 60.0, 226.0, 40.0), trecho("NOV", 110.0, 226.0, 80.0)]];
+        let segunda = vec![vec![
+            trecho("27", 61.0, 227.0, 40.0),
+            trecho("N0V", 111.0, 227.0, 80.0),
+            trecho("10:08", 300.0, 227.0, 100.0),
+        ]];
+        assert_eq!(em_ordem_de_leitura(completar(primeira, segunda)), ["27 NOV 10:08"]);
     }
 
     #[test]

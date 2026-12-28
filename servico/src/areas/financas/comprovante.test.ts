@@ -18,6 +18,7 @@ import { MENSAGEM_ERRO_INTERNO } from "./canal.ts";
 import { atendentesDoComprovante } from "./canal-comprovante.ts";
 import { RepositorioCategorias, ServicoCategorias } from "./categorias.ts";
 import {
+  corrigirDigitos,
   estruturadorPeloRuntime,
   lerCamposDoComprovante,
   lerEstruturacao,
@@ -462,6 +463,29 @@ describe("campos por código", () => {
     ]);
   });
 
+  test("duas colunas: o nome sai da linha do rótulo", () => {
+    const texto = linhas(
+      "Valor R$ 100,00",
+      "Tipo de transferência Pix",
+      "Destino",
+      "Nome Padaria Teste",
+      "CNPJ 12.345.678/0001-90",
+      "Origem",
+      "Nome Joana Teste",
+    );
+    expect(lerCamposDoComprovante(texto, HOJE).campos).toMatchObject({
+      valorCentavos: -10000,
+      nome: "Padaria Teste",
+      meio: "pix",
+    });
+  });
+
+  test("o número do documento no cupom não é DOC", () => {
+    const cupom = linhas("VISA CREDITO", "VALOR: 200,00", "AUT: 100200 DOC: 003004");
+    expect(lerCamposDoComprovante(cupom, HOJE).campos.meio).toBe("credito");
+    expect(lerCamposDoComprovante(linhas("DOC enviado", "R$ 10,00"), HOJE).campos.meio).toBe("transferencia");
+  });
+
   test("data sem ano depois de hoje é do ano passado; data que não existe fica vazia", () => {
     expect(lerCamposDoComprovante("Pix enviado\nR$ 10,00\n28/12", HOJE).campos.data).toBe("2025-12-28");
     expect(lerCamposDoComprovante("Pix enviado\nR$ 10,00\n31/02/2026", HOJE).campos.data).toBeNull();
@@ -476,6 +500,23 @@ describe("campos por código", () => {
       HOJE,
     );
     expect(lido.campos.valorCentavos).toBeNull();
+  });
+});
+
+describe("dígitos trocados pelo OCR", () => {
+  test.each([
+    ["VALOR: 2ee,ee", "VALOR: 200,00"],
+    ["Valor R$ 1.O5O,00", "Valor R$ 1.050,00"],
+    ["Horário IOh08", "Horário 10h08"],
+    ["27/1l/2026 le:e5", "27/11/2026 10:05"],
+  ])("%s vira %s", (lido, certo) => {
+    expect(corrigirDigitos(lido)).toBe(certo);
+  });
+
+  test("palavra, código e documento ficam como vieram", () => {
+    for (const texto of ["Loja 1 e 2", "CNPJ 12.345.678/eee1-ee", "AUT: lee2ee", "Olé", "E0041696820e"]) {
+      expect(corrigirDigitos(texto)).toBe(texto);
+    }
   });
 });
 

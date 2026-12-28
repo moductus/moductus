@@ -330,6 +330,24 @@ function temDataOuHora(l: Linha, hoje: string): boolean {
   return l.p.some((_, j) => dataEm(l, j, hoje) !== null || horaEm(l, j) !== null);
 }
 
+/** O que o OCR lê no lugar do zero (cortado, nas fontes de cupom) e do um. */
+const trocar = (c: string): string => ("oOeE".includes(c) ? "0" : "1");
+const COM_TROCA = /[\doOeElI|][\doOeElI|.,:/h-]*[\doOeElI|]/g;
+const FORMATOS = [NUMERO_COM_CENTAVOS, DATA_COM_BARRA, DATA_COM_PONTO, DATA_ISO, HORA];
+
+/**
+ * "2ee,ee" é 200,00 e "IOh08" é 10h08. Só troca a palavra que já tem algum dígito e que, trocada, vira
+ * um valor, uma data ou uma hora; o tamanho do texto não muda.
+ */
+export function corrigirDigitos(texto: string): string {
+  return texto.replace(COM_TROCA, (palavra: string, em: number) => {
+    const vizinhos = (texto[em - 1] ?? "") + (texto[em + palavra.length] ?? "");
+    if (!/\d/.test(palavra) || !/[oOeElI|]/.test(palavra) || /[\p{L}\d]/u.test(vizinhos)) return palavra;
+    const trocada = palavra.replace(/[oOeElI|]/g, trocar);
+    return FORMATOS.some((f) => f.test(trocada)) ? trocada : palavra;
+  });
+}
+
 // ---------------------------------------------------------------------------------------------
 // Meio e sentido
 
@@ -372,7 +390,10 @@ function lerMeioDoTexto(linhas: readonly Linha[]): AchadoMeio | null {
   if (pix !== null) return como("pix", pix);
   const boleto = primeiro((l, j) => BOLETO.find((s) => achar(l.formas, s, j) === j)?.length ?? 0);
   if (boleto !== null) return como("boleto", boleto);
-  const ted = primeiro(palavra("ted", "doc"));
+  // "DOC: 003004" no cupom é o número do documento.
+  const ted = primeiro((l, j) =>
+    l.formas[j] === "ted" || (l.formas[j] === "doc" && !/^(?::|\d.*)$/.test(l.formas[j + 1] ?? "")) ? 1 : 0,
+  );
   if (ted !== null) return como("transferencia", ted);
   const cartao = primeiro((l, j) => (palavra("debito", "credito")(l, j) === 1 && !ehDaConta(l, j) ? 1 : 0));
   if (cartao !== null) return como(cartao.forma === "debito" ? "debito" : "credito", cartao);
@@ -852,11 +873,13 @@ export class ServicoComprovante {
       }
       throw erro;
     }
-    const texto = lido.linhas
-      .map((l) => l.replace(/\s+/g, " ").trim())
-      .filter((l) => l !== "")
-      .join("\n")
-      .slice(0, TAMANHO_DO_TEXTO);
+    const texto = corrigirDigitos(
+      lido.linhas
+        .map((l) => l.replace(/\s+/g, " ").trim())
+        .filter((l) => l !== "")
+        .join("\n")
+        .slice(0, TAMANHO_DO_TEXTO),
+    );
     if (!/[\p{L}\p{N}]/u.test(texto)) return { estado: "ilegivel", mensagem: MENSAGEM_SEM_TEXTO };
 
     const hoje = diaNoFuso(this.agora(), this.deps.lerFuso());
