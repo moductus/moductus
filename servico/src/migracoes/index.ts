@@ -27,6 +27,13 @@ import { m025 } from "./025-rotinas-curta.ts";
 import { m026 } from "./026-sessoes-ponto-de-entrada.ts";
 import { m027 } from "./027-provedores-ferramentas.ts";
 import { m028 } from "./028-agenda-local.ts";
+import { m029 } from "./029-financas-cadastro.ts";
+import { m030 } from "./030-lancamentos.ts";
+import { m031 } from "./031-planejamento.ts";
+import { m032 } from "./032-rotinas-dias-uteis.ts";
+import { m033 } from "./033-importacoes-conta-externa.ts";
+import { m034 } from "./034-perfis-de-fabrica.ts";
+import { m035 } from "./035-tula-de-fabrica.ts";
 
 /** Todas as migrações, em ordem. Migração publicada não muda: corrige-se com outra. */
 export const MIGRACOES: readonly Migracao[] = [
@@ -58,4 +65,11 @@ export const MIGRACOES: readonly Migracao[] = [
   m026,
   m027,
   m028,
+  m029,
+  m030,
+  m031,
+  m032,
+  m033,
+  m034,
+  m035,
 ];

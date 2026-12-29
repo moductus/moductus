@@ -7,7 +7,7 @@ export function Memoria() {
         icone="memoria"
         titulo="Nada guardado ainda"
         texto="Fatos, decisões, pessoas e referências que os agentes guardam ou você pede para guardar, com busca e edição."
-        quando="Fase 5"
+        quando="Em breve"
       />
     </Pagina>
   );

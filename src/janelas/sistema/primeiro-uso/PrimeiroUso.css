@@ -399,8 +399,9 @@
 }
 
 /* ---------- 5. Conexões (Uso5Conexoes.dc.html) ---------- */
-/* A do Nuno abre embaixo os cartões de Configurações › Conexões. */
-.uso-item--nuno {
+/* A do Nuno abre embaixo os cartões de Configurações › Conexões; a da Tula, o erro do arquivo. */
+.uso-item--nuno,
+.uso-item--tula {
   flex-direction: column;
   align-items: stretch;
 }
@@ -416,6 +417,22 @@
   flex: none;
   align-items: center;
   gap: var(--esp-8);
+}
+
+.uso-item-estado {
+  font-size: var(--tipo-12);
+  color: var(--texto-3);
+}
+
+.uso-item-erro {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-10);
+}
+
+.uso-item-erro .uso-erro {
+  flex: 1;
+  font-size: var(--tipo-12);
 }
 
 .uso-conexoes-nuno {

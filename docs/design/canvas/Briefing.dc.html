@@ -36,11 +36,11 @@ input::placeholder,textarea::placeholder{color:inherit;opacity:0.7}
 <section style="position: absolute; left: {{t.painelEsq}}; top: 12px; width: 400px; max-height: 876px; overflow: hidden; background: {{t.painel}}; backdrop-filter: {{t.desfoque}}; border: 1px solid {{t.bordaForte}}; border-radius: {{t.raioPainel}}; box-shadow: {{t.sombraPainel}}; padding: 18px; box-sizing: border-box; display: flex; flex-direction: column; gap: 16px">
 
 <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px">
-<div style="display: flex; flex-direction: column; gap: 2px"><h1 style="{{s.h2}}">Bom dia</h1><span style="{{s.rot}}">Quinta, 8 de outubro · <span style="font-family: {{t.mono}}">8:12</span></span></div>
+<div style="display: flex; flex-direction: column; gap: 2px"><h1 style="{{s.h2}}">Bom dia</h1><span style="{{s.rot}}">Sexta, 20 de novembro · <span style="font-family: {{t.mono}}">8:12</span></span></div>
 <button aria-label="Fechar" style="{{s.btnG}}">Fechar</button>
 </div>
 <div style="display: flex; flex-direction: column">
-<sc-for list="{{linhas}}" as="l" hint-placeholder-count="5">
+<sc-for list="{{linhas}}" as="l" hint-placeholder-count="4">
 <div style="display: flex; gap: 12px; padding: 12px 0; border-bottom: 1px solid {{t.borda}}">
 <span style="flex: none; width: 28px; height: 28px; display: flex"><dc-import name="Personagem" agente="{{l.agente}}" estado="{{l.expr}}" modo="cabeca" tamanho="{{ 28 }}" hint-size="28px,28px"></dc-import></span>
 <div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px">
@@ -153,9 +153,8 @@ class Component extends DCLogic {
     var linhas = [
       { agente: 'alba', expr: 'descansando', quem: 'Alba · o dia', texto: '3 reuniões, a próxima às 10h. Foco livre das 14h às 16h. Prioridades: PR do relatório mensal, fatura do cartão, comprovantes.' },
       { agente: 'alba', expr: 'atento', quem: 'Alba · ontem', texto: '4 tarefas ficaram abertas.', a1: 'Trazer para hoje', a2: 'Revisar' },
-      { agente: 'tula', expr: 'descansando', quem: 'Tula', texto: 'Semana em dia: R$ 420 de R$ 600. A fatura do cartão (R$ 1.312,40) vence sábado.' },
-      { agente: 'nuno', expr: 'atento', quem: 'Nuno', texto: '61% do limite semanal usado · 2 PRs esperam seu review · CI do site quebrou às 23h.' },
-      { agente: 'faina', expr: 'atento', quem: 'Faina', texto: '1 aprovação: organizar 142 arquivos de Downloads.', a1: 'Ver prévia', a2: 'Depois' }
+      { agente: 'tula', expr: 'descansando', quem: 'Tula', texto: 'Semana: R$ 688,40 de R$ 1.015,00 previstos. Vencem a parcela do empréstimo hoje (R$ 452,10) e o Celular no domingo (R$ 59,90).' },
+      { agente: 'nuno', expr: 'atento', quem: 'Nuno', texto: '2 reviews esperam você · 1 CI quebrado · 1 mudança pedida.' }
     ].map(function (l) { return Object.assign({}, l, { temAcoes: !!l.a1, rotulo: 'font-size: 12px; font-weight: 600; color: ' + ag[l.agente] + ';' }); });
     return R({ linhas: linhas });
   }

@@ -2,7 +2,7 @@
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
-<title>Moductus · conexões · Google, antes de conectar</title>
+<title>Moductus · Finanças · lançamentos</title>
 <script src="./support.js"></script>
 </head>
 <body>
@@ -50,30 +50,44 @@ input::placeholder,textarea::placeholder{color:inherit;opacity:0.7}
 </sc-for>
 </nav>
 <main style="flex: 1; min-width: 0; box-sizing: border-box; display: flex; flex-direction: column; overflow: hidden; flex-direction: row; padding: 0">
-<div style="width: 220px; flex: none; border-right: 1px solid {{t.borda}}; padding: 22px 12px; box-sizing: border-box; display: flex; flex-direction: column; gap: 2px">
-<h2 style="{{s.h2}}; padding: 0 10px 12px">Configurações</h2>
-<sc-for list="{{secoes}}" as="x" hint-placeholder-count="10"><a href="#" style="{{x.estilo}}">{{x.nome}}</a></sc-for>
+<div style="width: 210px; flex: none; border-right: 1px solid {{t.borda}}; padding: 22px 12px; box-sizing: border-box; display: flex; flex-direction: column; gap: 2px">
+<h2 style="{{s.h2}}; padding: 0 10px 12px">Finanças</h2>
+<sc-for list="{{sub}}" as="x" hint-placeholder-count="10">
+<sc-if value="{{x.titulo}}" hint-placeholder-val="{{ false }}"><div style="padding: 14px 10px 4px; {{s.rot}}">{{x.nome}}</div></sc-if>
+<sc-if value="{{x.item}}" hint-placeholder-val="{{ true }}"><a href="#" style="{{x.estilo}}"><span style="flex: 1">{{x.nome}}</span><span style="{{x.nEstilo}}">{{x.n}}</span></a></sc-if>
+</sc-for>
 </div>
-<div style="flex: 1; min-width: 0; padding: 26px 32px; box-sizing: border-box; display: flex; flex-direction: column; gap: 18px">
-<div style="display: flex; align-items: flex-end; justify-content: space-between; gap: 16px"><div style="display: flex; flex-direction: column; gap: 4px"><h1 style="{{s.h1}}">Conexões</h1><span style="color: {{t.texto2}}; max-width: 640px; text-wrap: pretty">O que os agentes alcançam fora do Moductus. Tudo opcional, e desligar desfaz o que a conexão mudou.</span></div><div style="display: flex; gap: 8px; align-items: center"></div></div>
-<div style="display: flex; flex-direction: column; gap: 12px">
-<section aria-label="Google Agenda" style="{{s.cartao}}; padding: 16px; display: flex; flex-direction: column; gap: 14px; border-color: {{t.bordaForte}}"><div style="display: flex; align-items: center; gap: 12px"><span style="flex: none; width: 32px; height: 32px; display: flex"><dc-import name="Personagem" agente="alba" estado="descansando" modo="cabeca" tamanho="{{ 32 }}" hint-size="32px,32px"></dc-import></span><div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px"><div style="display: flex; align-items: center; gap: 10px"><h2 style="{{s.h3}}">Google Agenda</h2><span style="{{s.rot}}">para a Alba</span><span style="{{gg.seloEstilo}}"><span style="{{gg.ponto}}"></span>{{gg.estado}}</span></div><span style="font-size: 12px; color: {{t.texto2}}">Lê seus calendários e cria o calendário "Moductus", onde os lembretes viram eventos que tocam no celular.</span></div><div style="display: flex; gap: 8px; align-items: center"></div></div><div style="display: flex; flex-direction: column; gap: 16px; padding-top: 14px; border-top: 1px solid {{t.borda}}">
-<div style="display: flex; gap: 10px; align-items: flex-start"><span style="flex: none; width: 28px; height: 28px; display: flex"><dc-import name="Personagem" agente="alba" estado="descansando" modo="cabeca" tamanho="{{ 28 }}" hint-size="28px,28px"></dc-import></span><div style="display: flex; flex-direction: column; gap: 2px; padding-top: 2px; min-width: 0"><span style="font-size: 12px; font-weight: 600; color: {{ag.alba}}">Alba</span><span style="color: {{t.texto2}}; text-wrap: pretty">Com o Google, eu monto o seu dia com os compromissos que já estão lá. Os lembretes vão para um calendário só meu, o "Moductus", e o celular avisa mesmo com o PC desligado.</span></div></div>
-<div style="display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px">
-<div style="display: flex; flex-direction: column; gap: 10px">
-<span style="{{s.rot}}">O que a Alba pode fazer</span>
-<sc-for list="{{perms}}" as="p" hint-placeholder-count="4"><div style="display: flex; flex-direction: column; gap: 2px"><span style="{{p.rotEstilo}}">{{p.rot}}</span><span style="font-size: 12px; color: {{t.texto2}}; text-wrap: pretty">{{p.itens}}</span></div></sc-for>
+<div style="flex: 1; min-width: 0; padding: 26px 32px; box-sizing: border-box; display: flex; flex-direction: column; gap: 14px">
+<div style="display: flex; align-items: flex-end; justify-content: space-between; gap: 16px"><div style="display: flex; flex-direction: column; gap: 4px"><span style="{{s.rot}}">Finanças · a Tula organiza, a decisão é sua</span><h1 style="{{s.h1}}">Lançamentos</h1></div><div style="display: flex; gap: 8px; align-items: center"><button aria-label="Mês anterior" style="{{s.btnP}}">‹</button><span style="font-size: 13px; font-weight: 600; padding: 0 4px">Novembro 2026</span><button aria-label="Próximo mês" style="{{s.btnP}}">›</button><button style="{{s.btn}}; margin-left: 8px">Importar extrato</button><button style="{{s.btnPri}}">Novo lançamento</button></div></div>
+<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px">
+<sc-for list="{{totais}}" as="n" hint-placeholder-count="3"><div style="{{s.cartao}}; padding: 12px 14px; display: flex; flex-direction: column; gap: 4px; min-width: 0"><span style="{{s.rot}}">{{n.rot}}</span><span style="{{n.estilo}}">{{n.valor}}</span><span style="{{s.rot}}; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{n.nota}}</span></div></sc-for>
 </div>
-<div style="display: flex; flex-direction: column; gap: 10px">
-<span style="{{s.rot}}">O que sai deste PC</span>
-<sc-for list="{{fluxo}}" as="f" hint-placeholder-count="3"><div style="display: flex; flex-direction: column; gap: 2px"><span style="font-size: 12px; font-weight: 600">{{f.rot}}</span><span style="font-size: 12px; color: {{t.texto2}}; text-wrap: pretty">{{f.texto}}</span></div></sc-for>
+<div style="display: flex; gap: 8px; align-items: flex-end; flex-wrap: wrap">
+<button aria-label="Conta" style="{{s.campo}}; height: 32px">Todas as contas<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true" style="flex: none"><path d="M6 9l6 6 6-6"></path></svg></button>
+<button aria-label="Categoria" style="{{s.campo}}; height: 32px">Todas as categorias<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true" style="flex: none"><path d="M6 9l6 6 6-6"></path></svg></button>
+<div style="{{s.campo}}; height: 32px; flex: 1; min-width: 160px"><span aria-hidden="true" style="display: flex; flex: none; color: {{t.texto3}}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-3.5-3.5"></path></svg></span><label for="busca-lanc" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">Buscar na descrição</label><input id="busca-lanc" placeholder="Buscar na descrição" style="flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: {{t.texto}}; padding: 0"></div>
+<button aria-pressed="false" style="{{semCatBotao}}"><span style="{{pontoAviso}}"></span>Sem categoria<span style="font-family: {{t.mono}}; font-size: 11px">4</span></button>
 </div>
+<div style="display: flex; flex-direction: column; min-height: 0">
+<div style="display: grid; grid-template-columns: minmax(0, 1fr) 190px 120px 110px; gap: 14px; padding: 0 10px 6px; border-bottom: 1px solid {{t.borda}}; {{s.rot}}"><span>Descrição e origem</span><span>Categoria</span><span>Conta</span><span style="text-align: right">Valor</span></div>
+<sc-for list="{{lista}}" as="x" hint-placeholder-count="12">
+<sc-if value="{{x.grupo}}" hint-placeholder-val="{{ false }}"><div style="display: flex; justify-content: space-between; padding: 14px 10px 4px; font-size: 12px; font-weight: 600; color: {{t.texto3}}"><span>{{x.nome}}</span><span style="font-family: {{t.mono}}; font-weight: 400">{{x.total}}</span></div></sc-if>
+<sc-if value="{{x.linha}}" hint-placeholder-val="{{ true }}">
+<div style="{{x.estilo}}">
+<div style="min-width: 0; display: flex; flex-direction: column; gap: 1px">
+<div style="display: flex; align-items: center; gap: 8px; min-width: 0"><sc-if value="{{x.transf}}" hint-placeholder-val="{{ false }}"><span aria-hidden="true" style="display: flex; flex: none; color: {{t.texto3}}"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 7h13M16 3l4 4-4 4M17 17H4M8 13l-4 4 4 4"></path></svg></span></sc-if><span style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{x.desc}}</span><sc-if value="{{x.temParc}}" hint-placeholder-val="{{ false }}"><span style="{{parc}}">{{x.parc}}</span></sc-if></div>
+<div style="display: flex; align-items: center; gap: 6px; min-width: 0; {{s.rot}}"><sc-if value="{{x.daTula}}" hint-placeholder-val="{{ false }}"><span style="flex: none; width: 14px; height: 14px; display: flex"><dc-import name="Personagem" agente="tula" estado="descansando" modo="cabeca" tamanho="{{ 14 }}" hint-size="14px,14px"></dc-import></span></sc-if><span style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{x.origem}}</span><sc-if value="{{x.conc}}" hint-placeholder-val="{{ false }}"><span style="display: inline-flex; align-items: center; gap: 3px; white-space: nowrap; color: {{t.sucesso}}"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg>conciliado</span></sc-if></div>
 </div>
-<div style="display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border-radius: {{t.raioControle}}; background: {{t.chip}}; color: {{t.texto2}}"><span aria-hidden="true" style="display: flex; flex: none; color: {{t.texto2}}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path></svg></span><span style="font-size: 12px; text-wrap: pretty">O Google vai avisar que não verificou o app. É esperado, porque o Moductus não tem servidor: clique em <b style="font-weight: 600">Avançado</b> e depois em <b style="font-weight: 600">Acessar Moductus</b>.</span></div>
-<div style="display: flex; align-items: center; gap: 8px"><a href="#" style="font-size: 12px; color: {{t.texto3}}">Usar meu próprio cliente</a><div style="flex: 1"></div><button style="{{s.btnG}}">Agora não</button><button style="{{s.btnPri}}">Conectar com o Google</button></div>
-</div></section><section aria-label="Claude Code" style="{{s.cartao}}; padding: 16px; display: flex; flex-direction: column; gap: 14px; "><div style="display: flex; align-items: center; gap: 12px"><span style="flex: none; width: 32px; height: 32px; display: flex"><dc-import name="Personagem" agente="nuno" estado="descansando" modo="cabeca" tamanho="{{ 32 }}" hint-size="32px,32px"></dc-import></span><div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px"><div style="display: flex; align-items: center; gap: 10px"><h2 style="{{s.h3}}">Claude Code</h2><span style="{{s.rot}}">para o Nuno</span><span style="{{cc.seloEstilo}}"><span style="{{cc.ponto}}"></span>{{cc.estado}}</span></div><span style="font-size: 12px; color: {{t.texto2}}">Hooks no settings.json: cada sessão avisa o dock, e os pedidos de permissão chegam até você.</span></div><div style="display: flex; gap: 8px; align-items: center"><button style="{{s.btn}}">Ver o que mudou</button></div></div></section>
+<div style="min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 2px">
+<sc-if value="{{x.temCat}}" hint-placeholder-val="{{ true }}"><span style="font-size: 12px; color: {{t.texto2}}; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%">{{x.cat}}</span></sc-if>
+<sc-if value="{{x.semCat}}" hint-placeholder-val="{{ false }}"><span style="{{pendente}}">sem categoria</span><sc-if value="{{x.temSug}}" hint-placeholder-val="{{ false }}"><span style="display: flex; align-items: center; gap: 6px; font-size: 11px; color: {{t.texto2}}; white-space: nowrap">Tula sugere {{x.sug}}<button style="{{s.btnP}}; height: 20px; padding: 0 6px; font-size: 11px">Aceitar</button></span></sc-if></sc-if>
 </div>
-
+<span style="{{s.rot}}; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{x.conta}}</span><span style="{{x.valorEstilo}}">{{x.valor}}</span>
+</div>
+</sc-if>
+</sc-for>
+<div style="display: flex; justify-content: space-between; padding: 10px 10px 0; {{s.rot}}"><span>Mais 66 lançamentos neste mês</span><span>Total das saídas no filtro: − R$ 4.318,62</span></div>
+</div>
 </div>
 
 </main>
@@ -81,11 +95,11 @@ input::placeholder,textarea::placeholder{color:inherit;opacity:0.7}
 </div>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"tema": {"editor": "enum", "options": ["Grafite", "Papel", "Vidro"], "default": "Papel"}, "$preview": {"width": 1440, "height": 900}}'>
+<script type="text/x-dc" data-dc-script data-props='{"tema": {"editor": "enum", "options": ["Grafite", "Papel", "Vidro"], "default": "Grafite"}, "$preview": {"width": 1440, "height": 900}}'>
 class Component extends DCLogic {
   renderVals() {
-    var TEMA_PADRAO = 'Papel';
-    var NAV_ATIVO = 'config';
+    var TEMA_PADRAO = 'Grafite';
+    var NAV_ATIVO = 'financas';
     var self = this;
 
     var TEMAS = {
@@ -173,35 +187,50 @@ class Component extends DCLogic {
     });
     var R = function (o) { return Object.assign({ t: t, s: s, nome: nome, nav: nav, ag: ag }, o || {}); };
 
-var SECAO = "Conexões";
-    var secoes = ['Geral', 'Tema e dock', 'Notificações', 'O dia', 'Modelos', 'Agentes', 'Conexões', 'Atalhos', 'Privacidade', 'Levar para outro PC'].map(function (n) {
-      var on = n === SECAO;
-      return { nome: n, estilo: 'display: flex; align-items: center; height: 32px; padding: 0 10px; border-radius: ' + t.raioControle + '; text-decoration: none; ' + (on ? 'background: ' + t.ativo + '; font-weight: 600; color: ' + t.texto + ';' : 'color: ' + t.texto2 + ';') };
+var COLS = 'minmax(0, 1fr) 190px 120px 110px'; var SEL = false;
+    var sub = [['Visão do mês'], ['Lançamentos', '', true], ['Contas e cartões'], ['Orçamento'], ['Categorias e regras'], ['Dívidas e planos'], ['Recorrentes'], ['Relatórios'], 'Trazer', ['Importar extrato'], ['Comprovante']].map(function (x) {
+      if (typeof x === 'string') return { titulo: true, item: false, nome: x };
+      return { titulo: false, item: true, nome: x[0], n: x[1] || '', nEstilo: 'font-family: ' + t.mono + '; font-size: 11px; color: ' + t.texto3 + ';',
+        estilo: 'display: flex; align-items: center; height: 32px; padding: 0 10px; border-radius: ' + t.raioControle + '; text-decoration: none; ' + (x[2] ? 'background: ' + t.ativo + '; font-weight: 600; color: ' + t.texto + ';' : 'color: ' + t.texto2 + ';') };
     });
+    var pendente = 'font-size: 12px; padding: 1px 8px; border-radius: 10px; border: 1px dashed ' + t.aviso + '; color: ' + t.aviso + '; white-space: nowrap;';
+    var parc = 'font-family: ' + t.mono + '; font-size: 11px; padding: 0 6px; border-radius: 4px; background: ' + t.chip + '; color: ' + t.texto2 + '; flex: none;';
+    // tipo: g gasto, r receita, t transferência; cat vazia = sem categoria; origem em texto, extra.tula põe a cabeça dela
+    var L = function (desc, cat, conta, valor, tipo, origem, extra) {
+      extra = extra || {};
+      var semCat = !cat && tipo !== 't';
+      var cor = tipo === 'r' ? t.sucesso : tipo === 't' ? t.texto3 : t.texto;
+      var sinal = tipo === 'r' ? '+ ' : tipo === 't' ? '' : '− ';
+      return { linha: true, grupo: false, desc: desc, cat: cat || '', temCat: !semCat, semCat: semCat, conta: conta, valor: sinal + 'R$ ' + valor,
+        valorEstilo: 'font-family: ' + t.mono + '; font-size: 13px; text-align: right; white-space: nowrap; color: ' + cor + ';',
+        origem: origem, daTula: !!extra.tula, temParc: !!extra.parc, parc: extra.parc || '',
+        temSug: !!extra.sug, sug: extra.sug || '', transf: tipo === 't', conc: !!extra.conc,
+        estilo: 'display: grid; grid-template-columns: ' + COLS + '; gap: 14px; align-items: center; min-height: 46px; padding: 0 10px; border-radius: ' + t.raioControle + '; ' + (extra.sel ? 'background: ' + t.ativo + '; box-shadow: inset 3px 0 0 ' + t.destaque + ';' : 'border-bottom: 1px solid ' + t.borda + ';') };
+    };
+    var G = function (nome, total) { return { linha: false, grupo: true, nome: nome, total: total }; };
 
-    var COR = { ok: t.sucesso, erro: t.perigo, aviso: t.aviso, testando: t.texto2, off: t.texto3 };
-    var PONTO = { ok: t.sucesso, erro: t.perigo, aviso: t.aviso, testando: t.destaque, off: t.apagado };
-    var seloE = function (tipo) { return 'display: inline-flex; align-items: center; gap: 6px; font-size: 12px; white-space: nowrap; color: ' + COR[tipo] + ';'; };
-    var pontoDe = function (tipo) { return tipo === 'off' ? 'width: 8px; height: 8px; border-radius: 4px; flex: none; box-sizing: border-box; border: 1.5px solid ' + t.apagado + ';' : ponto(PONTO[tipo]); };
-    var est = function (e, texto) { return { seloEstilo: seloE(e), ponto: pontoDe(e), estado: texto }; };
-    var corre = 'position: absolute; left: 0; top: 0; height: 4px; width: 40%; border-radius: 2px; background: ' + t.destaque + '; animation: corre 1.4s linear infinite;';
-    var veu = t.claro ? 'rgba(40,36,28,0.22)' : (t.vidro ? 'rgba(5,7,12,0.48)' : 'rgba(0,0,0,0.55)');
-    var sombraFlut = t.sombraPainel === 'none' ? '0 16px 40px rgba(0,0,0,0.30)' : t.sombraPainel;
-    var tracejada = function () { return 'width: 16px; height: 16px; border-radius: ' + t.raioCaixa + '; box-sizing: border-box; flex: none; border: 1.5px dashed ' + t.apagado + ';'; };
-    var fmt = function (m) { if (!m) return '—'; var h = Math.floor(m / 60), r = m % 60; return h ? h + 'h' + (r ? (r < 10 ? '0' : '') + r : '') : r + ' min'; };
+    var totais = [
+      { rot: 'Entradas', valor: '+ R$ 6.850,00', nota: '2 lançamentos', cor: t.sucesso },
+      { rot: 'Saídas', valor: '− R$ 4.318,62', nota: '71 lançamentos, sem transferências', cor: t.texto },
+      { rot: 'Sobra', valor: 'R$ 2.531,38', nota: 'até hoje, dia 21', cor: t.texto }
+    ].map(function (n) { return Object.assign({}, n, { estilo: 'font-family: ' + t.mono + '; font-size: ' + (SEL ? 17 : 22) + 'px; letter-spacing: -0.02em; white-space: nowrap; color: ' + n.cor + ';' }); });
+    var semCatBotao = s.btn + ' height: 32px; border: 1px dashed ' + t.aviso + '; color: ' + t.aviso + ';';
 
-    var perms = [
-      { rot: 'Faz sem perguntar', cor: t.sucesso, itens: 'Criar o calendário "Moductus" e escrever nele: tarefas com hora e lembretes.' },
-      { rot: 'Lê', cor: t.texto, itens: 'Os calendários que você marcar: título, horário e local dos eventos, para o briefing e o horário livre.' },
-      { rot: 'Pergunta antes', cor: t.aviso, itens: 'Criar ou mudar evento nos seus outros calendários.' },
-      { rot: 'Nunca', cor: t.perigo, itens: 'Apagar evento seu, ler e-mail, contatos ou arquivos do Drive.' }
-    ].map(function (p) { return Object.assign({}, p, { rotEstilo: 'font-size: 12px; font-weight: 600; color: ' + p.cor + ';' }); });
-    var fluxo = [
-      { rot: 'Para o Google', texto: 'Título, horário e alerta do que tem hora, só no calendário "Moductus".' },
-      { rot: 'Do Google para cá', texto: 'Os eventos dos calendários marcados, guardados neste PC.' },
-      { rot: 'No meio', texto: 'Nada. A conversa é direta entre este PC e o Google, e a autorização fica no Gerenciador de Credenciais do Windows.' }
+    var lista = [
+      G('Hoje, sábado 21', '− R$ 72,90'),
+      L('Padaria Central', 'Casa › Mercado', 'Nubank', '18,90', 'g', 'você, pela captura · 08:12'),
+      L('Mercado Bom Preço', 'Casa › Mercado', 'Nubank', '54,00', 'g', 'Tula, da conversa · 09:40', { tula: true }),
+      G('Sexta, 20', '− R$ 41,80'),
+      L('Farmácia Centro', '', 'Cartão Nubank', '41,80', 'g', 'importado do Nubank hoje', { sug: 'Saúde' }),
+      L('Nubank → Poupança', 'Transferência', 'Nubank e Poupança', '500,00', 't', 'você · 10:05'),
+      G('Quinta, 19', '+ R$ 6.136,00'),
+      L('Salário', 'Renda', 'Cooperativa', '6.200,00', 'r', 'importado da Cooperativa ontem'),
+      L('PAG*JOSEFA ARTES', '', 'Cartão Nubank', '64,00', 'g', 'importado do Nubank hoje'),
+      G('Quinta, 12', '− R$ 289,90'),
+      L('Notebook', 'Compras', 'Cartão Nubank', '289,90', 'g', 'importado do Nubank em 12/11', { parc: '3/10', conc: true, sel: SEL })
     ];
-    return R({ secoes: secoes, perms: perms, fluxo: fluxo, gg: est('off', 'desconectado'), cc: est('ok', 'ligada') });
+
+    return R({ sub: sub, totais: totais, lista: lista, pendente: pendente, parc: parc, semCatBotao: semCatBotao, pontoAviso: ponto(t.aviso) });
   }
 }
 </script>

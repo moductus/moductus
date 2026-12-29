@@ -33,6 +33,11 @@ import {
 } from "./ligacao.ts";
 
 const PORTA = 47821;
+/**
+ * Para os grupos que gravam várias vezes de verdade no disco (cópias, temporário e troca de nome) ou
+ * chamam o `cmd.exe`: com a máquina carregada, os 5 s de padrão não bastam.
+ */
+const COM_DISCO = { timeout: 30_000 };
 const pastas: string[] = [];
 afterEach(() => {
   for (const p of pastas.splice(0)) rmSync(p, { recursive: true, force: true });
@@ -103,7 +108,7 @@ const ORIGINAL = JSON.stringify(
   .join("\r\n")
   .concat("\r\n");
 
-describe("ligar e desligar o Claude Code no settings.json", () => {
+describe("ligar e desligar o Claude Code no settings.json", COM_DISCO, () => {
   test("ligar e desligar duas vezes devolve o arquivo byte a byte, com os hooks do usuário intocados", () => {
     const { ligacao, ler } = montar(ORIGINAL);
 
@@ -279,7 +284,7 @@ describe("desligar sem nada do Moductus não escreve", () => {
   });
 });
 
-describe("o bloco hooks volta como era", () => {
+describe("o bloco hooks volta como era", COM_DISCO, () => {
   test("bloco compacto em arquivo recuado, escapes, 5.0, {} e lista vazia voltam idênticos", () => {
     const originais = [
       '{\n  "model": "opus",\n  "hooks": {"Stop":[{"hooks":[{"type":"command","command":"echo"}]}]}\n}\n',
@@ -332,7 +337,7 @@ describe("o bloco hooks volta como era", () => {
   });
 });
 
-describe("settings.json que é link", () => {
+describe("settings.json que é link", COM_DISCO, () => {
   test("pasta do settings.json que é junção: as cópias vão para a pasta de dados, não para o repositório", () => {
     const pasta = mkdtempSync(join(tmpdir(), "moductus-ligacao-"));
     pastas.push(pasta);

@@ -153,7 +153,7 @@ export function PaginaAgente({ canal, agente, aoConversar, aoTrocarModelo }: Pro
             nivel={3}
             titulo={`A memória ${deAgente(agente)}`}
             texto="Os fatos e as decisões que o time guardar aparecem aqui, para você ver e editar."
-            quando="Fase 5"
+            quando="Em breve"
           />
         )}
       </div>

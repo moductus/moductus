@@ -1,0 +1,578 @@
+/* Finanças · Contas e cartões (ContaCartao.dc.html) e a fatura do cartão (FaturaCartao.dc.html).
+   A coluna da seção, os totais, o detalhe e os lados da transferência vêm de Lancamentos.css. */
+
+/* ---------- A lista ---------- */
+.contas-lista {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-6);
+}
+
+.contas-grupo-cabeca {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--esp-8);
+  padding: var(--esp-10) var(--esp-10) var(--esp-4);
+}
+
+.contas-grupo-nome {
+  margin: 0;
+  font-size: var(--tipo-12);
+  font-weight: var(--peso-forte);
+  color: var(--texto-3);
+}
+
+.contas-grupo-total {
+  font-family: var(--fonte-mono);
+  font-size: var(--tipo-12);
+  color: var(--texto-3);
+}
+
+.contas-linhas {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* A linha inteira é o botão que abre o detalhe, como a do lançamento. */
+.contas-abrir {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-12);
+  width: 100%;
+  min-height: var(--altura-linha-conta);
+  padding: 0 var(--esp-10);
+  border: 0;
+  border-bottom: var(--espessura-borda) solid var(--borda);
+  border-radius: 0;
+  background: transparent;
+  color: var(--texto);
+  font: inherit;
+  font-size: var(--tipo-13);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--dur-entrada) ease-out;
+}
+
+.contas-abrir:hover {
+  background: var(--fundo-ativo);
+}
+
+.contas-abrir:focus-visible {
+  outline: var(--espessura-foco) solid var(--cor-foco);
+  outline-offset: var(--recuo-foco-interno);
+}
+
+.contas-linha[data-aberta] .contas-abrir {
+  border-bottom-color: transparent;
+  border-radius: var(--raio-controle);
+  background: var(--fundo-ativo);
+  box-shadow: var(--sombra-linha-aberta-area) var(--destaque);
+}
+
+.contas-icone {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--tamanho-icone-conta);
+  height: var(--tamanho-icone-conta);
+  border-radius: var(--raio-controle);
+  background: var(--fundo-chip);
+  color: var(--texto-2);
+}
+
+.contas-texto {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--esp-1);
+  min-width: 0;
+}
+
+.contas-nome {
+  font-weight: var(--peso-forte);
+}
+
+.contas-meta {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-6);
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--tipo-12);
+  color: var(--texto-3);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.contas-meta[data-aviso] {
+  color: var(--aviso);
+}
+
+.contas-ponto-aviso,
+.contas-ponto-apagado {
+  flex: none;
+  width: var(--tamanho-ponto-status);
+  height: var(--tamanho-ponto-status);
+  border-radius: 50%;
+  background: var(--aviso);
+}
+
+.contas-ponto-apagado {
+  background: var(--texto-3);
+}
+
+.contas-valor {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--esp-1);
+}
+
+.contas-valor[data-apagado] .valor:not([data-mascarado]) {
+  color: var(--texto-3);
+}
+
+.contas-nota {
+  font-size: var(--tipo-11);
+  color: var(--texto-3);
+}
+
+.contas-rodape {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--esp-8);
+  padding: var(--esp-8) var(--esp-10) 0;
+}
+
+.contas-rodape-texto {
+  min-width: 0;
+}
+
+/* ---------- Detalhe ---------- */
+.contas-detalhe-nome {
+  margin: 0;
+  font-size: var(--tipo-22);
+  font-weight: var(--peso-forte);
+  letter-spacing: var(--tracado-titulo-detalhe-area);
+}
+
+.contas-limite,
+.contas-fatura {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-8);
+  padding: var(--esp-12) var(--esp-14);
+  border: var(--espessura-borda) solid var(--borda);
+  border-radius: var(--raio-cartao);
+  background: var(--fundo-cartao);
+}
+
+.contas-limite-linha {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--esp-8);
+}
+
+.contas-limite-titulo,
+.contas-fatura-titulo {
+  font-size: var(--tipo-13);
+  font-weight: var(--peso-forte);
+}
+
+.contas-num {
+  font-size: var(--tipo-12);
+  color: var(--texto-2);
+}
+
+.contas-disponivel {
+  color: var(--sucesso);
+}
+
+/* Passou do limite: o disponível negativo não é bom sinal. */
+.contas-excedido {
+  color: var(--perigo);
+}
+
+.contas-saldo {
+  font-size: var(--tipo-17);
+}
+
+.contas-fatura {
+  flex-direction: row;
+  align-items: center;
+}
+
+.contas-fatura-texto {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--esp-2);
+  min-width: 0;
+}
+
+.contas-valor-campo {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-6);
+}
+
+.contas-valor-campo > input {
+  flex: 1;
+  min-width: 0;
+}
+
+.contas-valor-simbolo {
+  flex: none;
+  font-family: var(--fonte-mono);
+  font-size: var(--tipo-12);
+  color: var(--texto-3);
+}
+
+.contas-dica {
+  margin: 0;
+  padding: var(--esp-10) var(--esp-12);
+  border-radius: var(--raio-controle);
+  background: var(--fundo-chip);
+  font-size: var(--tipo-12);
+  color: var(--texto-2);
+  text-wrap: pretty;
+}
+
+.contas-arquivar {
+  padding: 0 var(--esp-4);
+  color: var(--texto-2);
+}
+
+.contas-arquivada-quando {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-6);
+  font-size: var(--tipo-12);
+  color: var(--texto-3);
+}
+
+.contas-arquivada-dados {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--esp-12);
+  margin: 0;
+}
+
+.contas-arquivada-dados dt {
+  margin: 0;
+}
+
+.contas-arquivada-dados dd {
+  margin: var(--esp-2) 0 0;
+  font-size: var(--tipo-13);
+  font-weight: var(--peso-forte);
+}
+
+/* ---------- Fatura do cartão ---------- */
+.contas-voltar {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: var(--esp-2);
+  cursor: pointer;
+}
+
+.contas-voltar:focus-visible {
+  outline: var(--espessura-foco) solid var(--cor-foco);
+  outline-offset: var(--recuo-foco);
+}
+
+.fatura-corpo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--esp-20);
+}
+
+.fatura-principal {
+  display: flex;
+  flex: 1 1 var(--largura-min-lista-tarefas-area);
+  flex-direction: column;
+  gap: var(--esp-12);
+  min-width: 0;
+}
+
+.fatura-escolhida {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-12);
+}
+
+.fatura-cabeca {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--esp-6) var(--esp-10);
+  padding-bottom: var(--esp-8);
+  border-bottom: var(--espessura-borda) solid var(--borda);
+}
+
+.fatura-titulo {
+  margin: 0;
+  font-size: var(--tipo-13);
+  font-weight: var(--peso-forte);
+}
+
+.fatura-datas {
+  margin-left: auto;
+}
+
+.fatura-estado {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--esp-6);
+  font-size: var(--tipo-12);
+  color: var(--texto-2);
+  white-space: nowrap;
+}
+
+.fatura-ponto {
+  flex: none;
+  width: var(--tamanho-ponto-status);
+  height: var(--tamanho-ponto-status);
+  border-radius: 50%;
+  background: var(--destaque);
+}
+
+.fatura-estado[data-estado="aPagar"] {
+  color: var(--aviso);
+}
+
+.fatura-estado[data-estado="aPagar"] .fatura-ponto {
+  background: var(--aviso);
+}
+
+/* Fechada sem nada a pagar (sem compra, ou só estorno). */
+.fatura-estado[data-estado="fechada"] {
+  color: var(--texto-3);
+}
+
+.fatura-estado[data-estado="fechada"] .fatura-ponto {
+  background: var(--texto-3);
+}
+
+.fatura-estado[data-estado="paga"] {
+  color: var(--sucesso);
+}
+
+.fatura-estado[data-estado="paga"] .fatura-ponto {
+  background: var(--sucesso);
+}
+
+.fatura-pagar,
+.fatura-pagamento {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-10);
+  padding: var(--esp-12) var(--esp-14);
+  border: var(--espessura-borda) solid var(--borda);
+  border-radius: var(--raio-cartao);
+  background: var(--fundo-cartao);
+}
+
+.fatura-pagar-aberto {
+  border-color: var(--borda-forte);
+  background: var(--fundo-elevado);
+}
+
+.fatura-pagar-titulo {
+  margin: 0;
+  font-size: var(--tipo-13);
+  font-weight: var(--peso-forte);
+}
+
+.fatura-pagar-rodape,
+.fatura-pagamento-acoes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--esp-8);
+}
+
+.fatura-pagar-rodape > .lanc-rot {
+  flex: 1;
+}
+
+.fatura-pagamento-saldo {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--esp-8);
+  font-size: var(--tipo-12);
+}
+
+.fatura-falhou {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--esp-8);
+}
+
+.fatura-linhas {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fatura-linha {
+  display: grid;
+  grid-template-columns:
+    var(--largura-dia-fatura) minmax(0, 1fr) var(--largura-categoria-fatura)
+    var(--largura-valor-fatura);
+  align-items: center;
+  gap: var(--esp-12);
+  min-height: var(--altura-linha-lanc);
+  padding: 0 var(--esp-10);
+  border-bottom: var(--espessura-borda) solid var(--borda);
+  font-size: var(--tipo-13);
+}
+
+.fatura-dia {
+  font-family: var(--fonte-mono);
+  font-size: var(--tipo-11);
+  color: var(--texto-3);
+}
+
+.fatura-texto {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.fatura-descricao {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-8);
+  min-width: 0;
+}
+
+.fatura-categoria {
+  display: flex;
+  min-width: 0;
+}
+
+.fatura-valor {
+  justify-self: end;
+}
+
+.fatura-rodape {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--esp-8);
+  padding: 0 var(--esp-10);
+}
+
+.fatura-total {
+  display: flex;
+  align-items: baseline;
+  gap: var(--esp-8);
+}
+
+.fatura-total-valor {
+  font-size: var(--tipo-17);
+}
+
+/* ---------- A coluna das faturas ---------- */
+.fatura-coluna {
+  display: flex;
+  flex: 0 1 var(--largura-coluna-faturas);
+  flex-direction: column;
+  gap: var(--esp-8);
+  min-width: var(--largura-coluna-faturas);
+}
+
+.fatura-coluna-titulo {
+  margin: 0;
+  font-size: var(--tipo-13);
+  font-weight: var(--peso-forte);
+}
+
+.fatura-itens {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-8);
+}
+
+.fatura-item {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-6);
+  padding: var(--esp-10) var(--esp-12);
+  border: var(--espessura-borda) solid var(--borda);
+  border-radius: var(--raio-controle);
+  background: transparent;
+  color: var(--texto);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--dur-entrada) ease-out;
+}
+
+.fatura-item:hover {
+  background: var(--fundo-ativo);
+}
+
+.fatura-item:focus-visible {
+  outline: var(--espessura-foco) solid var(--cor-foco);
+  outline-offset: var(--recuo-foco-interno);
+}
+
+.fatura-item[aria-pressed="true"] {
+  border-color: transparent;
+  background: var(--fundo-ativo);
+  box-shadow: var(--sombra-linha-aberta-area) var(--destaque);
+}
+
+.fatura-item-linha {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--esp-8);
+}
+
+.fatura-item-mes {
+  font-size: var(--tipo-13);
+  font-weight: var(--peso-forte);
+}
+
+.fatura-item-nota {
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--tipo-12);
+  color: var(--texto-3);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fatura-proximas {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-4);
+  padding: var(--esp-10) var(--esp-12);
+  border: var(--espessura-borda) dashed var(--borda-forte);
+  border-radius: var(--raio-controle);
+}
+
+.fatura-proximas-titulo {
+  font-size: var(--tipo-12);
+  font-weight: var(--peso-forte);
+}

@@ -111,13 +111,13 @@ input::placeholder,textarea::placeholder{color:inherit;opacity:0.7}
 <section aria-label="Primeiros passos" style="width: 1104px; {{s.elevada}}; padding: 18px 20px; display: flex; flex-direction: column; gap: 14px">
 <div style="display: flex; align-items: center; gap: 14px">
 <div style="flex: 1; display: flex; flex-direction: column; gap: 4px"><h2 style="{{s.h2}}">Primeiros passos</h2><span style="{{s.rot}}">Uma missão por agente. Some quando você terminar e volta pelo menu Ajuda.</span></div>
-<span style="font-family: {{t.mono}}; font-size: 13px">1 de 3</span>
+<span style="font-family: {{t.mono}}; font-size: 13px">1 de 4</span>
 <div style="width: 120px; {{s.trilho}}"><div style="{{progresso}}"></div></div>
 <button style="{{s.btnG}}">Ver o tour de novo</button><button style="{{s.btnG}}">Pular</button>
 </div>
 <div style="display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 18px">
 <div style="display: flex; flex-direction: column">
-<sc-for list="{{missoes}}" as="m" hint-placeholder-count="3">
+<sc-for list="{{missoes}}" as="m" hint-placeholder-count="4">
 <div style="{{m.linha}}">
 <span style="{{m.caixa}}"></span>
 <span style="flex: none; width: 26px; height: 26px; display: flex"><dc-import name="Personagem" agente="{{m.agente}}" estado="{{m.expr}}" modo="cabeca" tamanho="{{ 26 }}" hint-size="26px,26px"></dc-import></span>
@@ -126,7 +126,7 @@ input::placeholder,textarea::placeholder{color:inherit;opacity:0.7}
 </div>
 </sc-for>
 <div style="padding: 14px 0 2px; {{s.rot}}">Chegam depois · não contam agora</div>
-<sc-for list="{{depois}}" as="m" hint-placeholder-count="2">
+<sc-for list="{{depois}}" as="m" hint-placeholder-count="1">
 <div style="{{m.linha}}">
 <span style="{{m.caixa}}"></span>
 <span style="flex: none; width: 26px; height: 26px; display: flex; opacity: 0.6"><dc-import name="Personagem" agente="{{m.agente}}" estado="descansando" modo="cabeca" tamanho="{{ 26 }}" hint-size="26px,26px"></dc-import></span>
@@ -256,6 +256,7 @@ class Component extends DCLogic {
     var esq = parseInt(t.painelEsq, 10);
     var lista = [
       { agente: 'alba', expr: 'descansando', nome: 'Peça um lembrete à Alba', dica: '"me lembra de beber água às 15h", pela captura ou pela conversa', feita: true },
+      { agente: 'tula', expr: 'descansando', nome: 'Mande um extrato para a Tula', dica: 'OFX ou CSV do seu banco. Vale quando a primeira importação termina.', acao: 'Importar extrato' },
       { agente: 'faina', expr: 'atento', nome: 'Responda o cartão de aprovação da Faina', dica: 'Um treino: ela pede para mover 3 arquivos de exemplo', atual: true },
       { agente: 'nuno', expr: 'descansando', nome: 'Abra uma sessão do Claude Code', dica: 'O Nuno mostra o contexto, o gasto e os pedidos dela', acao: 'Como funciona' }
     ];
@@ -263,13 +264,12 @@ class Component extends DCLogic {
     var missoes = lista.map(function (m) { return Object.assign({}, m, { caixa: caixa(!!m.feita), temAcao: !!m.acao, linha: linha,
       texto: m.feita ? 'color: ' + t.apagado + '; text-decoration: line-through;' : (m.atual ? 'font-weight: 600;' : '') }); });
     var depois = [
-      { agente: 'tula', nome: 'Mande um extrato para a Tula', dica: 'A Tula começa a ler extratos quando Finanças chegar.', quando: 'chega com Finanças' },
       { agente: 'faina', nome: 'Peça à Faina para olhar seus Downloads', dica: 'Ela precisa das pastas autorizadas, que chegam com Arquivos.', quando: 'chega com Arquivos' }
     ].map(function (m) { return Object.assign({}, m, { caixa: tracejada(), selo: pill(t.texto3), linha: linha }); });
     return R({ spot: spot, bolha: bolhaE, dots1: dots(1), dots2: dots(2), dots3: dots(3), dots4: dots(4),
       spotDock: { esq: (t.claro || t.vidro ? 8 : 2) + 'px', topo: (t.claro || t.vidro ? 8 : 2) + 'px', larg: (t.claro || t.vidro ? 76 : 70) + 'px' },
       spotPainel: { esq: (esq - 4) + 'px' }, veuLeve: veu, chip: pill(t.texto2),
-      missoes: missoes, depois: depois, progresso: barra(33), treino: pill(t.aviso) });
+      missoes: missoes, depois: depois, progresso: barra(25), treino: pill(t.aviso) });
   }
 }
 </script>

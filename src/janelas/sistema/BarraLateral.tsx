@@ -20,6 +20,7 @@ const ITENS: readonly ItemNavegacao<IdArea>[] = AREAS.map((a) => ({
 const CONTAGENS: Partial<Record<IdArea, CampoContagem>> = {
   sessoes: "sessoesEsperando",
   tarefas: "tarefasPendentes",
+  financas: "financasVencendo",
   dev: "devPrecisando",
 };
 
@@ -65,7 +66,7 @@ export function BarraLateral({ ativa, aoEscolher, refBusca }: PropsBarraLateral)
 }
 
 /**
- * Campo da busca global. A busca em si vem com os dados das áreas; até lá, focar o campo
+ * Campo da busca global. A busca em si ainda não existe; até lá, focar o campo
  * explica isso em uma linha, em vez de não fazer nada.
  */
 function Busca({ refBusca }: { refBusca: Ref<HTMLInputElement> }) {
@@ -95,7 +96,7 @@ function Busca({ refBusca }: { refBusca: Ref<HTMLInputElement> }) {
         <kbd className="busca-atalho">Ctrl K</kbd>
       </div>
       <p id={`${id}-aviso`} className="busca-aviso" hidden={!focada}>
-        A busca em tarefas, notas e memória chega com essas áreas, a partir da fase 3.
+        A busca geral ainda não existe.
       </p>
     </div>
   );

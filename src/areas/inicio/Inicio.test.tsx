@@ -6,13 +6,17 @@ import {
   type EstadoFoco,
   type ItemGithub,
   type MudancaConfig,
+  type OrcamentoMes,
+  type ResumoMes,
 } from "@moductus/contrato";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { PrivacidadeContexto } from "../../componentes/privacidade.ts";
 import { AcoesSistemaContexto } from "../../janelas/sistema/primeiro-uso/estado.ts";
 import { auditar } from "../../teste/acessibilidade.ts";
 import { tarefa } from "../../teste/dia.ts";
+import { categoria, linhaOrcamento, orcamentoMes, resumoMes, totais } from "../../teste/financas.ts";
 import { Inicio } from "./Inicio.tsx";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -75,7 +79,31 @@ const PR: ItemGithub = {
   url: "https://github.com/gustavo/api-pedidos/pull/412",
 };
 
+/** Outubro do quadro (Sistema.dc.html): R$ 1.240 de R$ 1.980; Mercado perto do limite. */
+const OUTUBRO: OrcamentoMes = orcamentoMes("2026-10", {
+  linhas: [
+    linhaOrcamento("lazer", 30_000, 14_100, 47, "ok"),
+    linhaOrcamento("mercado", 60_000, 51_200, 85, "alerta"),
+    linhaOrcamento("saude", 20_000, 2_000, 10, "ok"),
+    linhaOrcamento("transporte", 40_000, 18_800, 47, "ok"),
+  ],
+  limiteCentavos: 198_000,
+  gastoCentavos: 124_000,
+});
+const RESUMO: ResumoMes = resumoMes("2026-10", {
+  totais: totais(124_000),
+  orcamento: {
+    limiteCentavos: 198_000,
+    gastoCentavos: 124_000,
+    percentual: 62,
+    percentualDoMes: 26,
+    situacao: "ok",
+  },
+});
+
 const servidor = {
+  resumo: RESUMO,
+  orcamento: OUTUBRO,
   config: CONFIG_PADRAO as Config,
   recusarConfig: false,
   /** O briefing de hoje, nenhum ainda, ou o pedido recusado (`rotinas.hoje` ainda sem atendente). */
@@ -146,6 +174,17 @@ const pedir = vi.fn(async (metodo: string, dados?: unknown): Promise<unknown> =>
       };
     case "sessoes.uso":
       return [];
+    case "financas.resumo":
+      return servidor.resumo;
+    case "financas.orcamento":
+      return servidor.orcamento;
+    case "financas.categorias":
+      return [
+        categoria("lazer", "Lazer"),
+        categoria("mercado", "Mercado"),
+        categoria("saude", "Saúde"),
+        categoria("transporte", "Transporte"),
+      ];
   }
   throw new Error(`método ${metodo} sem atendente`);
 });
@@ -170,15 +209,17 @@ const ir = vi.fn();
 let raiz: Root | null = null;
 let recipiente: HTMLElement;
 
-async function montar() {
+async function montar(privacidade = false) {
   recipiente = document.createElement("div");
   document.body.appendChild(recipiente);
   raiz = createRoot(recipiente);
   await act(async () =>
     raiz!.render(
-      <AcoesSistemaContexto.Provider value={{ ir, aoMudarPrimeiroUso: () => undefined }}>
-        <Inicio />
-      </AcoesSistemaContexto.Provider>,
+      <PrivacidadeContexto value={privacidade}>
+        <AcoesSistemaContexto.Provider value={{ ir, aoMudarPrimeiroUso: () => undefined }}>
+          <Inicio />
+        </AcoesSistemaContexto.Provider>
+      </PrivacidadeContexto>,
     ),
   );
   // As leituras dos blocos chegam em seguida à da configuração.
@@ -197,6 +238,8 @@ beforeEach(() => {
   servidor.config = CONFIG_PADRAO;
   servidor.recusarConfig = false;
   servidor.briefing = BRIEFING;
+  servidor.resumo = RESUMO;
+  servidor.orcamento = OUTUBRO;
   definicoes.length = 0;
   ouvintes.clear();
   ir.mockClear();
@@ -232,7 +275,8 @@ describe("Início", () => {
     expect(foco.querySelector('[role="timer"]')!.textContent).toBe("18:42");
     expect(foco.textContent).toContain("1h15 hoje");
     expect(foco.textContent).toContain("Revisar PR do relatório mensal");
-    expect(por('[data-bloco="financas"]')!.textContent).toContain("chega com Finanças");
+    expect(por('[data-bloco="financas"]')!.textContent).not.toContain("chega com Finanças");
+    expect(por('[data-bloco="financas"]')!.textContent).toContain("Mercado");
     expect(por('[data-bloco="dev"]')!.textContent).toContain("api-pedidos #412");
     expect(por('[data-bloco="sessoes"]')!.textContent).toContain("Claude Code · moductus");
     // Onde roda não cabe na linha: vai no title e no nome acessível do nome da ferramenta.
@@ -415,5 +459,104 @@ describe("Início", () => {
     await clicar("Editar blocos");
     expect(por('[role="alert"]')).toBeNull();
     expect(por(".inicio-status")!.textContent).toBe("Cada mudança vale na hora.");
+  });
+});
+
+describe("Início: o bloco de Finanças (Sistema.dc.html)", () => {
+  const financas = () => por('[data-bloco="financas"]')!;
+  /** O texto que se vê, sem o que é só do leitor de tela (o valor por extenso). */
+  const visivel = (el: Element | null) => {
+    const copia = el!.cloneNode(true) as Element;
+    copia.querySelectorAll(".so-leitor").forEach((s) => s.remove());
+    return copia.textContent?.replace(/\s+/g, " ").trim();
+  };
+
+  it("o mês contra o orçamento e as categorias que mais gastaram do limite, com o resto na área", async () => {
+    await montar();
+    expect(visivel(por(".inicio-financas-total"))).toBe("Outubro R$ 1.240 de R$ 1.980");
+    const barras = [...financas().querySelectorAll<HTMLElement>(".barra-orcamento")];
+    expect(barras.map((b) => b.querySelector(".barra-orcamento-nome")?.textContent)).toEqual([
+      "Mercado",
+      "Transporte",
+      "Lazer",
+    ]);
+    expect(barras.map((b) => b.dataset.situacao)).toEqual(["alerta", "ok", "ok"]);
+    expect(visivel(barras[0]!.querySelector(".barra-orcamento-numeros"))).toBe(
+      "R$ 512deR$ 600·85%, perto do limite",
+    );
+    expect(pedir).toHaveBeenCalledWith("financas.resumo", { mes: "2026-10" });
+    await clicar("Mais 1 em Finanças");
+    expect(ir).toHaveBeenCalledWith({ area: "financas" });
+    expect(auditar(recipiente)).toEqual([]);
+  });
+
+  it("o lançamento que muda o mês muda o bloco, pelo financas.mudou", async () => {
+    await montar();
+    servidor.orcamento = { ...OUTUBRO, gastoCentavos: 130_000 };
+    servidor.resumo = {
+      ...RESUMO,
+      orcamento: { ...RESUMO.orcamento!, gastoCentavos: 130_000, percentual: 66 },
+    };
+    await act(async () => {
+      ouvintes
+        .get("financas.mudou")
+        ?.forEach((fn) => fn({ partes: ["lancamentos"], lancamentos: [], apagados: [] }));
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    await act(async () => undefined);
+    expect(visivel(por(".inicio-financas-total"))).toBe("Outubro R$ 1.300 de R$ 1.980");
+  });
+
+  it("sem limite no mês diz o que saiu e leva ao Orçamento; sem conta, leva às Finanças", async () => {
+    servidor.resumo = { ...RESUMO, orcamento: null };
+    await montar();
+    expect(visivel(financas().querySelector(".inicio-texto"))).toBe(
+      "R$ 1.240 saíram em outubro, sem limite no mês.",
+    );
+    await clicar("Pôr limite");
+    expect(ir).toHaveBeenCalledWith({ area: "financas", secao: "orcamento" });
+    desmontar();
+
+    servidor.resumo = resumoMes("2026-10", { contas: [] });
+    await montar();
+    expect(visivel(financas().querySelector(".inicio-texto"))).toBe(
+      "Nenhuma conta ainda. Importe um extrato ou lance um gasto para a Tula começar.",
+    );
+    await clicar("Abrir Finanças");
+    expect(ir).toHaveBeenCalledWith({ area: "financas" });
+  });
+
+  it("o que o serviço não leu diz isso, com Tentar de novo", async () => {
+    let falhar = true;
+    const original = servidor.resumo;
+    Object.defineProperty(servidor, "resumo", {
+      configurable: true,
+      get: () => {
+        if (falhar) throw new Error("caiu");
+        return original;
+      },
+    });
+    try {
+      await montar();
+      expect(visivel(financas())).toBe("FinançasNão consegui ler as finanças agora.Tentar de novo");
+      falhar = false;
+      await act(async () =>
+        [...financas().querySelectorAll("button")].find((b) => b.textContent === "Tentar de novo")!.click(),
+      );
+      await act(async () => undefined);
+      expect(visivel(por(".inicio-financas-total"))).toBe("Outubro R$ 1.240 de R$ 1.980");
+    } finally {
+      Object.defineProperty(servidor, "resumo", { configurable: true, writable: true, value: RESUMO });
+    }
+  });
+
+  it("modo privacidade: os valores do bloco ficam escondidos, também para o leitor de tela", async () => {
+    await montar(true);
+    const valores = [...financas().querySelectorAll(".valor")];
+    expect(valores.length).toBe(8);
+    expect(valores.every((v) => v.hasAttribute("data-mascarado"))).toBe(true);
+    expect(new Set(valores.map((v) => v.querySelector(".so-leitor")?.textContent))).toEqual(
+      new Set(["valor escondido"]),
+    );
   });
 });

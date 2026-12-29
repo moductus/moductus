@@ -230,12 +230,15 @@ describe("Entendi", () => {
         lembreteMinutosAntes: null,
         listaId: "pessoal",
         valorCentavos: null,
+        contaId: null,
+        categoriaId: null,
         ...campos,
       },
       trechos: [],
       alternativas: ["lembrete", "evento", "nota"],
       aviso: null,
       entendidoPor: "codigo",
+      gasto: null,
       ...extra,
     }) satisfies PreviaCaptura;
 

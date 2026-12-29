@@ -2,7 +2,7 @@
 
 > O sistema visual do Moductus: três temas sobre a mesma estrutura. O produto está em [PRODUCT.md](PRODUCT.md); os desenhos vivem no canvas [Moductus — identidade visual](https://claude.ai/artifact/8im3xVzwsYkKuTocTiDfXZ), com cópia das fontes em [design/](design/).
 
-**Status:** em uso desde a fase 1; a fase 2 acrescentou as telas dos agentes (seção 5) e a leitura dos estados no personagem (seção 6); a fase 3 acrescentou as telas do dia (tarefas, foco, notas, O dia, briefing e fechamento, tour) e os padrões que saíram delas. Os valores abaixo saem dos desenhos do canvas e são a fonte dos tokens em `src/tokens/`.
+**Status:** em uso desde a fase 1; a fase 2 acrescentou as telas dos agentes (seção 5) e a leitura dos estados no personagem (seção 6); a fase 3 acrescentou as telas do dia (tarefas, foco, notas, O dia, briefing e fechamento, tour) e os padrões que saíram delas; a fase 4, as telas do dinheiro e o modo privacidade. Os valores abaixo saem dos desenhos do canvas e são a fonte dos tokens em `src/tokens/`.
 
 ---
 
@@ -138,6 +138,9 @@ As fontes vão empacotadas no app (todas têm licença OFL); nada é baixado em 
 | Detalhe de tarefa e de evento | ✓ (tweak de tema) | ✓ | ✓ |
 | Início no modo de editar blocos | ✓ (tweak de tema) | ✓ | ✓ |
 | Tour do tutorial em quatro paradas e as missões que ainda não valem | ✓ (tweak de tema) | ✓ | ✓ |
+| Sistema · Finanças: contas e cartões, fatura, lançamentos e detalhe, orçamento, categorias e regras, dívidas e planos, recorrentes e relatório do mês | ✓ (tweak de tema) | ✓ | ✓ |
+| Comprovante, importação de extrato e painel Finanças | ✓ (tweak de tema) | ✓ | ✓ |
+| Configurações › Privacidade | ✓ (tweak de tema) | ✓ | ✓ |
 
 O cartão de aprovação traz três ações: **Negar**, **Sempre neste projeto** e **Permitir**. A do meio vira uma regra do Moductus para aquele projeto: os próximos pedidos iguais (o mesmo comando, o mesmo caminho, o mesmo domínio) são decididos sem cartão. O Moductus não escreve nas permissões do Claude Code (ADR-0023). No aviso do Windows o rótulo é "Sempre aqui".
 
@@ -157,11 +160,13 @@ Padrões que saíram dessas telas e valem para o resto:
 - **Valor pendente de decisão:** marcador tracejado no tom de aviso ("moeda a decidir") no lugar do símbolo, até a decisão ser registrada.
 - **Detalhe ao lado:** tarefa ou evento abre num painel de 440 px à direita da lista ou da agenda, nunca em modal; o item aberto fica marcado na lista. Salva sozinho ("salvo agora"), e apagar fica no rodapé, no tom de perigo, dizendo para onde vai ("fica 30 dias na Lixeira").
 - **Tour:** a parada fica num anel de 2 px no destaque e o resto da tela escurece e não recebe clique; a bolha fica ao lado do que aponta, com "n de 4", pontos de progresso, até duas frases e [Pular tour] [Voltar] [Próximo]. Esc pula, as setas andam, e o tour volta pelo menu Ajuda.
-- **Ainda não vale:** missão ou conexão que chega com outra área aparece apagada, com caixa tracejada e o selo "chega com Finanças", sem ação e fora da contagem.
+- **Ainda não vale:** missão ou conexão que chega com outra área aparece apagada, com caixa tracejada e o selo "chega com Arquivos", sem ação e fora da contagem.
 - **Foco parado:** no painel Hoje, uma linha "Nenhum foco agora." com [Começar foco] no lugar do relógio, no padrão do vazio que explica. É um estado que o quadro do painel não desenhou; os outros estados do foco seguem `PainelFoco` e `AreaFocoEstados`.
+- **Modo privacidade:** valores viram "R$ •••" e descrição de lançamento e nome de conta viram "•••••", no mesmo tamanho; o dock mostra um selo enquanto está ligado.
+- **Orçamento e lançamento:** a categoria tem barra contra o limite, com o estado em cor e texto; o lançamento é uma linha com data, descrição, categoria e valor, saída com sinal de menos.
 - **Editar blocos:** no modo de edição, cada bloco ganha alça, posição ("3 de 5"), mover para cima e para baixo e Esconder; o escondido vai para uma lista "Escondidos" com Mostrar, e cada mudança vale na hora.
 
-**A desenhar:** Ferramentas no Sistema, instruções e ferramentas na página do agente, criar agente (fase 7), demais seções de Configurações (Geral, Atalhos, Privacidade) e o instalador.
+**A desenhar:** Ferramentas no Sistema, instruções e ferramentas na página do agente, criar agente (fase 7), demais seções de Configurações (Geral, Atalhos) e o instalador.
 
 **Ícones da marca:** em [design/marca/](design/marca/), iguais aos de `src-tauri/icons`: `moductus.ico` (16, 20, 24, 32, 40, 48, 64, 128 e 256 px, cada um desenhado no próprio tamanho), `app-*.png` (32 a 512), ícones da bandeja claro e escuro (16, 20, 24 e 32) e `marca.svg` em `currentColor`. Quadro: `Icones`.
 

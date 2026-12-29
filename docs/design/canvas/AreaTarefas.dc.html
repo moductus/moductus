@@ -79,7 +79,7 @@ input::placeholder,textarea::placeholder{color:inherit;opacity:0.7}
 </sc-for>
 </div>
 <div style="display: flex; flex-direction: column; gap: 12px; min-height: 0">
-<div style="display: flex; justify-content: space-between; {{s.rot}}"><span>Agenda</span><span>Google · Moductus</span></div>
+<div style="display: flex; justify-content: space-between; {{s.rot}}"><span>Agenda</span><span>Local</span></div>
 <div style="position: relative; height: 430px; border-left: 1px solid {{t.borda}}; margin-left: 38px">
 <sc-for list="{{horas}}" as="h" hint-placeholder-count="10"><div style="{{h.estilo}}"><span style="position: absolute; left: -38px; top: -7px; {{s.meta}}">{{h.rot}}</span></div></sc-for>
 <sc-for list="{{eventos}}" as="e" hint-placeholder-count="4"><div style="{{e.estilo}}"><span style="font-weight: 600; font-size: 12px">{{e.nome}}</span><span style="font-size: 11px; opacity: 0.8">{{e.hora}}</span></div></sc-for>

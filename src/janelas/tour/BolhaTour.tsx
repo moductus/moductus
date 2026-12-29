@@ -27,21 +27,25 @@ function conteudo(parada: Parada, atalho: string): { titulo: string; texto: Reac
     case 3:
       return {
         titulo: "O Sistema",
-        texto: (
+        texto: atalho ? (
           <>
             Aqui as áreas têm espaço: tarefas, foco, notas e configurações. <Atalho teclas={atalho} /> abre e
             esconde de qualquer lugar.
           </>
+        ) : (
+          "Aqui as áreas têm espaço: tarefas, foco, notas e configurações."
         ),
       };
     case 4:
       return {
         titulo: "A captura rápida",
-        texto: (
+        texto: atalho ? (
           <>
             <Atalho teclas={atalho} /> abre de qualquer lugar. Escreva do seu jeito e a Alba entende; Enter
             guarda.
           </>
+        ) : (
+          "Escreva do seu jeito e a Alba entende; Enter guarda."
         ),
       };
   }
@@ -54,7 +58,10 @@ const ATALHO_PADRAO: Readonly<Partial<Record<Parada, string>>> = {
 
 interface PropsBolhaTour extends Pick<Tour, "ir"> {
   parada: Parada;
-  /** O atalho de quem a parada apresenta, como está na configuração ("Ctrl+Alt+N"). */
+  /**
+   * O atalho de quem a parada apresenta, o que vale ("Ctrl+Alt+N"); vazio (recusado pelo Windows)
+   * tira a frase da tecla. Sem ele, enquanto a configuração não chega, vale o padrão.
+   */
   atalho?: string;
   className?: string;
   style?: CSSProperties;

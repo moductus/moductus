@@ -27,6 +27,8 @@ import type { Destino } from "../../../areas/areas.ts";
 import { CartaoClaudeCode, CartaoGithub } from "../../../areas/configuracoes/Conexoes.tsx";
 import { AVISO_SEM_FERRAMENTAS } from "../../../areas/configuracoes/modelos.ts";
 import { useConexoes } from "../../../areas/configuracoes/useConexoes.ts";
+import { tamanhoLegivel } from "../../../areas/financas/arquivo.ts";
+import { autorizacaoVencida, entregarExtrato } from "../../../areas/financas/importar.ts";
 import { Botao } from "../../../componentes/Botao.tsx";
 import { Campo } from "../../../componentes/Campo.tsx";
 import { Icone } from "../../../componentes/Icone.tsx";
@@ -36,6 +38,7 @@ import { Selo } from "../../../componentes/Selo.tsx";
 import { Seletor, type OpcaoSeletor } from "../../../componentes/Seletor.tsx";
 import { abrirEndereco, abrirTerminalDeLogin, useAbrir } from "../../../nativo/abrir.ts";
 import { servico } from "../../../servico/conexao.ts";
+import { escolhaVencida, usePrimeiroExtrato } from "./extrato.ts";
 import {
   CLIS,
   COMO_INSTALAR,
@@ -83,6 +86,7 @@ export function PrimeiroUso({ aoConcluir }: PropsPrimeiroUso) {
   const [erro, setErro] = useState<string | null>(null);
   const [gravando, setGravando] = useState(false);
   const [modelo, setModelo] = useState<EstadoModelo>(MODELO_INICIAL);
+  const extrato = usePrimeiroExtrato();
   const modeloPronto = modelo.resultado.fase === "ok";
   const titulo = useRef<HTMLHeadingElement>(null);
   const idTitulo = useId();
@@ -102,11 +106,26 @@ export function PrimeiroUso({ aoConcluir }: PropsPrimeiroUso) {
   useEffect(() => titulo.current?.focus(), [indice]);
 
   const concluir = (finais: Fins, destino: Destino) => {
+    // O extrato escolhido no passo 5 abre a importação no lugar do Início (Concluir, Pular); quem
+    // vai importar o arquivo de outro PC segue para lá e larga a escolha. Ela vale 10 minutos
+    // (ADR-0044) e, vencida, volta ao passo para escolher de novo ou concluir sem ela.
+    const levaExtrato = destino.area === "inicio";
+    if (levaExtrato && extrato.estado.fase === "conferindo") return;
+    const autorizacao = levaExtrato && extrato.estado.fase === "pronto" ? extrato.estado.autorizacao : null;
+    if (autorizacao && autorizacaoVencida(autorizacao, new Date())) {
+      extrato.setEstado({ fase: "erro", mensagem: escolhaVencida(autorizacao.nome), caminho: null });
+      setIndice(PASSOS_PRIMEIRO_USO.indexOf("conexoes"));
+      return;
+    }
     setGravando(true);
     setErro(null);
     servico
       .pedir("primeiroUso.concluir", { passos: finais })
-      .then((estado) => aoConcluir(estado, destino))
+      .then((estado) => {
+        if (!autorizacao) return aoConcluir(estado, destino);
+        entregarExtrato(autorizacao);
+        aoConcluir(estado, { area: "financas", secao: "importar" });
+      })
       .catch((e: unknown) => {
         setGravando(false);
         setErro(`Não deu para gravar a configuração (${mensagem(e)}). Tente de novo.`);
@@ -171,6 +190,8 @@ export function PrimeiroUso({ aoConcluir }: PropsPrimeiroUso) {
           : "Continuar";
 
   const cabecalho = { idTitulo, refTitulo: titulo };
+  // Enquanto o extrato é conferido, concluir esperaria a resposta: os botões do fim esperam junto.
+  const parado = gravando || extrato.estado.fase === "conferindo";
 
   return (
     <div className="uso" onKeyDown={aoTeclar}>
@@ -214,7 +235,7 @@ export function PrimeiroUso({ aoConcluir }: PropsPrimeiroUso) {
           {passo === "tema-dock" && <TemaDock {...cabecalho} config={config} definir={definir} />}
           {passo === "modelo" && <Modelo {...cabecalho} estado={modelo} mudar={setModelo} />}
           {passo === "time" && <Time {...cabecalho} />}
-          {passo === "conexoes" && <Conexoes {...cabecalho} />}
+          {passo === "conexoes" && <Conexoes {...cabecalho} extrato={extrato} />}
           {erro && (
             <p className="uso-erro" role="alert">
               {erro}
@@ -226,7 +247,7 @@ export function PrimeiroUso({ aoConcluir }: PropsPrimeiroUso) {
             Passo {indice + 1} de {PASSOS_PRIMEIRO_USO.length}
           </span>
           <span className="uso-espaco" />
-          <Botao variante="fantasma" disabled={gravando} onClick={() => concluir(fins, { area: "inicio" })}>
+          <Botao variante="fantasma" disabled={parado} onClick={() => concluir(fins, { area: "inicio" })}>
             Pular configuração
           </Botao>
           {indice > 0 && (
@@ -234,7 +255,7 @@ export function PrimeiroUso({ aoConcluir }: PropsPrimeiroUso) {
               Voltar
             </Botao>
           )}
-          <Botao variante="primario" disabled={gravando} onClick={avancar}>
+          <Botao variante="primario" disabled={parado} onClick={avancar}>
             {rotuloAvancar}
           </Botao>
         </footer>
@@ -884,31 +905,16 @@ function Time(cabecalho: PropsCabecalho) {
 
 /* ---------- 5. Conexões ---------- */
 
-/** As conexões que ainda não existem nesta versão: chegam junto com a área do agente. */
-const CONEXOES_DEPOIS: readonly {
-  agente: Agente;
-  quem: string;
-  nome: string;
-  texto: string;
-  quando: string;
-}[] = [
-  {
-    agente: "faina",
-    quem: "Faina",
-    nome: "Pastas autorizadas",
-    texto: "Downloads e Área de Trabalho sugeridas. Ela nunca sai delas nem toca no Windows.",
-    quando: "chega com Arquivos",
-  },
-  {
-    agente: "tula",
-    quem: "Tula",
-    nome: "Primeiro extrato",
-    texto: "OFX, CSV ou XML do seu banco. Nubank, Itaú, Inter e outros já têm perfil pronto.",
-    quando: "chega com Finanças",
-  },
-];
+/** A conexão que ainda não existe nesta versão: chega junto com a área da Faina. */
+const PASTAS_AUTORIZADAS = {
+  agente: "faina",
+  quem: "a Faina",
+  nome: "Pastas autorizadas",
+  texto: "Downloads e Área de Trabalho sugeridas. Ela nunca sai delas nem toca no Windows.",
+  quando: "chega com Arquivos",
+} as const;
 
-function ItemDepois({ conexao }: { conexao: (typeof CONEXOES_DEPOIS)[number] }) {
+function ItemDepois({ conexao }: { conexao: typeof PASTAS_AUTORIZADAS }) {
   return (
     <li className="uso-item">
       <Personagem agente={conexao.agente} modo="cabeca" tamanho="dock" estado="ocioso" />
@@ -925,11 +931,83 @@ function ItemDepois({ conexao }: { conexao: (typeof CONEXOES_DEPOIS)[number] }) 
 }
 
 /**
+ * O primeiro extrato para a Tula: escolhido agora, revisado em Finanças quando a configuração
+ * termina. "Escolher arquivo" fica no mesmo lugar ao virar "Trocar arquivo" e durante a conferência,
+ * para o foco não se perder; "Tentar de novo" o devolve a ele.
+ */
+function ItemExtrato({ extrato }: { extrato: ReturnType<typeof usePrimeiroExtrato> }) {
+  const { estado } = extrato;
+  const escolherRef = useRef<HTMLButtonElement>(null);
+  const conferindo = estado.fase === "conferindo";
+  return (
+    <li className="uso-item uso-item--tula" data-extrato={estado.fase}>
+      <span className="uso-item-cabeca">
+        <Personagem agente="tula" modo="cabeca" tamanho="dock" estado="ocioso" />
+        <span className="uso-item-texto">
+          <span className="uso-item-linha">
+            <span className="uso-item-nome">Primeiro extrato</span>
+            <span className="uso-rotulo">para a Tula</span>
+            {estado.fase === "pronto" && <Selo tom="sucesso">escolhido</Selo>}
+            {estado.fase === "parado" && estado.depois && <Selo>depois</Selo>}
+          </span>
+          <span className="uso-item-descricao">
+            OFX, CSV ou XML do seu banco. Você escolhe agora e revisa em Finanças quando a configuração
+            terminar.
+          </span>
+          <span className="uso-item-estado" role="status">
+            {conferindo && "Conferindo o arquivo…"}
+            {estado.fase === "pronto" &&
+              `${estado.autorizacao.nome} recebido, ${tamanhoLegivel(estado.autorizacao.bytes)}.`}
+          </span>
+        </span>
+        <span className="uso-item-acoes">
+          <Botao
+            variante="fantasma"
+            aria-disabled={conferindo || undefined}
+            onClick={extrato.deixarParaDepois}
+          >
+            Agora não
+          </Botao>
+          <Botao
+            ref={escolherRef}
+            aria-disabled={conferindo || undefined}
+            onClick={() => void extrato.escolher()}
+          >
+            {estado.fase === "pronto" ? "Trocar arquivo" : "Escolher arquivo"}
+          </Botao>
+        </span>
+      </span>
+      {estado.fase === "erro" && (
+        <div className="uso-item-erro" role="alert">
+          <p className="uso-erro">{estado.mensagem}</p>
+          {estado.caminho && (
+            <Botao
+              tamanho="pequeno"
+              icone="tentarDeNovo"
+              onClick={() => {
+                escolherRef.current?.focus();
+                extrato.tentarDeNovo();
+              }}
+            >
+              Tentar de novo
+            </Botao>
+          )}
+        </div>
+      )}
+    </li>
+  );
+}
+
+/**
  * Conexões por agente (Uso5Conexoes.dc.html). As do Nuno já são de verdade: "Conectar" abre os
  * mesmos cartões de Configurações › Conexões, com a prévia do settings.json antes do sim e o GitHub
- * pelo gh. As outras chegam com a área de cada agente.
+ * pelo gh. O extrato da Tula é escolhido aqui e abre a importação no fim; as pastas da Faina chegam
+ * com Arquivos.
  */
-function Conexoes(cabecalho: PropsCabecalho) {
+function Conexoes({
+  extrato,
+  ...cabecalho
+}: PropsCabecalho & { extrato: ReturnType<typeof usePrimeiroExtrato> }) {
   const conexoes = useConexoes();
   const [aberto, setAberto] = useState(false);
   const [depois, setDepois] = useState(false);
@@ -941,14 +1019,13 @@ function Conexoes(cabecalho: PropsCabecalho) {
   const desconectar = async () => {
     for (const c of doNuno) if (c.estado === "ligada") await conexoes.desligar(c.tipo);
   };
-  const [faina, tula] = CONEXOES_DEPOIS;
   return (
     <>
       <Cabecalho {...cabecalho} rotulo="Conexões" titulo="O que cada agente pode alcançar">
         Tudo opcional. Sem conexão, o agente trabalha só com o que você contar a ele.
       </Cabecalho>
       <ul className="uso-lista" aria-label="Conexões por agente">
-        {faina && <ItemDepois conexao={faina} />}
+        <ItemDepois conexao={PASTAS_AUTORIZADAS} />
         <li className="uso-item uso-item--nuno">
           <span className="uso-item-cabeca">
             <Personagem agente="nuno" modo="cabeca" tamanho="dock" estado="ocioso" />
@@ -996,7 +1073,7 @@ function Conexoes(cabecalho: PropsCabecalho) {
             </div>
           )}
         </li>
-        {tula && <ItemDepois conexao={tula} />}
+        <ItemExtrato extrato={extrato} />
       </ul>
       <p className="uso-rotulo">
         Tudo isso fica depois em Configurações, Conexões, e desligar desfaz o que mudou.

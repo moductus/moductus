@@ -2,7 +2,7 @@
 
 > O que cada área guarda e como. O produto está em [PRODUCT.md](PRODUCT.md); onde o banco mora e quem acessa, em [ARCHITECTURE.md](ARCHITECTURE.md#5-dados); os agentes, em [AGENTS.md](AGENTS.md).
 
-**Status:** as seções 5 a 7 (agentes, sessões de IA, GitHub, conexões, notificações e agendador) descrevem as migrações 003 a 012, entregues na fase 2, e a seção 2 e as notas da seção 4 descrevem as migrações 013 a 025, entregues na fase 3; os nomes de coluna valem como estão nelas, e o banco está na migração 25. A seção 3 (dinheiro) e o resto da seção 4 (pastas, arquivos, memória) ainda são o desenho da fase 0: cada fase cria as tabelas da sua área por migração, e campos podem mudar na implementação, mas as regras da seção 1 não mudam.
+**Status:** a seção 3 (dinheiro) descreve as migrações 029 a 035, entregues na fase 4; as seções 5 a 7 (agentes, sessões de IA, GitHub, conexões, notificações e agendador) descrevem as migrações 003 a 012, entregues na fase 2; a seção 2 e as notas da seção 4 descrevem as migrações 013 a 025, entregues na fase 3. Os nomes de coluna valem como estão nelas, e o banco está na migração 35. O resto da seção 4 (pastas, arquivos, memória) ainda é o desenho da fase 0: cada fase cria as tabelas da sua área por migração, e campos podem mudar na implementação, mas as regras da seção 1 não mudam.
 
 ---
 
@@ -14,10 +14,10 @@
 - **Dinheiro:** inteiro em **centavos** (`valor_centavos`), com sinal: negativo é saída, positivo é entrada. Moeda em `moeda` (padrão `BRL`). Nunca ponto flutuante.
 - **Origem:** toda tabela nova nasce com o **carimbo de origem**: `origem` (`usuario`, `agente`, `importacao`, `conexao`; padrão `usuario`), `agente_id` e `execucao_id`. Diz quem criou ou mudou a linha **por último**, e muda quando o usuário mexe nela; `origem = 'agente'` exige `agente_id`. É o que alimenta o histórico do agente e o desfazer. O carimbo é auditoria, não vínculo: **não tem chave estrangeira**.
 - **Vínculo de domínio:** quando a linha *pertence* a um agente ou a uma execução (de quem é a execução, com quem é a conversa, quem pediu a aprovação), a coluna é `do_agente_id` ou `da_execucao_id`, para não colidir com o carimbo e não mudar quando o usuário aprova, desfaz ou edita. Vazio em `do_agente_id` de `mensagens` quer dizer que a fala é do usuário.
-- **Apagar:** apagar manda para a lixeira do Moductus (`apagado_em`); some de vez depois de 30 dias ou quando você esvazia. Lançamentos importados nunca somem sem você mandar. Só têm lixeira as tabelas de configuração e de cadastro (hoje `provedores`, `agentes`, `regras_permissao`, `conversas`, `mensagens`, `projetos`, `conexoes`, `listas`, `tarefas`, `etiquetas`, `lembretes`, `calendarios`, `eventos`, `rotinas` e `notas`); histórico (execuções, aprovações, sessões, notificações, foco) não tem. `apagado_em` segue o formato das datas acima e o banco recusa outro; a limpeza roda na subida do serviço.
-- **Chaves estrangeiras:** nenhuma chave aponta para tabela com lixeira, exceto a de filha que também tem lixeira e vai junto com o pai (`mensagens` → `conversas`, `tarefas` → `listas` e `tarefas` → `tarefas` na subtarefa, `lembretes` → `tarefas`, `eventos` → `calendarios`). Histórico e configuração guardam o id de agente, provedor, projeto, regra, tarefa, evento ou nota como texto. Assim a lixeira esvazia sem travar e exportar "só configurações" não quebra referências.
+- **Apagar:** apagar manda para a lixeira do Moductus (`apagado_em`); some de vez depois de 30 dias. Lançamento que veio de extrato (`origem = 'importacao'` ou com `importacao_id`) a limpeza não leva: só sai quando você apaga a lixeira à mão (o app ainda não tem essa ação), e a saída grava uma lápide para a importação seguinte não o trazer de volta (seção 3, ADR-0042). Só têm lixeira as tabelas de configuração e de cadastro (hoje `provedores`, `agentes`, `regras_permissao`, `conversas`, `mensagens`, `projetos`, `conexoes`, `listas`, `tarefas`, `etiquetas`, `lembretes`, `calendarios`, `eventos`, `rotinas`, `notas`, `contas`, `categorias`, `regras_categoria`, `perfis_importacao`, `lancamentos`, `recorrencias`, `dividas` e `planos`); histórico (execuções, aprovações, sessões, notificações, foco, faturas, importações, lápides, movimentos de plano) e o orçamento não têm. `apagado_em` segue o formato das datas acima e o banco recusa outro; a limpeza roda na subida do serviço.
+- **Chaves estrangeiras:** nenhuma chave aponta para tabela com lixeira, exceto a de filha que também tem lixeira e vai junto com o pai (`mensagens` → `conversas`, `tarefas` → `listas` e `tarefas` → `tarefas` na subtarefa, `lembretes` → `tarefas`, `eventos` → `calendarios`, `categorias` → `categorias` na subcategoria, `regras_categoria` → `categorias`, `lancamentos` → `contas`). Histórico e configuração guardam o id de agente, provedor, projeto, regra, tarefa, evento, nota ou categoria como texto. Assim a lixeira esvazia sem travar e exportar "só configurações" não quebra referências.
 - **Agentes de fábrica** (`alba`, `tula`, `faina`, `nuno`, `de_fabrica = 1`) têm id fixo, igual em todo PC, não vão à lixeira, e o banco impede apagar ou desmarcar um deles por gatilho: personalizar é voltar ao padrão, não sumir.
-- **Linhas semeadas:** o que o app precisa ter desde o primeiro dia nasce na migração com id fixo, igual em todo PC, para juntar dados de outro PC sem duplicar: os quatro agentes de fábrica, as listas `entrada`, `trabalho` e `pessoal`, o calendário `local`, as rotinas `briefing` e `fechamento` e a nota `bloco_rapido`.
+- **Linhas semeadas:** o que o app precisa ter desde o primeiro dia nasce na migração com id fixo, igual em todo PC, para juntar dados de outro PC sem duplicar: os quatro agentes de fábrica, as listas `entrada`, `trabalho` e `pessoal`, o calendário `local`, as rotinas `briefing` e `fechamento`, a nota `bloco_rapido`, 22 categorias (16 de gasto, 5 de receita e 1 de transferência) e 6 perfis de importação de fábrica.
 - **Busca:** texto livre entra num índice FTS5, que ignora acento e caixa. As notas já têm o dele (`notas_fts`, seção 4); memórias e arquivos terão.
 - **Segredos:** nenhum. Chaves e tokens ficam no Gerenciador de Credenciais; o banco guarda só o nome da credencial.
 - **Exportação:** cada tabela é marcada como *configuração* ou *dado* — é isso que separa "só configurações" de "configurações e dados" no arquivo de levar para outro PC.
@@ -69,60 +69,73 @@ Uma linha por etapa do ciclo. Histórico, sem lixeira.
 - Enquanto o foco corre, o relógio renova o `atualizado_em` da etapa a cada conferência: é o último momento em que se sabe que o PC estava acordado.
 
 ### `rotinas` e `rotinas_registro`
-Briefing e fechamento do dia (ADR-0039). Vêm semeadas com id fixo: `briefing` (sem hora) e `fechamento` (18:00).
+Briefing e fechamento do dia (ADR-0039). Vêm semeadas com id fixo: `briefing` (sem hora) e `fechamento` (18:00), de segunda a sexta (migração `032`; até ela, os sete dias, que ficam para quem já gravou em O dia).
 `rotinas`, com lixeira e configuração: `id`, `tipo` (`briefing`, `fechamento`), `hora` (`HH:MM`; o briefing sem hora sai na primeira atividade do dia; o fechamento sempre tem), `dias_semana` (lista JSON de 1, segunda, a 7, domingo), `ativa`, `curta` (o briefing mais curto, escolhido depois de 3 ignorados seguidos; só o briefing; migração `025`).
 Os `dias_semana` são os **dias de trabalho**, um conjunto só: Configurações › O dia grava nas duas rotinas, e a agenda não procura expediente nem horário livre fora deles.
 `rotinas_registro`, histórico sem lixeira e deste PC: `id`, `rotina_id`, `dia`, `conteudo` (JSON: a abertura, as linhas e as abertas do que foi mostrado), `acao` (o que você escolheu, ou `ignorado` quando fechou sozinha), `acao_em`, `da_execucao_id` (a execução da Alba que redigiu a abertura; vazio quando saiu a frase de molde). Uma por rotina e dia, e a hora em que apareceu é o `criado_em`. Alimenta o "Ontem" e a regra dos 3 dias ignorados.
 
 ### `vigias_marcas`
-Até onde cada vigia já olhou, para o serviço que reinicia não repetir nem perder (migração `024`). Sem lixeira, deste PC. `id`, `nome` (único), `valor` (texto). Hoje: `alba.dia` (o último dia que a virada viu), `alba.fechamento` (o dia em que o fechamento saiu) e `alba.ignorados` (a pergunta dos briefings ignorados, o dia dela e a resposta).
+Até onde cada vigia já olhou, para o serviço que reinicia não repetir nem perder (migração `024`). Sem lixeira, deste PC. `id`, `nome` (único), `valor` (texto). Os da Alba: `alba.dia` (o último dia que a virada viu), `alba.fechamento` (o dia em que o fechamento saiu) e `alba.ignorados` (a pergunta dos briefings ignorados, o dia dela e a resposta). Os da Tula: `tula.dia`, `tula.orcamento`, `tula.vencimentos`, `tula.recorrencias_avisadas`, `tula.mes` e `tula.fim_do_mes` (o que já foi avisado e o resumo do mês fechado) e `tula.recorrencias_respondidas` (as sugestões de recorrência que você aceitou ou recusou, para não voltar a sugerir), além de `tula.propostas_regra` (as regras que ela sugeriu e ainda esperam resposta, até 20).
 
 ---
 
 ## 3. Dinheiro (Tula)
 
+Migrações `029-financas-cadastro`, `030-lancamentos`, `031-planejamento`, `033-importacoes-conta-externa`, `034-perfis-de-fabrica` e `035-tula-de-fabrica` (fase 4). Contas, categorias, regras, perfis, lançamentos, recorrências, dívidas e planos têm lixeira; faturas, importações, lápides, orçamentos e movimentos de plano não.
+
 ### `contas`
-`id`, `nome`, `tipo` (`corrente`, `poupanca`, `carteira`, `investimento`, `cartao`), `banco` (código do perfil de importação), `moeda`, `saldo_inicial_centavos`, `saldo_inicial_em`, `ativa`.
-Para cartão: `dia_fechamento`, `dia_vencimento`, `limite_centavos`, `conta_pagamento_id`.
+`id`, `nome`, `tipo` (`corrente`, `poupanca`, `carteira`, `investimento`, `cartao`), `banco` (texto livre), `moeda`, `saldo_inicial_centavos`, `saldo_inicial_em`, `ativa`.
+Para cartão: `dia_fechamento` e `dia_vencimento` (obrigatórios), `limite_centavos`, `conta_pagamento_id`.
+- O saldo não é coluna: é o inicial mais os lançamentos.
+- Conta com lançamento só arquiva (`ativa = 0`); um gatilho recusa mandá-la à lixeira.
 
 ### `categorias`
-`id`, `nome`, `categoria_pai_id` (um nível: "Casa › Mercado"), `tipo` (`gasto`, `receita`, `transferencia`), `cor`, `arquivada`. Vem com um conjunto padrão em pt-BR.
+`id`, `nome`, `categoria_pai_id` (um nível: "Casa › Mercado"), `tipo` (`gasto`, `receita`, `transferencia`), `cor`, `arquivada`.
+- As 22 semeadas têm id fixo e nenhuma é subcategoria.
+- Apagar uma categoria manda à lixeira, com o mesmo instante, as subcategorias e as regras dela; os lançamentos ficam sem categoria.
 
 ### `lancamentos`
-`id`, `conta_id`, `data`, `descricao` (como você ou o agente escreveu), `descricao_original` (como veio do banco), `valor_centavos`, `categoria_id`, `fatura_id` (cartão), `parcela_numero`, `parcela_total`, `compra_id` (agrupa as parcelas de uma compra), `transferencia_id` (liga os dois lados de uma transferência entre contas), `recorrencia_id`, `divida_id`, `importacao_id`, `id_externo` (FITID do OFX), `impressao` (hash de data, valor e descrição, para não duplicar), `conciliado`, `notas`, `origem`, `agente_id`, `execucao_id`.
+`id`, `conta_id` (chave para `contas`), `data`, `descricao` (como você ou o agente escreveu), `descricao_original` (como veio do banco), `valor_centavos`, `categoria_id`, `fatura_id` (cartão; chave), `parcela_numero`, `parcela_total`, `compra_id` (agrupa as parcelas de uma compra lançada aqui), `transferencia_id` (liga os dois lados de uma transferência entre contas), `recorrencia_id`, `divida_id`, `importacao_id` (chave), `id_externo` (FITID do OFX), `impressao`, `conciliado`, `notas`.
+- `impressao` é o SHA-256 de `conta_id`, `data` e `valor_centavos`: a descrição fica de fora, para a mesma compra escrita de outro jeito continuar reconhecida. A comparação com o extrato está no ADR-0042.
+- Parcela que veio do extrato tem número e total, e não tem `compra_id` (ADR-0046).
 
 ### `faturas`
-`id`, `conta_id` (cartão), `mes_referencia`, `fecha_em`, `vence_em`, `total_centavos`, `paga`, `pagamento_lancamento_id`.
+`id`, `conta_id` (cartão), `mes_referencia`, `fecha_em`, `vence_em`, `paga`, `pagamento_lancamento_id` (o lançamento do lado do cartão).
+Uma por cartão e mês. O total não é coluna: é a soma dos lançamentos da fatura.
+
+### `importacoes`
+`id`, `conta_id` (vazio só na que falhou), `arquivo_nome` (só o nome, nunca o caminho), `arquivo_hash`, `formato` (`ofx`, `csv`, `xml`), `perfil_id`, `periodo_inicio`, `periodo_fim`, `lancamentos_novos`, `lancamentos_ignorados` (já existiam), `estado` (`previa`, `concluida`, `desfeita`, `falhou`), `erro`, `conta_externa`, `conciliados` (JSON: os lançamentos feitos à mão que ela conciliou, para o desfazer).
+- O mesmo arquivo importado duas vezes é reconhecido pelo hash.
+- `conta_externa` (migração `033`) guarda, em claro, o tipo, o `BANKID` e os 4 últimos caracteres do número da conta do OFX (`conta:0341:7890`), nunca o número inteiro: a próxima leitura aponta a conta que recebeu, e dois finais iguais no mesmo banco deixam você escolher.
+
+### `importacao_lapides`
+`id` (o do lançamento que saiu), `conta_id`, `impressao`, `id_externo`. Sem lixeira. Um gatilho grava a lápide quando um lançamento importado sai de vez, e a importação a consulta junto com os lançamentos (ADR-0042).
+
+### `perfis_importacao`
+Como ler o extrato de cada banco: os de fábrica, com arquivo real conferido (Nubank conta e cartão, Inter conta, em OFX e CSV; id fixo, migração `034`), e os que você mapear. No OFX, o `mapeamento` anota a versão do cabeçalho e a assinatura do banco.
+`id`, `banco`, `tipo_conta` (`conta`, `cartao`), `formato`, `mapeamento` (JSON), `separador`, `formato_data`, `formato_decimal`, `codificacao`, `de_fabrica`.
+
+### `regras_categoria`
+O que você e a Tula definiram: "descrição contém IFOOD → Restaurantes".
+`id`, `padrao`, `tipo_padrao` (`contem`, `comeca_com`, `regex`), `categoria_id`, `vezes_aplicada`, `criada_por` (`usuario`, `agente`).
+A sua regra vale antes da do agente; entre duas do mesmo autor, o padrão mais longo.
 
 ### `orcamentos`
-`id`, `categoria_id`, `mes` (`AAAA-MM`; vazio vale para todo mês), `limite_centavos`, `alerta_percentual` (padrão 80).
+`id`, `categoria_id`, `mes` (`AAAA-MM`; vazio vale para todo mês), `limite_centavos` (zero é "não gastar nada"), `alerta_percentual` (padrão 80).
+Um por categoria e mês. Sem lixeira: sai, por gatilho, quando a categoria sai de vez.
 
 ### `recorrencias`
 Contas fixas e assinaturas: aluguel, internet, streaming.
 `id`, `descricao`, `valor_centavos` (estimado), `categoria_id`, `conta_id`, `regra` (RRULE), `proxima_em`, `ativa`, `detectada_automaticamente`.
+`proxima_em` é a âncora da regra, gravada ao salvar; quem lê calcula a próxima a partir de hoje, sem gravar. As sugestões recusadas ficam em `vigias_marcas`.
 
 ### `dividas`
-`id`, `nome`, `credor`, `tipo` (`cartao`, `emprestimo`, `financiamento`, `cheque_especial`, `pessoal`, `outro`), `saldo_centavos`, `saldo_em` (data do saldo), `juros_mensal_bp` (juros ao mês em pontos-base: 1,99% = 199), `parcela_centavos`, `parcelas_restantes`, `dia_vencimento`, `quitada_em`.
+`id`, `nome`, `credor`, `tipo` (`cartao`, `emprestimo`, `financiamento`, `cheque_especial`, `pessoal`, `outro`), `saldo_centavos` (positivo), `saldo_em` (data do saldo), `juros_mensal_bp` (juros ao mês em pontos-base: 1,99% = 199), `parcela_centavos`, `parcelas_restantes`, `dia_vencimento`, `quitada_em`.
 A simulação de quitação (maior juro primeiro ou menor saldo primeiro) é calculada na hora, não guardada.
 
-### `planos`
-Metas de economia.
-`id`, `nome`, `valor_alvo_centavos`, `prazo`, `conta_id` (onde o dinheiro fica, opcional), `aporte_mensal_sugerido_centavos`, `estado` (`ativo`, `concluido`, `pausado`).
-
-### `plano_movimentos`
-`id`, `plano_id`, `data`, `valor_centavos`, `lancamento_id`.
-
-### `importacoes`
-`id`, `conta_id`, `arquivo_nome`, `arquivo_hash`, `formato` (`ofx`, `csv`, `xml`), `perfil_id`, `periodo_inicio`, `periodo_fim`, `lancamentos_novos`, `lancamentos_ignorados` (já existiam), `estado`, `erro`.
-O mesmo arquivo importado duas vezes é reconhecido pelo hash.
-
-### `perfis_importacao`
-Como ler o CSV ou o XML de cada banco: os de fábrica (Nubank, Itaú, Bradesco, Banco do Brasil, Caixa, Santander, Inter, C6, Mercado Pago, PicPay) e os que você mapear.
-`id`, `banco`, `tipo_conta` (`conta`, `cartao`), `formato`, `mapeamento` (JSON: coluna ou caminho XML de data, descrição, valor, sinal, identificador), `separador`, `formato_data`, `formato_decimal`, `codificacao`, `de_fabrica`.
-
-### `regras_categoria`
-O que a Tula aprendeu: "descrição contém IFOOD → Restaurantes".
-`id`, `padrao`, `tipo_padrao` (`contem`, `comeca_com`, `regex`), `categoria_id`, `vezes_aplicada`, `criada_por` (`usuario`, `agente`).
+### `planos` e `plano_movimentos`
+`planos`, metas de economia: `id`, `nome`, `valor_alvo_centavos`, `prazo`, `conta_id` (onde o dinheiro fica, opcional), `aporte_mensal_sugerido_centavos`, `estado` (`ativo`, `concluido`, `pausado`).
+`plano_movimentos`: `id`, `plano_id`, `data`, `valor_centavos` (diferente de zero), `lancamento_id`. O guardado é a soma deles; saem, por gatilho, com o plano.
 
 ---
 
@@ -231,7 +244,7 @@ Pedidos do Moductus e das sessões externas. Sem lixeira.
 ## 7. Sistema
 
 ### `config`
-Chave e valor (JSON). Tema, dock (lado, forma, modo), atalhos (sistema, dock, captura e foco), início com o Windows, silêncio (horário, tela cheia e foco), `dia` (fuso, expediente e ciclos do foco; o fuso padrão é o do Windows, ou `America/Sao_Paulo` se ele não informar um conhecido), `cambio` (as cotações do teto de gasto: quanto vale US$ 1 em cada moeda, com a data; nenhuma de fábrica, ADR-0040) e `inicio` (a ordem dos blocos do Início e os que estão escondidos).
+Chave e valor (JSON). Tema, dock (lado, forma, modo), atalhos (sistema, dock, captura, foco e privacidade), início com o Windows, silêncio (horário, tela cheia e foco), `dia` (fuso, expediente e ciclos do foco; o fuso padrão é o do Windows, ou `America/Sao_Paulo` se ele não informar um conhecido), `cambio` (as cotações do teto de gasto: quanto vale US$ 1 em cada moeda, com a data; nenhuma de fábrica, ADR-0040), `inicio` (a ordem dos blocos do Início e os que estão escondidos) e `privacidade` (se o modo privacidade está ligado; só deste PC).
 
 ### `conexoes`
 Tem lixeira. Migração `004-sessoes-dev`.
@@ -262,7 +275,7 @@ Controle deste PC, sem lixeira. Migração `010-agendador-disparos`. Até onde o
 
 | Vai em "só configurações" | Vai só em "configurações e dados" | Nunca vai |
 |---|---|---|
-| `config`, `agentes`, `provedores` (sem credencial), `conexoes` (sem credencial e sem estado), `notificacoes_preferencias`, `regras_permissao` (as que ainda valem), `perfis_importacao`, `regras_categoria`, `categorias`, `listas`, `etiquetas`, `rotinas`, `calendarios`, `pastas_autorizadas` (como sugestão, reconfirmada no PC novo) | Todas as demais tabelas de dados, entre elas `execucoes`, `chamadas_ferramenta`, `aprovacoes`, `conversas`, `mensagens`, `projetos`, `sessoes_ia`, `eventos_sessao`, `uso_ia`, `github_itens`, `notificacoes`, `onboarding`, `tarefas`, `tarefa_etiquetas`, `lembretes`, `eventos`, `sessoes_foco` e `notas` | Credenciais, `transcript_caminho` e a posição da leitura dele (`transcript_lido_bytes`), `uso_ia_mensagens`, `agendador_disparos`, `rotinas_registro`, `vigias_marcas`, caminhos absolutos que não existem no PC novo, `operacoes_arquivo`, o que está na lixeira |
+| `config`, `agentes`, `provedores` (sem credencial), `conexoes` (sem credencial e sem estado), `notificacoes_preferencias`, `regras_permissao` (as que ainda valem), `perfis_importacao`, `regras_categoria`, `categorias`, `listas`, `etiquetas`, `rotinas`, `calendarios`, `pastas_autorizadas` (como sugestão, reconfirmada no PC novo) | Todas as demais tabelas de dados, entre elas `execucoes`, `chamadas_ferramenta`, `aprovacoes`, `conversas`, `mensagens`, `projetos`, `sessoes_ia`, `eventos_sessao`, `uso_ia`, `github_itens`, `notificacoes`, `onboarding`, `tarefas`, `tarefa_etiquetas`, `lembretes`, `eventos`, `sessoes_foco`, `notas`, `contas`, `lancamentos`, `faturas`, `importacoes`, `importacao_lapides`, `orcamentos`, `recorrencias`, `dividas`, `planos` e `plano_movimentos` | Credenciais, `transcript_caminho` e a posição da leitura dele (`transcript_lido_bytes`), `uso_ia_mensagens`, `agendador_disparos`, `rotinas_registro`, `vigias_marcas`, a chave `privacidade` de `config`, caminhos absolutos que não existem no PC novo, `operacoes_arquivo`, o que está na lixeira |
 
 A marcação de cada tabela mora em `servico/src/outro-pc/tabelas.ts`, e um teste reprova tabela nova sem marcação (na dúvida, é dado). O que "só configurações" tira, além das tabelas de dado:
 

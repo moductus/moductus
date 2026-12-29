@@ -1,4 +1,4 @@
-import type { Lista } from "@moductus/contrato";
+import type { Categoria, Conta, Lista, OrcamentoDoGasto } from "@moductus/contrato";
 import type { EstadoConexao } from "@moductus/contrato/cliente";
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from "react";
@@ -7,18 +7,25 @@ import { Atalho } from "../../componentes/Atalho.tsx";
 import { Botao } from "../../componentes/Botao.tsx";
 import { textoDoAtalho } from "../../componentes/CampoAtalho.tsx";
 import { Icone } from "../../componentes/Icone.tsx";
+import { usePrivacidade } from "../../componentes/privacidade.ts";
+import { TextoSensivel } from "../../componentes/TextoSensivel.tsx";
+import { Valor } from "../../componentes/Valor.tsx";
 import { useServico } from "../../nativo/eventos.ts";
+import { atalhoQueVale } from "../../servico/atalhos.ts";
 import { servico, useCanal } from "../../servico/conexao.ts";
 import {
   alternativasPara,
+  avisoDoGastoNaJanela,
   camposDoTipo,
   ehLancavel,
   exemploDoCampo,
   formatarCampo,
   hojeNoFuso,
   lancado,
+  mesPorExtenso,
   NOME_DO_TIPO,
   quemEntendeu,
+  valorImplicito,
   type CampoEditavel,
   type CampoMostrado,
   type Contexto,
@@ -52,6 +59,43 @@ function useListas(canal: EstadoConexao): Lista[] {
 }
 
 /**
+ * As contas ativas e as categorias de gasto (não arquivadas), para os campos Conta e Categoria do
+ * gasto; voltam a ser lidas quando o dinheiro muda nelas.
+ */
+function useFinancas(canal: EstadoConexao): Pick<Contexto, "contas" | "categorias"> {
+  const [contas, setContas] = useState<Conta[]>([]);
+  const [categorias, setCategorias] = useState<Categoria[]>([]);
+  const [versao, setVersao] = useState(0);
+  useEffect(
+    () =>
+      servico.ouvir("financas.mudou", (m) => {
+        if (m.partes.includes("contas") || m.partes.includes("categorias")) setVersao((v) => v + 1);
+      }),
+    [],
+  );
+  useEffect(() => {
+    if (canal !== "conectado") return;
+    let vivo = true;
+    servico
+      .pedir("financas.contas", {})
+      .then((lidas) => {
+        if (vivo) setContas(lidas);
+      })
+      .catch(() => undefined);
+    servico
+      .pedir("financas.categorias")
+      .then((lidas) => {
+        if (vivo) setCategorias(lidas.filter((c) => c.tipo === "gasto" && !c.arquivada));
+      })
+      .catch(() => undefined);
+    return () => {
+      vivo = false;
+    };
+  }, [canal, versao]);
+  return { contas, categorias };
+}
+
+/**
  * Captura rápida (Captura.dc.html; PRODUCT.md §3): a frase, o "entendeu como" com os campos, o "Na
  * verdade é" e o Lançar. Enter lança, Tab corrige um campo, Esc fecha, e o lançado dá para desfazer
  * por 10 s. A janela tem a altura do cartão: cresce quando a prévia chega.
@@ -60,14 +104,17 @@ export function Captura() {
   const canal = useCanal(useServico({ silencioso: true }));
   const { estado: config } = useConfig();
   const listas = useListas(canal);
+  const { contas, categorias } = useFinancas(canal);
   const fuso = config?.config.dia.fuso ?? null;
   const hoje = hojeNoFuso(new Date(), fuso);
   const contexto = useMemo<Contexto>(
-    () => ({ hoje, listas: listas.filter((l) => !l.arquivada) }),
-    [hoje, listas],
+    () => ({ hoje, listas: listas.filter((l) => !l.arquivada), contas, categorias }),
+    [hoje, listas, contas, categorias],
   );
   const c = useCaptura(canal, contexto);
-  const atalho = textoDoAtalho(config?.config.atalhos.captura ?? "Ctrl+Alt+Space");
+  // A combinação recusada pelo Windows não aparece; até a configuração chegar, vale a padrão.
+  const atalhoDaCaptura = config ? atalhoQueVale(config, "captura") : undefined;
+  const atalho = textoDoAtalho(atalhoDaCaptura ?? "Ctrl+Alt+Space");
 
   const janela = useRef<HTMLDivElement>(null);
   const frase = useRef<HTMLInputElement>(null);
@@ -76,7 +123,11 @@ export function Captura() {
   const lancavel = c.tipo !== null && ehLancavel(c.tipo);
   const alternativas = c.previa && c.tipo ? alternativasPara(c.previa, c.tipo) : [];
   const errosCampos = Object.values(c.errosCampos);
-  const pronto = c.atual && lancavel && errosCampos.length === 0 && !c.lancando;
+  // O gasto sem conta ou sem valor ainda não se lança: o aviso da prévia diz o que falta.
+  const faltaNoGasto =
+    c.tipo === "gasto" && c.campos !== null && (c.campos.contaId === null || c.campos.valorCentavos === null);
+  const pronto = c.atual && lancavel && !faltaNoGasto && errosCampos.length === 0 && !c.lancando;
+  const mascarado = usePrivacidade();
 
   // A parada 4 do tour: a frase de exemplo já entendida, só para ver; nada se lança.
   const tour = useTour();
@@ -161,7 +212,13 @@ export function Captura() {
   };
 
   // O aviso do tipo (gasto, memória, lembrete que vira tarefa) vale para o tipo que o serviço deu.
-  const aviso = c.previa && c.tipo === c.previa.tipo ? c.previa.aviso : null;
+  // O do gasto segue os campos como estão, com o Tab que só esta janela tem.
+  const aviso =
+    !c.previa || c.tipo !== c.previa.tipo
+      ? null
+      : c.tipo === "gasto" && c.campos
+        ? avisoDoGastoNaJanela(c.previa, c.campos, contexto, mascarado)
+        : c.previa.aviso;
   // O que o leitor de tela ouve quando muda: a região fica sempre montada, para o anúncio sair.
   const anuncio =
     c.previa && c.tipo
@@ -192,7 +249,7 @@ export function Captura() {
               value={c.texto}
               onChange={(e) => c.mudarTexto(e.target.value)}
             />
-            <Atalho teclas={atalho} />
+            {atalho && <Atalho teclas={atalho} />}
           </div>
 
           {c.previa && c.tipo && c.campos && (
@@ -202,6 +259,7 @@ export function Captura() {
                 <span className="captura-tipo">{NOME_DO_TIPO[c.tipo]}</span>
               </p>
               <Campos estado={c} contexto={contexto} />
+              {c.tipo === "gasto" && c.orcamento && <LinhaDoOrcamento orcamento={c.orcamento} />}
               {c.erro ? (
                 <p className="captura-linha captura-linha--erro" role="alert">
                   {c.erro}
@@ -295,16 +353,47 @@ export function Captura() {
         </form>
       </main>
       {naParada && (
-        <BolhaTour
-          parada={4}
-          ir={tour.ir}
-          atalho={config?.config.atalhos.captura}
-          className="captura-bolha-tour"
-        />
+        <BolhaTour parada={4} ir={tour.ir} atalho={atalhoDaCaptura} className="captura-bolha-tour" />
       )}
     </div>
   );
 }
+
+/**
+ * A linha do orçamento do gasto, do quadro `Captura`: "Outubro fica em R$ 1.285 de R$ 1.980 ·
+ * Mercado chega a 93% do orçamento". Os valores passam pela máscara do modo privacidade.
+ */
+function LinhaDoOrcamento({ orcamento: o }: { orcamento: OrcamentoDoGasto }) {
+  return (
+    <p className="captura-linha">
+      {mesPorExtenso(o.mes)} fica em <Valor centavos={o.gastoCentavos} semCentavos /> de{" "}
+      <Valor centavos={o.limiteCentavos} semCentavos />
+      {o.categoria && ` · ${o.categoria.nome} chega a ${o.categoria.percentual}% do orçamento`}
+    </p>
+  );
+}
+
+/** Os campos que se escolhem numa lista suspensa, com o que vale o vazio e o id que sumiu. */
+const LISTAS_DO_CAMPO: Partial<
+  Record<
+    CampoEditavel,
+    {
+      campo: "listaId" | "contaId" | "categoriaId";
+      vazio: string;
+      outra: string;
+      opcoes: (contexto: Contexto) => readonly { id: string; nome: string }[];
+    }
+  >
+> = {
+  listaId: { campo: "listaId", vazio: "Entrada", outra: "Outra lista", opcoes: (x) => x.listas },
+  contaId: { campo: "contaId", vazio: "Escolha a conta", outra: "Outra conta", opcoes: (x) => x.contas },
+  categoriaId: {
+    campo: "categoriaId",
+    vazio: "Sem categoria",
+    outra: "Outra categoria",
+    opcoes: (x) => x.categorias,
+  },
+};
 
 /** Os campos da prévia: Tab entra em cada um, e o que se digita corrige o que vai no Enter. */
 function Campos({ estado: c, contexto }: { estado: EstadoCaptura; contexto: Contexto }) {
@@ -312,10 +401,11 @@ function Campos({ estado: c, contexto }: { estado: EstadoCaptura; contexto: Cont
   if (!c.tipo || !c.previa) return null;
   // Pela prévia, não pelo corrigido: apagar o lembrete no campo não some com o campo.
   const mostrados = camposDoTipo(c.tipo, c.previa.campos);
-  // Com poucos campos, o título ocupa o que sobra da linha de quatro.
-  const larguraTitulo = mostrados.length < 4 ? 5 - mostrados.length : 1;
+  // Com poucos campos, o título ocupa o que sobra da linha de quatro; no gasto, a descrição fica na
+  // linha de baixo, inteira, debaixo de valor, categoria, conta e data.
+  const larguraTitulo = c.tipo === "gasto" ? 4 : mostrados.length < 4 ? 5 - mostrados.length : 1;
   return (
-    <div className="captura-campos">
+    <div className={c.tipo === "gasto" ? "captura-campos captura-campos--gasto" : "captura-campos"}>
       {mostrados.map((m) => (
         <Campo
           key={m.campo}
@@ -345,10 +435,11 @@ function Campo({
 }) {
   const { campo, rotulo, editavel } = mostrado;
   const tipo = c.tipo!;
+  const mascarado = usePrivacidade();
   const classe = `captura-campo captura-campo--${largura}`;
   const mono = campo === "valorCentavos" || campo === "hora";
   const classeValor = mono ? "captura-campo-valor captura-campo-valor--mono" : "captura-campo-valor";
-  const daPrevia = formatarCampo(campo, c.previa!.campos, contexto);
+  const daPrevia = formatarCampo(campo, c.previa!.campos, contexto) || valorImplicito(campo, tipo, contexto);
 
   if (!editavel) {
     return (
@@ -362,8 +453,41 @@ function Campo({
   const editado = campo as CampoEditavel;
   const erro = c.errosCampos[editado];
 
-  if (editado === "listaId") {
-    const valor = c.edicoes.listaId ?? c.previa!.campos.listaId ?? "";
+  // Com o modo privacidade, o valor do gasto aparece mascarado e não se edita: o que se digitasse
+  // ficaria à vista.
+  if (editado === "valorCentavos" && mascarado) {
+    return (
+      <div className={classe}>
+        <span className="captura-campo-rotulo">{rotulo}</span>
+        {c.campos!.valorCentavos === null ? (
+          <span className={classeValor}>—</span>
+        ) : (
+          <Valor centavos={c.campos!.valorCentavos} className={classeValor} />
+        )}
+      </div>
+    );
+  }
+
+  // Com o modo privacidade, a conta aparece mascarada e não se escolhe: a lista aberta mostraria os
+  // nomes das contas (ADR-0047). A conta se diz na frase.
+  if (editado === "contaId" && mascarado) {
+    const conta = formatarCampo(campo, c.campos!, contexto);
+    return (
+      <div className={classe}>
+        <span className="captura-campo-rotulo">{rotulo}</span>
+        {conta === "" ? (
+          <span className={classeValor}>—</span>
+        ) : (
+          <TextoSensivel className={classeValor}>{conta}</TextoSensivel>
+        )}
+      </div>
+    );
+  }
+
+  const lista = LISTAS_DO_CAMPO[editado];
+  if (lista) {
+    const opcoes = lista.opcoes(contexto);
+    const valor = c.edicoes[editado] ?? c.previa!.campos[lista.campo] ?? "";
     return (
       <div className={classe}>
         <label className="captura-campo-rotulo" htmlFor={id}>
@@ -374,16 +498,16 @@ function Campo({
             id={id}
             className={classeValor}
             value={valor}
-            onChange={(e) => c.editar("listaId", e.target.value)}
+            onChange={(e) => c.editar(editado, e.target.value)}
           >
-            <option value="">Entrada</option>
-            {contexto.listas.map((l) => (
-              <option key={l.id} value={l.id}>
-                {l.nome}
+            <option value="">{lista.vazio}</option>
+            {opcoes.map((o) => (
+              <option key={o.id} value={o.id}>
+                {o.nome}
               </option>
             ))}
-            {valor !== "" && !contexto.listas.some((l) => l.id === valor) && (
-              <option value={valor}>Outra lista</option>
+            {valor !== "" && !opcoes.some((o) => o.id === valor) && (
+              <option value={valor}>{lista.outra}</option>
             )}
           </select>
           <Icone nome="abrirLista" tamanho={12} />

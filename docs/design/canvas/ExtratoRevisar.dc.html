@@ -19,13 +19,13 @@ input::placeholder,textarea::placeholder{color:inherit;opacity:0.7}
 @keyframes corre{0%{transform:translateX(-100%)}100%{transform:translateX(250%)}}
 </style>
 </helmet>
-<div style="width: 1440px; height: 900px; position: relative; overflow: hidden; background: {{t.paredeFundo}}; font-family: {{t.fonte}}; color: {{t.texto}}; font-size: 13px; line-height: 1.45">
+<div style="width: 2440px; height: 900px; position: relative; overflow: hidden; background: {{t.paredeFundo}}; font-family: {{t.fonte}}; color: {{t.texto}}; font-size: 13px; line-height: 1.45">
 <sc-if value="{{t.vidro}}" hint-placeholder-val="{{ false }}">
 <div style="position: absolute; left: -120px; top: 80px; width: 720px; height: 720px; border-radius: 360px; background: #2C3A5C"></div>
 <div style="position: absolute; left: 520px; top: -260px; width: 640px; height: 640px; border-radius: 320px; background: #3A2F52"></div>
 <div style="position: absolute; right: -160px; bottom: -220px; width: 760px; height: 760px; border-radius: 380px; background: #1F3B44"></div>
 </sc-if>
-<div style="position: absolute; inset: 20px; display: flex; flex-direction: column; background: {{t.janela}}; backdrop-filter: {{t.desfoque}}; border: 1px solid {{t.borda}}; border-radius: {{t.raioJanela}}; overflow: hidden; box-shadow: {{t.sombra}}">
+<div style="position: absolute; left: 0; top: 0; width: 1440px; height: 900px"><div style="position: absolute; inset: 20px; display: flex; flex-direction: column; background: {{t.janela}}; backdrop-filter: {{t.desfoque}}; border: 1px solid {{t.borda}}; border-radius: {{t.raioJanela}}; overflow: hidden; box-shadow: {{t.sombra}}">
 <div style="height: 40px; flex: none; display: flex; align-items: center; justify-content: space-between; padding: 0 8px 0 16px; border-bottom: 1px solid {{t.borda}}">
 <div style="display: flex; align-items: center; gap: 10px; font-size: 12px; color: {{t.texto3}}"><div style="width: 16px; height: 16px; position: relative; font-size: 16px; color: {{t.destaque}}; flex: none"><div style="position: absolute; left: 0.24em; top: 0.04em; bottom: 0.04em; width: 0.15em; border-radius: 0.075em; background: currentColor"></div><div style="position: absolute; left: 0.5em; top: 0.08em; width: 0.32em; height: 0.32em; border-radius: 0.16em; background: currentColor"></div></div><span>Moductus</span></div>
 <div style="display: flex; gap: 2px; color: {{t.texto3}}">
@@ -49,48 +49,90 @@ input::placeholder,textarea::placeholder{color:inherit;opacity:0.7}
 </a>
 </sc-for>
 </nav>
-<main style="flex: 1; min-width: 0; box-sizing: border-box; display: flex; flex-direction: column; overflow: hidden; padding: 26px 32px; gap: 18px">
+<main style="flex: 1; min-width: 0; box-sizing: border-box; display: flex; flex-direction: column; overflow: hidden; padding: 26px 32px; gap: 16px">
 <div style="display: flex; align-items: flex-end; justify-content: space-between; gap: 16px"><div style="display: flex; flex-direction: column; gap: 4px"><span style="{{s.rot}}">Finanças · importar extrato</span><h1 style="{{s.h1}}">Revisar antes de lançar</h1></div><div style="display: flex; gap: 8px; align-items: center"><div style="display: flex; align-items: center; gap: 8px">
 <sc-for list="{{etapas}}" as="e" hint-placeholder-count="4"><span style="{{e.bola}}">{{e.num}}</span><span style="{{e.texto}}">{{e.nome}}</span><span style="{{e.traco}}"></span></sc-for>
 </div></div></div>
 <div style="display: flex; gap: 8px; flex-wrap: wrap">
-<span style="{{s.codigo}}; padding: 4px 8px">Nubank · OFX 1.02</span><span style="{{s.codigo}}; padding: 4px 8px">1 a 30 de setembro</span><span style="{{s.codigo}}; padding: 4px 8px">84 lançamentos</span><span style="{{dup}}">3 já existiam e ficam de fora</span>
+<span style="{{s.codigo}}; padding: 4px 8px">Nubank · OFX 1.02</span><span style="{{s.codigo}}; padding: 4px 8px">1 a 30 de setembro</span><span style="{{s.codigo}}; padding: 4px 8px">84 lançamentos</span><span style="{{dup}}">3 já existiam e ficam de fora</span><span style="{{dupAviso}}">2 possíveis repetidos, desmarcados</span>
 </div>
 <div style="display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 20px; align-items: start">
+<div style="display: flex; flex-direction: column; gap: 12px">
 <div style="border: 1px solid {{t.borda}}; border-radius: {{t.raioCartao}}; overflow: hidden">
-<div style="display: grid; grid-template-columns: 70px minmax(0, 1fr) 170px 110px; padding: 0 12px; height: 34px; align-items: center; background: {{t.elevada}}; border-bottom: 1px solid {{t.borda}}; {{s.rot}}"><span>Data</span><span>Descrição</span><span>Categoria</span><span style="text-align: right">Valor</span></div>
+<div style="display: grid; grid-template-columns: 70px minmax(0, 1fr) 170px 110px; padding: 0 12px; height: 32px; align-items: center; background: {{t.elevada}}; border-bottom: 1px solid {{t.borda}}; {{s.rot}}"><span>Data</span><span>Descrição</span><span>Categoria</span><span style="text-align: right">Valor</span></div>
 <sc-for list="{{lancs}}" as="l" hint-placeholder-count="8">
-<div style="display: grid; grid-template-columns: 70px minmax(0, 1fr) 170px 110px; padding: 0 12px; min-height: 46px; align-items: center; border-bottom: 1px solid {{t.borda}}">
+<div style="display: grid; grid-template-columns: 70px minmax(0, 1fr) 170px 110px; padding: 0 12px; min-height: 44px; align-items: center; border-bottom: 1px solid {{t.borda}}">
 <span style="{{s.meta}}">{{l.data}}</span>
-<div style="min-width: 0; display: flex; flex-direction: column; padding: 6px 8px 6px 0"><span style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{l.nome}}</span><span style="{{l.notaEstilo}}">{{l.nota}}</span></div>
+<div style="min-width: 0; display: flex; flex-direction: column; padding: 5px 8px 5px 0"><span style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{l.nome}}</span><span style="{{l.notaEstilo}}">{{l.nota}}</span></div>
 <span style="{{l.cat}}">{{l.categoria}}</span>
 <span style="{{l.valorEstilo}}">{{l.valor}}</span>
 </div>
 </sc-for>
-<div style="padding: 10px 12px; {{s.rot}}">+ 73 lançamentos</div>
+<div style="padding: 8px 12px; {{s.rot}}">+ 71 lançamentos</div>
+</div>
+<section aria-label="Possíveis repetidos" style="border: 1px solid {{t.borda}}; border-radius: {{t.raioCartao}}; overflow: hidden">
+<div style="display: flex; align-items: baseline; gap: 10px; padding: 9px 12px; background: {{t.elevada}}; border-bottom: 1px solid {{t.borda}}"><span style="font-weight: 600">2 possíveis repetidos</span><span style="{{s.rot}}">desmarcados: ficam de fora se você não marcar</span></div>
+<sc-for list="{{rep}}" as="r" hint-placeholder-count="2">
+<label style="display: grid; grid-template-columns: 26px 70px minmax(0, 1fr) 110px; padding: 0 12px; min-height: 48px; align-items: center; border-bottom: 1px solid {{t.borda}}; cursor: pointer">
+<span style="{{cxOff}}"></span>
+<span style="{{s.meta}}">{{r.data}}</span>
+<span style="min-width: 0; display: flex; flex-direction: column; padding: 5px 8px 5px 0"><span style="font-family: {{t.mono}}; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{r.nome}}</span><span style="font-size: 11px; color: {{t.texto3}}; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{r.igual}}</span></span>
+<span style="text-align: right; font-family: {{t.mono}}; font-size: 12px; color: {{t.texto2}}">{{r.valor}}</span>
+</label>
+</sc-for>
+</section>
 </div>
 <div style="display: flex; flex-direction: column; gap: 14px">
 <div style="{{s.elevada}}; display: flex; flex-direction: column; gap: 10px">
 <div style="display: flex; justify-content: space-between"><span>Entradas</span><span style="{{s.num}}">R$ 4.860,00</span></div>
 <div style="display: flex; justify-content: space-between"><span>Saídas</span><span style="{{s.num}}">R$ 3.214,77</span></div>
 <div style="display: flex; justify-content: space-between; padding-top: 8px; border-top: 1px solid {{t.borda}}"><span style="font-weight: 600">Sobra do mês</span><span style="font-family: {{t.mono}}; font-weight: 600">R$ 1.645,23</span></div>
+<span style="{{s.rot}}">Só com o que está marcado.</span>
 </div>
 <div style="{{s.cartao}}; display: flex; flex-direction: column; gap: 10px">
 <div style="display: flex; align-items: center; gap: 8px"><span style="flex: none; width: 24px; height: 24px; display: flex"><dc-import name="Personagem" agente="tula" estado="descansando" modo="cabeca" tamanho="{{ 24 }}" hint-size="24px,24px"></dc-import></span><span style="font-weight: 600; color: {{ag.tula}}">Tula</span></div>
-<span style="text-wrap: pretty">Categorizei 79 sozinha. Faltam 2 que eu não reconheci, marcadas na lista.</span>
+<span style="text-wrap: pretty">Categorizei 77 sozinha. Faltam 2 que eu não reconheci, marcadas na lista.</span>
 <div style="display: flex; align-items: flex-start; gap: 10px"><span style="{{cxOn}}"></span><span style="font-size: 12px; color: {{t.texto2}}">Daqui em diante, "MERCADO BOM PRECO" é sempre Mercado.</span></div>
 </div>
 </div>
 </div>
 <div style="flex: 1"></div>
-<div style="display: flex; gap: 8px; justify-content: flex-end; padding-top: 12px; border-top: 1px solid {{t.borda}}"><button style="{{s.btnG}}">Cancelar</button><button style="{{s.btn}}">Voltar</button><button style="{{s.btnPri}}">Lançar 81 lançamentos</button></div>
+<div style="display: flex; gap: 8px; justify-content: flex-end; padding-top: 12px; border-top: 1px solid {{t.borda}}"><button style="{{s.btnG}}">Cancelar</button><button style="{{s.btn}}">Voltar</button><button style="{{s.btnPri}}">Lançar 79 lançamentos</button></div>
 
 </main>
 </div>
 </div>
+</div><div style="position: absolute; left: 1480px; top: 40px; width: 440px; display: flex; flex-direction: column; gap: 12px"><div style="display: flex; flex-direction: column; gap: 2px; padding: 0 4px; min-height: 52px; box-sizing: border-box"><span style="font-size: 13px; font-weight: 600">Um possível repetido, aberto</span><span style="font-size: 12px; color: {{t.texto2}}; text-wrap: pretty">Clicar na linha mostra os dois lado a lado. Marcar a caixa é o mesmo que "Lançar também".</span></div><aside aria-label="Possível repetido" style="width: 440px; height: 520px; background: {{t.janela}}; backdrop-filter: {{t.desfoque}}; border: 1px solid {{t.bordaForte}}; border-radius: {{t.raioJanela}}; box-shadow: {{t.sombra}}; padding: 20px 24px; box-sizing: border-box; display: flex; flex-direction: column; gap: 12px; overflow: hidden"><div style="display: flex; align-items: center; gap: 8px; min-height: 26px"><span style="flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; {{s.rot}}">Revisar · possível repetido</span><button aria-label="Fechar o detalhe" style="{{s.btnG}}; height: 26px"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button></div>
+<span style="font-size: 12px; color: {{t.texto2}}; text-wrap: pretty">Mesmo valor, na mesma conta, com 1 dia de diferença. Pode ser o mesmo gasto ou dois iguais.</span>
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px">
+<section aria-label="Do extrato" style="{{s.cartao}}; padding: 12px; display: flex; flex-direction: column; gap: 4px; min-width: 0"><span style="{{s.rot}}">Do extrato</span><span style="font-family: {{t.mono}}; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">POSTO AVENIDA</span><span style="{{s.meta}}">qua 16/09 · Nubank</span><span style="font-family: {{t.mono}}; font-size: 17px; letter-spacing: -0.02em">− R$ 180,00</span></section>
+<section aria-label="Já na conta" style="{{s.cartao}}; padding: 12px; display: flex; flex-direction: column; gap: 4px; min-width: 0"><span style="{{s.rot}}">Já na conta</span><span style="font-size: 12px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">Posto Avenida</span><span style="{{s.meta}}">ter 15/09 · Nubank</span><span style="font-family: {{t.mono}}; font-size: 17px; letter-spacing: -0.02em">− R$ 180,00</span><span style="{{s.rot}}">você, pela captura</span></section>
 </div>
+<div role="radiogroup" aria-label="O que fazer com o do extrato" style="display: flex; flex-direction: column; gap: 8px"><sc-for list="{{decide}}" as="v" hint-placeholder-count="2"><button role="radio" aria-checked="{{v.on}}" style="{{v.estilo}}"><span style="{{v.bola}}"></span><span style="display: flex; flex-direction: column; align-items: flex-start; gap: 1px; text-align: left; min-width: 0"><span>{{v.nome}}</span><span style="{{s.rot}}">{{v.nota}}</span></span></button></sc-for></div>
+<span style="{{s.rot}}; text-wrap: pretty">Na dúvida, fica de fora: nada some, e o lançamento da captura continua como está.</span>
+<div style="flex: 1"></div>
+</aside></div><div style="position: absolute; left: 1960px; top: 40px; width: 440px; display: flex; flex-direction: column; gap: 12px"><div style="display: flex; flex-direction: column; gap: 2px; padding: 0 4px; min-height: 52px; box-sizing: border-box"><span style="font-size: 13px; font-weight: 600">Sem modelo para sugerir</span><span style="font-size: 12px; color: {{t.texto2}}; text-wrap: pretty">Sem modelo, a importação não para: o que as regras não reconhecem entra sem categoria, marcado.</span></div><aside aria-label="Revisar sem modelo" style="width: 440px; height: 650px; background: {{t.janela}}; backdrop-filter: {{t.desfoque}}; border: 1px solid {{t.bordaForte}}; border-radius: {{t.raioJanela}}; box-shadow: {{t.sombra}}; padding: 20px 24px; box-sizing: border-box; display: flex; flex-direction: column; gap: 12px; overflow: hidden"><div style="display: flex; align-items: center; gap: 8px; min-height: 26px"><span style="flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; {{s.rot}}">Importar extrato · revisar</span><button aria-label="Fechar o detalhe" style="{{s.btnG}}; height: 26px"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button></div>
+<div style="{{s.elevada}}; display: flex; flex-direction: column; gap: 10px">
+<div style="display: flex; gap: 10px; align-items: flex-start"><span style="flex: none; width: 24px; height: 24px; display: flex"><dc-import name="Personagem" agente="tula" estado="dormindo" modo="cabeca" tamanho="{{ 24 }}" hint-size="24px,24px"></dc-import></span><div style="display: flex; flex-direction: column; gap: 2px; padding-top: 2px; min-width: 0"><span style="display: flex; gap: 6px; align-items: baseline"><span style="font-size: 12px; font-weight: 600; color: {{ag.tula}}">Tula</span><span style="{{s.rot}}">sem modelo</span></span><span style="color: {{t.texto2}}; text-wrap: pretty">Estou sem modelo agora: as 12 que nenhuma regra reconheceu entram sem categoria. O resto entra igual.</span></div></div>
+<span style="{{s.rot}}; text-wrap: pretty; padding-left: 34px">As regras e os lançamentos iguais de antes continuam valendo: 67 de 79 já têm categoria.</span>
+</div>
+<div style="border: 1px solid {{t.borda}}; border-radius: {{t.raioCartao}}; overflow: hidden">
+<sc-for list="{{lancsSM}}" as="l" hint-placeholder-count="5">
+<div style="display: grid; grid-template-columns: 50px minmax(0, 1fr) 112px 76px; gap: 6px; padding: 0 10px; min-height: 44px; align-items: center; border-bottom: 1px solid {{t.borda}}">
+<span style="{{s.meta}}">{{l.data}}</span>
+<div style="min-width: 0; display: flex; flex-direction: column"><span style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 12px">{{l.nome}}</span><span style="{{l.notaEstilo}}">{{l.nota}}</span></div>
+<span style="{{l.cat}}">{{l.categoria}}</span>
+<span style="{{l.valorEstilo}}">{{l.valor}}</span>
+</div>
+</sc-for>
+<div style="padding: 8px 10px; {{s.rot}}">+ 10 sem categoria e 67 com categoria</div>
+</div>
+<span style="{{s.rot}}; text-wrap: pretty">Quando o modelo voltar, a Tula sugere para os sem categoria em Lançamentos, sem mexer no que você já escolheu.</span>
+<div style="flex: 1"></div>
+<div style="display: flex; gap: 8px; justify-content: flex-end; padding-top: 10px; border-top: 1px solid {{t.borda}}"><button style="{{s.btn}}">Ver modelos</button><button style="{{s.btnPri}}">Lançar 79 lançamentos</button></div>
+</aside></div></div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"tema": {"editor": "enum", "options": ["Grafite", "Papel", "Vidro"], "default": "Papel"}, "$preview": {"width": 1440, "height": 900}}'>
+<script type="text/x-dc" data-dc-script data-props='{"tema": {"editor": "enum", "options": ["Grafite", "Papel", "Vidro"], "default": "Papel"}, "$preview": {"width": 2440, "height": 900}}'>
 class Component extends DCLogic {
   renderVals() {
     var TEMA_PADRAO = 'Papel';
@@ -192,7 +234,14 @@ var ETAPA = 4;
     });
 
     var catOk = function (falta) { return 'justify-self: start; font-size: 12px; padding: 3px 9px; border-radius: 10px; white-space: nowrap; ' + (falta ? 'border: 1px dashed ' + t.aviso + '; color: ' + t.aviso + ';' : 'background: ' + t.chip + '; color: ' + t.texto2 + ';'); };
-    var lancs = [
+    var L = function (lista) { return lista.map(function (l) {
+      return Object.assign({}, l, {
+        cat: catOk(!!l.falta),
+        notaEstilo: 'font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; ' + (l.falta ? 'color: ' + t.aviso + ';' : 'color: ' + t.texto3 + '; font-family: ' + (l.nota === l.nota.toUpperCase() ? t.mono : 'inherit') + ';'),
+        valorEstilo: 'text-align: right; font-family: ' + t.mono + '; font-size: 12px; color: ' + (l.entrada ? t.sucesso : l.neutro ? t.texto3 : t.texto) + ';'
+      }); }); };
+
+    var lancs = L([
       { data: '01/09', nome: 'Salário', nota: 'PIX RECEBIDO SALARIO', categoria: 'Renda', valor: '+ 4.860,00', entrada: true },
       { data: '02/09', nome: 'Mercado Bom Preço', nota: 'COMPRA CARTAO MERCADO BOM PRECO', categoria: 'Casa › Mercado', valor: '− 132,18' },
       { data: '03/09', nome: 'Internet', nota: 'recorrente · todo dia 3', categoria: 'Casa › Contas', valor: '− 99,90' },
@@ -200,15 +249,25 @@ var ETAPA = 4;
       { data: '07/09', nome: 'Para a poupança', nota: 'transferência entre suas contas, não é gasto', categoria: 'Transferência', valor: '− 500,00', neutro: true },
       { data: '09/09', nome: 'PAG*JOSEFA ARTES', nota: 'não reconheci', categoria: 'Escolher', valor: '− 64,00', falta: true },
       { data: '12/09', nome: 'Farmácia Centro', nota: 'COMPRA CARTAO FARMACIA CENTRO', categoria: 'Saúde', valor: '− 41,00' },
-      { data: '14/09', nome: 'EBANX*SERVICO', nota: 'não reconheci', categoria: 'Escolher', valor: '− 29,90', falta: true }
-    ].map(function (l) {
-      return Object.assign({}, l, {
-        cat: catOk(!!l.falta),
-        notaEstilo: 'font-size: 11px; ' + (l.falta ? 'color: ' + t.aviso + ';' : 'color: ' + t.texto3 + '; font-family: ' + (l.nota === l.nota.toUpperCase() ? t.mono : 'inherit') + ';'),
-        valorEstilo: 'text-align: right; font-family: ' + t.mono + '; font-size: 12px; color: ' + (l.entrada ? t.sucesso : l.neutro ? t.texto3 : t.texto) + ';'
-      });
-    });
-    return R({ etapas: etapas, lancs: lancs, dup: pill(t.texto3) + ' padding: 4px 9px;', cxOn: marcada() });
+      { data: '14/09', nome: 'PAG*LOJA DIGITAL', nota: 'não reconheci', categoria: 'Escolher', valor: '− 29,90', falta: true }
+    ]);
+    var rep = [
+      { data: '16/09', nome: 'POSTO AVENIDA', igual: 'parecido com Posto Avenida, ter 15/09, você pela captura', valor: '− 180,00' },
+      { data: '22/09', nome: 'PIX ENVIADO J SILVA', igual: 'parecido com Pix para J. Silva, seg 21/09, você', valor: '− 50,00' }
+    ];
+    var lancsSM = L([
+      { data: '09/09', nome: 'PAG*JOSEFA ARTES', nota: 'nenhuma regra', categoria: 'sem categoria', valor: '− 64,00', falta: true },
+      { data: '14/09', nome: 'PAG*LOJA DIGITAL', nota: 'nenhuma regra', categoria: 'sem categoria', valor: '− 29,90', falta: true },
+      { data: '18/09', nome: 'PADARIA SAO JOSE', nota: 'nenhuma regra', categoria: 'sem categoria', valor: '− 18,50', falta: true },
+      { data: '02/09', nome: 'Mercado Bom Preço', nota: 'pela regra', categoria: 'Casa › Mercado', valor: '− 132,18' },
+      { data: '12/09', nome: 'Farmácia Centro', nota: 'igual a agosto', categoria: 'Saúde', valor: '− 41,00' }
+    ]);
+    var decide = [['Deixar de fora', 'é o mesmo gasto da captura', true], ['Lançar também', 'são dois gastos de R$ 180,00', false]].map(function (v) {
+      return { nome: v[0], nota: v[1], on: v[2] ? 'true' : 'false', bola: radio(v[2]),
+        estilo: 'display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: ' + t.raioControle + '; font-size: 13px; color: ' + t.texto + '; background: transparent; border: 1px solid ' + (v[2] ? t.destaque : t.bordaForte) + ';' }; });
+    return R({ etapas: etapas, lancs: lancs, rep: rep, lancsSM: lancsSM, decide: decide, dup: pill(t.texto3) + ' padding: 4px 9px;',
+      dupAviso: 'font-size: 11px; padding: 4px 9px; border-radius: 10px; border: 1px dashed ' + t.aviso + '; color: ' + t.aviso + '; white-space: nowrap;',
+      cxOn: marcada(), cxOff: caixa(false) });
   }
 }
 </script>

@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { CONFIG_PADRAO, Manifesto, VERSAO_FORMATO, type Config, type EstadoConfig } from "@moductus/contrato";
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { afterEach, describe, expect, test } from "vitest";
+import { PERFIS_DE_FABRICA } from "../areas/financas/importacao/perfis/index.ts";
 import { abrirBanco } from "../banco/conexao.ts";
 import { vigiarCotacao } from "../cambio/cambio.ts";
 import { RepositorioConfig, ServicoConfig, type AplicadorNativo } from "../config/config.ts";
@@ -50,7 +51,14 @@ function pc(nativo: AplicadorNativo = aceita(), portable = false) {
 const MINHA: Config = {
   tema: "vidro",
   dock: { lado: "direita", modo: "inteligente", forma: "flutuante" },
-  atalhos: { sistema: "Ctrl+Alt+M", dock: "Ctrl+Alt+B", captura: "Ctrl+Shift+Space", foco: "Ctrl+Alt+F" },
+  // O atalho do modo privacidade é preferência e vai junto; o estado do modo, não.
+  atalhos: {
+    sistema: "Ctrl+Alt+M",
+    dock: "Ctrl+Alt+B",
+    captura: "Ctrl+Shift+Space",
+    foco: "Ctrl+Alt+F",
+    privacidade: "Ctrl+Shift+H",
+  },
   autostart: true,
   silencio: { horario: { ligado: true, inicio: "22:00", fim: "07:30" }, telaCheia: true, foco: false },
   dia: {
@@ -61,7 +69,11 @@ const MINHA: Config = {
   cambio: { cotacoes: { EUR: { milionesimos: 920_000, data: "2026-10-16", fonte: "frankfurter" } } },
   // Os blocos do Início são preferência: vão junto para o outro PC.
   inicio: { ordem: ["briefing", "foco", "tarefas", "financas", "dev", "sessoes"], escondidos: ["financas"] },
+  privacidade: { ativo: false },
 };
+
+/** O que vai no arquivo: tudo menos o estado deste PC. */
+const { privacidade: _privacidade, ...MINHA_NO_ARQUIVO } = MINHA;
 
 const manifestoValido = (extra: Partial<Record<string, unknown>> = {}) => ({
   formato: "moductus",
@@ -90,7 +102,11 @@ describe("levar para outro PC: só configurações", () => {
     await casa.config.definir(MINHA);
     const caminho = join(pasta(), "casa-2026-10-08.moductus");
     const r = await casa.outro.exportar({ caminho });
-    expect(r).toEqual({ caminho, bytes: readFileSync(caminho).byteLength, chaves: Object.keys(MINHA) });
+    expect(r).toEqual({
+      caminho,
+      bytes: readFileSync(caminho).byteLength,
+      chaves: Object.keys(MINHA_NO_ARQUIVO),
+    });
     expect(r.bytes).toBeGreaterThan(0);
 
     const aplicados: Aplicacao[] = [];
@@ -122,11 +138,14 @@ describe("levar para outro PC: só configurações", () => {
     const tabelas = [
       "agentes",
       "calendarios",
+      "categorias",
       "conexoes",
       "etiquetas",
       "listas",
       "notificacoes_preferencias",
+      "perfis_importacao",
       "provedores",
+      "regras_categoria",
       "regras_permissao",
       "rotinas",
     ];
@@ -137,7 +156,7 @@ describe("levar para outro PC: só configurações", () => {
     const manifesto = Manifesto.parse(JSON.parse(strFromU8(conteudo["manifesto.json"]!)));
     expect(manifesto).toEqual(manifestoValido({ conteudo: ["config", ...tabelas] }));
     const config = JSON.parse(strFromU8(conteudo["config.json"]!)) as Record<string, unknown>;
-    expect(config).toEqual(MINHA);
+    expect(config).toEqual(MINHA_NO_ARQUIVO);
     expect(Object.keys(config)).not.toContain("portable");
 
     const ler = (tabela: string) =>
@@ -154,6 +173,10 @@ describe("levar para outro PC: só configurações", () => {
     expect(ler("etiquetas")).toEqual([]);
     expect(ler("calendarios").map((c) => c.id)).toEqual(["local"]);
     expect(ler("rotinas").map((r) => r.id)).toEqual(["briefing", "fechamento"]);
+    expect(ler("categorias").map((c) => c.id)).toContain("mercado");
+    expect(ler("regras_categoria")).toEqual([]);
+    // Só os de fábrica, que vão como os agentes de fábrica: o mesmo id em todo PC.
+    expect(ler("perfis_importacao").map((p) => p.id)).toEqual(PERFIS_DE_FABRICA.map((p) => p.id).sort());
     for (const nome of Object.keys(conteudo)) {
       expect(strFromU8(conteudo[nome]!), nome).not.toContain("moductus:");
     }
@@ -235,6 +258,32 @@ describe("levar para outro PC: só configurações", () => {
     });
     expect(substituir.mudancas.map((m) => m.chave)).toEqual(["tema", "dock"]);
     expect(substituir.mudancas[0]).toEqual({ chave: "tema", atual: "papel", novo: CONFIG_PADRAO.tema });
+  });
+
+  test("o modo privacidade é deste PC: não vai no arquivo e o do PC que importa fica como estava", async () => {
+    const casa = pc();
+    await casa.config.definir({ ...MINHA, privacidade: { ativo: true } });
+    const caminho = join(pasta(), "casa.moductus");
+    const r = await casa.outro.exportar({ caminho });
+    expect(r.chaves).not.toContain("privacidade");
+    const conteudo = unzipSync(new Uint8Array(readFileSync(caminho)));
+    const config = JSON.parse(strFromU8(conteudo["config.json"]!)) as Record<string, unknown>;
+    expect(Object.keys(config)).not.toContain("privacidade");
+
+    // O PC do trabalho, em apresentação, não sai do modo ao importar, nem substituindo tudo.
+    const trabalho = pc();
+    await trabalho.config.definir({ privacidade: { ativo: true } });
+    const substituido = await trabalho.outro.importar({ caminho, modo: "substituir" });
+    expect(substituido.config.privacidade).toEqual({ ativo: true });
+    // E um arquivo que traga a chave não liga nem desliga o modo daqui.
+    const comChave = arquivo({
+      "manifesto.json": manifestoValido(),
+      "config.json": { tema: "papel", privacidade: { ativo: false } },
+    });
+    const previa = await trabalho.outro.previa({ caminho: comChave, modo: "juntar" });
+    expect(previa.mudancas.map((m) => m.chave)).toEqual(["tema"]);
+    const juntado = await trabalho.outro.importar({ caminho: comChave, modo: "juntar" });
+    expect(juntado.config.privacidade).toEqual({ ativo: true });
   });
 
   test("portable: o autostart do arquivo fica de fora, o resto entra", async () => {
@@ -333,7 +382,11 @@ describe("levar para outro PC: só configurações", () => {
     expect(estado.config).toEqual({
       ...CONFIG_PADRAO,
       tema: "grafite",
-      atalhos: { ...antigos, foco: CONFIG_PADRAO.atalhos.foco },
+      atalhos: {
+        ...antigos,
+        foco: CONFIG_PADRAO.atalhos.foco,
+        privacidade: CONFIG_PADRAO.atalhos.privacidade,
+      },
     });
   });
 

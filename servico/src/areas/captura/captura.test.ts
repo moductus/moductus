@@ -16,17 +16,25 @@ import { abrirBanco } from "../../banco/conexao.ts";
 import { RepositorioNotificacoes, ServicoNotificacoes } from "../../notificacoes/notificacoes.ts";
 import { RepositorioAgenda, ServicoAgenda } from "../agenda/agenda.ts";
 import { RepositorioTarefasDoDia } from "../agenda/tarefas-do-dia.ts";
+import { RepositorioCategorias, ServicoCategorias } from "../financas/categorias.ts";
+import { RepositorioContas, ServicoContas } from "../financas/contas.ts";
+import { RepositorioLancamentos, ServicoLancamentos } from "../financas/lancamentos.ts";
+import { RepositorioOrcamento, ServicoOrcamento } from "../financas/orcamento.ts";
 import { RepositorioLembretes, ServicoLembretes } from "../lembretes/lembretes.ts";
 import { RepositorioNotas, ServicoNotas } from "../notas/notas.ts";
 import { RepositorioTarefas } from "../tarefas/repositorio.ts";
 import { ServicoTarefas } from "../tarefas/tarefas.ts";
 import {
-  AVISO_GASTO,
+  AVISO_ESCOLHA_A_CONTA,
+  AVISO_GASTO_SEM_CONTAS,
   AVISO_LEMBRETE_VIRA_TAREFA,
   AVISO_MEMORIA,
+  AVISO_OUTRA_MOEDA,
   ErroDaCaptura,
   MENSAGEM_DESFAZER_SUMIU,
   MENSAGEM_EVENTO_SEM_DIA,
+  MENSAGEM_GASTO_SEM_CONTA,
+  MENSAGEM_GASTO_SEM_VALOR,
   MENSAGEM_HORA_SEM_DIA,
   MENSAGEM_JA_DESFEITO,
   MENSAGEM_LEMBRETE_MUDA_O_DIA,
@@ -126,6 +134,21 @@ function montar(opcoes: { interpretar?: Interprete | null } = {}) {
     { mudou: () => {}, calendarios: () => {} },
     { agora },
   );
+  const semAviso = { mudou: () => {} };
+  const contas = new ServicoContas(new RepositorioContas(db), { lerFuso: () => FUSO }, semAviso, { agora });
+  const categorias = new ServicoCategorias(new RepositorioCategorias(db), semAviso, { agora });
+  const lancamentos = new ServicoLancamentos(
+    new RepositorioLancamentos(db),
+    { contas, categorias, lerFuso: () => FUSO },
+    semAviso,
+    { agora },
+  );
+  const orcamento = new ServicoOrcamento(
+    new RepositorioOrcamento(db),
+    { lancamentos, lerFuso: () => FUSO },
+    semAviso,
+    { agora },
+  );
   const missoes = { lembrete: 0 };
   const captura = new ServicoCaptura(
     {
@@ -134,12 +157,26 @@ function montar(opcoes: { interpretar?: Interprete | null } = {}) {
       lembretes,
       agenda,
       notas,
+      financas: { contas, categorias, lancamentos, orcamento },
       interpretar: opcoes.interpretar ?? null,
       pediuLembrete: () => missoes.lembrete++,
     },
     { agora },
   );
-  return { db, captura, tarefas, lembretes, agenda, notas, andar, missoes };
+  return {
+    db,
+    captura,
+    tarefas,
+    lembretes,
+    agenda,
+    notas,
+    contas,
+    categorias,
+    lancamentos,
+    orcamento,
+    andar,
+    missoes,
+  };
 }
 
 type Montado = ReturnType<typeof montar>;
@@ -161,6 +198,8 @@ const vazios = (titulo: string): CamposCaptura => ({
   lembreteMinutosAntes: null,
   listaId: null,
   valorCentavos: null,
+  contaId: null,
+  categoriaId: null,
 });
 
 describe("entender", () => {
@@ -178,29 +217,19 @@ describe("entender", () => {
       alternativas: ["lembrete", "evento", "nota"],
       aviso: null,
       entendidoPor: "codigo",
+      gasto: null,
     });
     expect(m.tarefas.listar({})).toEqual([]);
   });
 
-  test("gasto e memória dizem que ainda não chegaram e oferecem tarefa ou nota", async () => {
+  test("memória diz que ainda não chegou e oferece nota ou tarefa", async () => {
     const m = montar();
-    const gasto = await m.captura.entender({ texto: "45 de mercado no débito" });
-    expect(gasto).toMatchObject({
-      tipo: "gasto",
-      aviso: AVISO_GASTO,
-      alternativas: ["tarefa", "nota"],
-      campos: { titulo: "mercado no débito", valorCentavos: 4500 },
-    });
     const memoria = await m.captura.entender({ texto: "guarda isso: a senha do wifi é jabuticaba" });
     expect(memoria).toMatchObject({
       tipo: "memoria",
       aviso: AVISO_MEMORIA,
       alternativas: ["nota", "tarefa"],
     });
-    // O contrato não deixa lançar gasto.
-    await expect(
-      m.captura.lancar({ texto: "45 de mercado no débito", tipo: "gasto", campos: gasto.campos } as never),
-    ).rejects.toThrow();
   });
 
   test("a lista citada na frase vem pelo id", async () => {
@@ -215,6 +244,277 @@ describe("entender", () => {
   test("frase só de sinais de controle é recusada com explicação", async () => {
     const m = montar();
     await expect(m.captura.entender({ texto: "\u0001\u0002" })).rejects.toBeInstanceOf(ErroDaCaptura);
+  });
+});
+
+/**
+ * As contas e regras da tabela: uma conta de cada tipo (o débito e o pix caem na corrente) e as
+ * regras que você teria ensinado. As categorias são as semeadas (029).
+ */
+function comFinancas(m: Montado = montar()) {
+  const nubank = m.contas.criarConta({ nome: "Nubank", tipo: "corrente" });
+  const inter = m.contas.criarConta({
+    nome: "Cartão Inter",
+    tipo: "cartao",
+    diaFechamento: 5,
+    diaVencimento: 12,
+  });
+  const carteira = m.contas.criarConta({ nome: "Carteira", tipo: "carteira" });
+  const poupanca = m.contas.criarConta({ nome: "Poupança", tipo: "poupanca" });
+  const regra = (padrao: string, categoriaId: string) =>
+    m.categorias.criarRegra({ padrao, tipoPadrao: "contem", categoriaId });
+  const uber = regra("UBER", "transporte");
+  regra("IFOOD", "restaurantes");
+  regra("NETFLIX", "assinaturas");
+  regra("ALUGUEL", "casa");
+  regra("FARMACIA", "saude");
+  regra("PADARIA", "mercado");
+  return { ...m, nubank, inter, carteira, poupanca, uber };
+}
+
+type ContaDaTabela = "nubank" | "inter" | "carteira" | "poupanca";
+
+/** Valor, descrição, categoria, conta e data que a prévia tem de dar. */
+type EsperadoGasto = [number, string, string | null, ContaDaTabela | null, string];
+
+/**
+ * Hoje é domingo, 18/10/2026: "ontem" é 17, "sexta" é 16, "quinta" é 15 e "dia 5" é 05/10 (no gasto,
+ * a data conta para trás). Sem conta na frase, com as quatro contas, a conta fica vazia.
+ */
+const GASTOS: [string, EsperadoGasto][] = [
+  ["45 de mercado no débito", [4500, "mercado", "mercado", "nubank", "2026-10-18"]],
+  ["gastei 12,50 de café ontem", [1250, "café", null, null, "2026-10-17"]],
+  ["uber 23 no crédito", [2300, "uber", "transporte", "inter", "2026-10-18"]],
+  ["R$ 1.200 aluguel dia 5", [120000, "aluguel", "casa", null, "2026-10-05"]],
+  ["ifood 58,90 no cartão", [5890, "ifood", "restaurantes", "inter", "2026-10-18"]],
+  ["paguei 30 de padaria no pix", [3000, "padaria", "mercado", "nubank", "2026-10-18"]],
+  ["R$ 32,90 farmácia na carteira", [3290, "farmácia", "saude", "carteira", "2026-10-18"]],
+  ["almoço 28 reais em dinheiro", [2800, "almoço", null, "carteira", "2026-10-18"]],
+  ["netflix 55,90 no cartão Inter", [5590, "netflix", "assinaturas", "inter", "2026-10-18"]],
+  ["gastei 120 no posto ontem", [12000, "posto", null, null, "2026-10-17"]],
+  ["café R$ 7,50 no Nubank", [750, "café", null, "nubank", "2026-10-18"]],
+  ["45 de mercado no crédito ontem", [4500, "mercado", "mercado", "inter", "2026-10-17"]],
+  ["R$ 89,90 ração dos pets no débito", [8990, "ração dos pets", "pets", "nubank", "2026-10-18"]],
+  ["uber R$ 18,40 sexta", [1840, "uber", "transporte", null, "2026-10-16"]],
+  ["paguei 200 de luz na conta Nubank", [20000, "luz", null, "nubank", "2026-10-18"]],
+  ["gastei 15 de estacionamento pelo pix", [1500, "estacionamento", null, "nubank", "2026-10-18"]],
+  ["aluguel 1.800 reais dia 10 no débito", [180000, "aluguel", "casa", "nubank", "2026-10-10"]],
+  ["R$ 50 de presente com o cartão Inter", [5000, "presente", null, "inter", "2026-10-18"]],
+  ["60 de lazer no débito", [6000, "lazer", "lazer", "nubank", "2026-10-18"]],
+  ["gastei 300 de viagens no crédito", [30000, "viagens", "viagens", "inter", "2026-10-18"]],
+  ["R$ 12 pão na padaria em dinheiro", [1200, "pão na padaria", "mercado", "carteira", "2026-10-18"]],
+  ["uber 32,50 no débito do Nubank", [3250, "uber", "transporte", "nubank", "2026-10-18"]],
+  ["45,90 de mercado no cartão de crédito", [4590, "mercado", "mercado", "inter", "2026-10-18"]],
+  ["o corte custou 45 no pix", [4500, "o corte", null, "nubank", "2026-10-18"]],
+  ["R$ 25,00 ifood ontem no crédito", [2500, "ifood", "restaurantes", "inter", "2026-10-17"]],
+  ["gastei 9,90 de netflix", [990, "netflix", "assinaturas", null, "2026-10-18"]],
+  ["R$ 150 farmácia dia 12 no Nubank", [15000, "farmácia", "saude", "nubank", "2026-10-12"]],
+  ["70 de mercado na poupança", [7000, "mercado", "mercado", "poupanca", "2026-10-18"]],
+  ["paguei 42 de uber na quinta pelo cartão Inter", [4200, "uber", "transporte", "inter", "2026-10-15"]],
+  ["R$ 1.285,50 compras no débito", [128550, "compras", "compras", "nubank", "2026-10-18"]],
+  ["35 de pets no pix", [3500, "pets", "pets", "nubank", "2026-10-18"]],
+  ["R$ 64 de uber em dinheiro", [6400, "uber", "transporte", "carteira", "2026-10-18"]],
+];
+
+describe("gasto", () => {
+  test("a tabela tem pelo menos 30 frases", () => {
+    expect(GASTOS.length).toBeGreaterThanOrEqual(30);
+  });
+
+  test.each(GASTOS)("%s", async (texto, [valor, descricao, categoria, conta, dia]) => {
+    const m = comFinancas();
+    const previa = PreviaCaptura.parse(await m.captura.entender({ texto }));
+    const contaId = conta === null ? null : m[conta].id;
+    expect(previa.tipo).toBe("gasto");
+    // Sem data na frase, o campo fica vazio e o gasto é de hoje.
+    expect({ ...previa.campos, dia: previa.campos.dia ?? "2026-10-18" }).toMatchObject({
+      valorCentavos: valor,
+      titulo: descricao,
+      categoriaId: categoria,
+      contaId,
+      dia,
+    });
+    // Sem a conta na frase e com quatro contas, a prévia pede a conta.
+    expect(previa.aviso).toBe(contaId === null ? AVISO_ESCOLHA_A_CONTA : null);
+    expect(previa.alternativas).toEqual(["tarefa", "nota"]);
+  });
+
+  test("frase de tarefa com valor continua tarefa, com o valor e a conta no título", async () => {
+    const m = comFinancas();
+    const previa = await m.captura.entender({ texto: "pagar 300 do aluguel amanhã" });
+    expect(previa).toMatchObject({
+      tipo: "tarefa",
+      campos: { titulo: "pagar 300 do aluguel", dia: "2026-10-19", valorCentavos: null, contaId: null },
+      gasto: null,
+    });
+    const noNubank = await m.captura.entender({ texto: "pagar 300 do aluguel amanhã no Nubank" });
+    expect(noNubank).toMatchObject({ tipo: "tarefa", campos: { titulo: "pagar 300 do aluguel no Nubank" } });
+  });
+
+  test("sem conta cadastrada, a prévia pede a conta e o lançar recusa", async () => {
+    const m = montar();
+    const previa = await m.captura.entender({ texto: "45 de mercado no débito" });
+    expect(previa).toMatchObject({
+      tipo: "gasto",
+      campos: { titulo: "mercado", valorCentavos: 4500, contaId: null, categoriaId: "mercado" },
+      aviso: AVISO_GASTO_SEM_CONTAS,
+      gasto: { conta: null, categoria: "Mercado", orcamento: null },
+    });
+    await expect(
+      m.captura.lancar({ texto: "45 de mercado no débito", tipo: "gasto", campos: previa.campos }),
+    ).rejects.toThrow(new ErroDaCaptura(MENSAGEM_GASTO_SEM_CONTA));
+    expect(m.lancamentos.lancamentos().itens).toEqual([]);
+  });
+
+  test("com uma conta só, ela vale; com duas do mesmo meio, a prévia pede qual", async () => {
+    const m = montar();
+    const nubank = m.contas.criarConta({ nome: "Nubank", tipo: "corrente" });
+    expect((await m.captura.entender({ texto: "45 de mercado" })).campos.contaId).toBe(nubank.id);
+    m.contas.criarConta({ nome: "Itaú", tipo: "corrente" });
+    const duas = await m.captura.entender({ texto: "45 de mercado no débito" });
+    expect(duas).toMatchObject({ campos: { contaId: null }, aviso: AVISO_ESCOLHA_A_CONTA });
+    const itau = await m.captura.entender({ texto: "45 de mercado no débito do Itaú" });
+    expect(itau.aviso).toBeNull();
+    expect(itau.gasto?.conta).toBe("Itaú");
+  });
+
+  test("o meio que nenhuma conta tem não cai na conta única: a prévia pede a conta", async () => {
+    const m = montar();
+    m.contas.criarConta({ nome: "Nubank", tipo: "corrente" });
+    const previa = await m.captura.entender({ texto: "45 no crédito" });
+    expect(previa).toMatchObject({
+      tipo: "gasto",
+      campos: { titulo: "Gasto", contaId: null },
+      aviso: AVISO_ESCOLHA_A_CONTA,
+    });
+  });
+
+  test("valor dito em reais numa conta de outra moeda avisa; o número sozinho, não", async () => {
+    const m = montar();
+    m.contas.criarConta({ nome: "Conta em dólar", tipo: "corrente", moeda: "USD" });
+    const emReais = await m.captura.entender({ texto: "R$ 45 de mercado" });
+    expect(emReais.aviso).toBe(AVISO_OUTRA_MOEDA("Conta em dólar", "USD"));
+    expect((await m.captura.entender({ texto: "45 reais de mercado" })).aviso).toBe(
+      AVISO_OUTRA_MOEDA("Conta em dólar", "USD"),
+    );
+    expect((await m.captura.entender({ texto: "45 de mercado" })).aviso).toBeNull();
+    // O aviso não impede: o gasto se lança na moeda da conta.
+    await m.captura.lancar({ texto: "R$ 45 de mercado", tipo: "gasto", campos: emReais.campos });
+    expect(m.lancamentos.lancamentos().itens[0]).toMatchObject({ valorCentavos: -4500, moeda: "USD" });
+  });
+
+  test("lança na conta e na categoria, saindo dela, e desfaz por 10 s", async () => {
+    const m = comFinancas();
+    const { previa, lancamento } = await capturar(m, "uber 23 no crédito");
+    expect(lancamento.tipo).toBe("gasto");
+    expect(previa.gasto).toEqual({ conta: "Cartão Inter", categoria: "Transporte", orcamento: null });
+    const [feito] = m.lancamentos.lancamentos().itens;
+    expect(feito).toMatchObject({
+      id: lancamento.itemId,
+      contaId: m.inter.id,
+      data: "2026-10-18",
+      descricao: "uber",
+      valorCentavos: -2300,
+      categoriaId: "transporte",
+      origem: "usuario",
+    });
+    // No cartão, cai na fatura; a regra que deu a categoria conta o uso.
+    expect(feito?.faturaId).not.toBeNull();
+    expect(m.categorias.regras().find((r) => r.id === m.uber.id)?.vezesAplicada).toBe(1);
+
+    await m.captura.desfazer({ id: lancamento.id });
+    expect(m.lancamentos.lancamentos().itens).toEqual([]);
+
+    const outro = await capturar(m, "45 de mercado no débito");
+    m.andar(PRAZO_DESFAZER_MS + 1);
+    await expect(m.captura.desfazer({ id: outro.lancamento.id })).rejects.toThrow(
+      new ErroDaCaptura(MENSAGEM_PRAZO_DESFAZER("gasto")),
+    );
+    expect(m.lancamentos.lancamentos().itens).toHaveLength(1);
+  });
+
+  test("os campos corrigidos com Tab valem no lançamento", async () => {
+    const m = comFinancas();
+    const previa = await m.captura.entender({ texto: "45 de mercado" });
+    const campos = {
+      ...previa.campos,
+      titulo: "Feira",
+      valorCentavos: 5200,
+      contaId: m.carteira.id,
+      categoriaId: null,
+      dia: "2026-10-16",
+    };
+    const lancamento = await m.captura.lancar({ texto: "45 de mercado", tipo: "gasto", campos });
+    expect(m.lancamentos.lancamentos().itens[0]).toMatchObject({
+      id: lancamento.itemId,
+      contaId: m.carteira.id,
+      data: "2026-10-16",
+      descricao: "Feira",
+      valorCentavos: -5200,
+      categoriaId: null,
+    });
+    await expect(
+      m.captura.lancar({ texto: "45 de mercado", tipo: "gasto", campos: { ...campos, valorCentavos: null } }),
+    ).rejects.toThrow(new ErroDaCaptura(MENSAGEM_GASTO_SEM_VALOR));
+  });
+
+  test("a prévia traz a linha do orçamento do mês com o gasto somado", async () => {
+    const m = comFinancas();
+    // O quadro `Captura`: "Outubro fica em R$ 1.285 de R$ 1.980 · Mercado chega a 93% do orçamento".
+    m.orcamento.definirOrcamento({ categoriaId: "mercado", mes: null, limiteCentavos: 60_000 });
+    m.orcamento.definirOrcamento({ categoriaId: "transporte", mes: null, limiteCentavos: 38_000 });
+    m.orcamento.definirOrcamento({ categoriaId: "lazer", mes: null, limiteCentavos: 100_000 });
+    const gasto = (valor: number, categoriaId: string) =>
+      m.lancamentos.lancar({
+        contaId: m.nubank.id,
+        data: "2026-10-02",
+        descricao: "Antes",
+        valorCentavos: -valor,
+        categoriaId,
+      });
+    gasto(51_300, "mercado");
+    gasto(30_000, "transporte");
+    gasto(42_700, "lazer");
+    const previa = await m.captura.entender({ texto: "45 de mercado no débito" });
+    expect(previa.gasto?.orcamento).toEqual({
+      mes: "2026-10",
+      gastoCentavos: 128_500,
+      limiteCentavos: 198_000,
+      categoria: { categoriaId: "mercado", nome: "Mercado", percentual: 93 },
+    });
+    // Sem categoria com limite, o total do mês não muda e a categoria não aparece.
+    const cafe = await m.captura.entender({ texto: "45 de café no débito" });
+    expect(cafe.gasto?.orcamento).toMatchObject({ gastoCentavos: 124_000, categoria: null });
+    // Trocou a categoria ou o valor com Tab: a linha vem de novo, pelo serviço.
+    const pedido = { contaId: m.nubank.id, categoriaId: "lazer", valorCentavos: 10_000, dia: "2026-10-18" };
+    expect(m.captura.orcamentoDoGasto(pedido)).toMatchObject({
+      gastoCentavos: 134_000,
+      categoria: { nome: "Lazer", percentual: 53 },
+    });
+    // O limite de todo mês vale em setembro; conta fora do real não tem linha.
+    expect(m.captura.orcamentoDoGasto({ ...pedido, dia: "2026-09-30" })).toMatchObject({
+      gastoCentavos: 10_000,
+      categoria: { nome: "Lazer", percentual: 10 },
+    });
+    const dolar = m.contas.criarConta({ nome: "Conta em dólar", tipo: "corrente", moeda: "USD" });
+    expect(m.captura.orcamentoDoGasto({ ...pedido, contaId: dolar.id })).toBeNull();
+    expect(
+      (await m.captura.entender({ texto: "45 de mercado na conta em dólar" })).gasto?.orcamento,
+    ).toBeNull();
+  });
+
+  test("mês sem orçamento não tem linha, e o canal atende a linha de novo", async () => {
+    const m = comFinancas();
+    expect((await m.captura.entender({ texto: "45 de mercado no débito" })).gasto?.orcamento).toBeNull();
+    const canal = atendentesDaCaptura(m.captura);
+    await expect(
+      canal["captura.orcamento"]({
+        contaId: m.nubank.id,
+        categoriaId: null,
+        valorCentavos: 100,
+        dia: "2026-10-18",
+      }),
+    ).resolves.toBeNull();
   });
 });
 
@@ -444,11 +744,15 @@ describe("lançar pela área", () => {
     const m = montar();
     const comoNota = await capturar(m, "45 de mercado no débito", { tipo: "nota" });
     expect(m.notas.obter({ id: comoNota.lancamento.itemId })).toMatchObject({
-      titulo: "mercado no débito",
+      titulo: "mercado",
       conteudo: "45 de mercado no débito",
     });
+    // A data de hoje do gasto é só dele: como tarefa, a frase sem data continua sem data.
     const comoTarefa = await capturar(m, "45 de mercado no débito", { tipo: "tarefa" });
-    expect(m.tarefas.obter({ id: comoTarefa.lancamento.itemId }).notas).toBe("45 de mercado no débito");
+    expect(m.tarefas.obter({ id: comoTarefa.lancamento.itemId })).toMatchObject({
+      notas: "45 de mercado no débito",
+      venceEm: null,
+    });
     const nota = await capturar(m, "nota: ideias para o presente", { tipo: "nota" });
     expect(m.notas.obter({ id: nota.lancamento.itemId }).conteudo).toBe("");
   });

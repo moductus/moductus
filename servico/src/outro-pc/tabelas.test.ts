@@ -25,12 +25,15 @@ function bancoNovo(): DatabaseSync {
 const CONFIGURACOES = [
   "agentes",
   "calendarios",
+  "categorias",
   "conexoes",
   "config",
   "etiquetas",
   "listas",
   "notificacoes_preferencias",
+  "perfis_importacao",
   "provedores",
+  "regras_categoria",
   "regras_permissao",
   "rotinas",
 ];
@@ -223,6 +226,89 @@ describe("configuração × dado", () => {
     expect(linhasQueViajam(db, "config")).toEqual([]);
     expect(linhasQueViajam(db, "onboarding").map((o) => o.passo)).toEqual(["configuracao", "tutorial"]);
     expect(linhasQueViajam(db, "agentes").map((a) => a.id)).toEqual(["alba", "faina", "nuno", "tula"]);
+  });
+
+  test("categorias, regras e perfis vão em só configurações; as contas não", () => {
+    const db = bancoNovo();
+    db.prepare(
+      "INSERT INTO categorias (id, nome, tipo, apagado_em) VALUES ('cat-apagada', 'Velha', 'gasto', ?)",
+    ).run(AGORA);
+    db.prepare(
+      "INSERT INTO regras_categoria (id, padrao, tipo_padrao, categoria_id) VALUES ('rc1', 'IFOOD', 'contem', 'restaurantes')",
+    ).run();
+    db.prepare(
+      "INSERT INTO perfis_importacao (id, banco, tipo_conta, formato, mapeamento) VALUES ('pi1', 'meu-banco', 'conta', 'csv', ?)",
+    ).run('{"data":0}');
+    db.prepare("INSERT INTO contas (id, nome, tipo) VALUES ('ct1', 'Corrente', 'corrente')").run();
+
+    const tabelas = lerConfiguracoes(db, new Date(AGORA));
+    const categorias = tabelas.get("categorias")?.map((c) => c.id) ?? [];
+    expect(categorias).toContain("mercado");
+    expect(categorias).toContain("transferencia");
+    expect(categorias).not.toContain("cat-apagada");
+    expect(tabelas.get("regras_categoria")?.map((r) => r.id)).toEqual(["rc1"]);
+    const perfis = tabelas.get("perfis_importacao") ?? [];
+    expect(perfis.filter((p) => p.de_fabrica === 0)).toEqual([
+      expect.objectContaining({ id: "pi1", banco: "meu-banco", mapeamento: '{"data":0}' }),
+    ]);
+    expect(perfis.filter((p) => p.de_fabrica === 1).length).toBeGreaterThan(0);
+    expect(tabelas.has("contas")).toBe(false);
+    expect(EXPORTACAO.contas).toBe("dado");
+    expect(linhasQueViajam(db, "contas").map((c) => c.id)).toEqual(["ct1"]);
+  });
+
+  test("lançamentos, faturas, importações e lápides são dado: nenhum vai em só configurações", () => {
+    const db = bancoNovo();
+    const impressao = "a".repeat(64);
+    db.prepare("INSERT INTO contas (id, nome, tipo) VALUES ('ct1', 'Corrente', 'corrente')").run();
+    db.prepare(
+      "INSERT INTO importacoes (id, conta_id, arquivo_nome, arquivo_hash, formato, estado) VALUES ('im1', 'ct1', 'extrato.ofx', ?, 'ofx', 'concluida')",
+    ).run(impressao);
+    db.prepare(
+      "INSERT INTO faturas (id, conta_id, mes_referencia, fecha_em, vence_em) VALUES ('fa1', 'ct1', '2026-11', '2026-11-03', '2026-11-10')",
+    ).run();
+    const lancamento = db.prepare(
+      "INSERT INTO lancamentos (id, conta_id, data, descricao, valor_centavos, impressao, apagado_em) VALUES (?, 'ct1', '2026-11-05', 'Mercado', -4500, ?, ?)",
+    );
+    lancamento.run("la1", impressao, null);
+    lancamento.run("la-apagado", impressao, AGORA);
+    db.prepare("INSERT INTO importacao_lapides (id, conta_id, impressao) VALUES ('lp1', 'ct1', ?)").run(
+      impressao,
+    );
+
+    const tabelas = lerConfiguracoes(db, new Date(AGORA));
+    for (const tabela of ["lancamentos", "faturas", "importacoes", "importacao_lapides"]) {
+      expect(EXPORTACAO[tabela]).toBe("dado");
+      expect(tabelas.has(tabela)).toBe(false);
+    }
+    expect(linhasQueViajam(db, "lancamentos").map((l) => l.id)).toEqual(["la1"]);
+    expect(linhasQueViajam(db, "importacao_lapides").map((l) => l.id)).toEqual(["lp1"]);
+  });
+
+  test("orçamentos, recorrências, dívidas e planos são dado: nenhum vai em só configurações", () => {
+    const db = bancoNovo();
+    db.prepare(
+      "INSERT INTO orcamentos (id, categoria_id, limite_centavos) VALUES ('or1', 'mercado', 80000)",
+    ).run();
+    db.prepare(
+      "INSERT INTO recorrencias (id, descricao, valor_centavos, regra) VALUES ('re1', 'Internet', -9990, 'FREQ=MONTHLY')",
+    ).run();
+    db.prepare(
+      "INSERT INTO dividas (id, nome, tipo, saldo_centavos, saldo_em, apagado_em) VALUES ('dv-apagada', 'Cartão', 'cartao', 640000, '2026-11-01', ?)",
+    ).run(AGORA);
+    db.prepare("INSERT INTO planos (id, nome, valor_alvo_centavos) VALUES ('pl1', 'Reserva', 1000000)").run();
+    db.prepare(
+      "INSERT INTO plano_movimentos (id, plano_id, data, valor_centavos) VALUES ('pm1', 'pl1', '2026-11-05', 20000)",
+    ).run();
+
+    const tabelas = lerConfiguracoes(db, new Date(AGORA));
+    for (const tabela of ["orcamentos", "recorrencias", "dividas", "planos", "plano_movimentos"]) {
+      expect(EXPORTACAO[tabela]).toBe("dado");
+      expect(tabelas.has(tabela)).toBe(false);
+    }
+    expect(linhasQueViajam(db, "orcamentos").map((l) => l.id)).toEqual(["or1"]);
+    expect(linhasQueViajam(db, "dividas")).toEqual([]);
+    expect(linhasQueViajam(db, "plano_movimentos").map((l) => l.id)).toEqual(["pm1"]);
   });
 
   test("tabela sem marcação não sai em só configurações", () => {

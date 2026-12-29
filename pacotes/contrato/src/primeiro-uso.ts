@@ -20,11 +20,12 @@ export const MissaoTutorial = z.enum(MISSOES_TUTORIAL);
 export type MissaoTutorial = z.infer<typeof MissaoTutorial>;
 
 /**
- * As missões que dá para fazer nesta versão. As outras chegam com a área delas (a da Tula com
- * Finanças, a dos Downloads com Arquivos): aparecem apagadas e não contam para encerrar o tutorial.
+ * As missões que dá para fazer nesta versão, na ordem da lista. A dos Downloads chega com Arquivos:
+ * aparece apagada e não conta para encerrar o tutorial.
  */
 export const MISSOES_QUE_VALEM = [
   "alba-lembrete",
+  "tula-extrato",
   "faina-aprovacao",
   "nuno-sessao",
 ] as const satisfies readonly MissaoTutorial[];

@@ -15,6 +15,7 @@ import { Botao } from "../../componentes/Botao.tsx";
 import { Campo } from "../../componentes/Campo.tsx";
 import { FalaAgente } from "../../componentes/FalaAgente.tsx";
 import { Personagem } from "../../componentes/personagem/Personagem.tsx";
+import { usePrivacidade } from "../../componentes/privacidade.ts";
 import type { EstadoPersonagem } from "../../componentes/personagem/agentes.ts";
 import { servico } from "../../servico/conexao.ts";
 import { dataPorExtenso, horaNoFuso, nomeDoDia } from "./dia.ts";
@@ -126,6 +127,45 @@ function quemFala(linha: LinhaRotina, estado: EstadoPersonagem, tamanho: "briefi
       </span>
     ),
   };
+}
+
+/** A máscara de valor do modo privacidade ("R$ •••"), que o leitor de tela lê como "valor escondido". */
+const MASCARA_NA_LINHA = /\S+ •••/gu;
+
+/**
+ * O texto da linha; com o modo privacidade ligado, a versão sem valor, nome nem descrição que o
+ * serviço mandou (ADR-0047). A linha sem essa versão não tem dinheiro e aparece igual.
+ */
+function TextoDaLinha({ linha, className }: { linha: LinhaRotina; className: string }) {
+  const mascarado = usePrivacidade();
+  if (!mascarado || linha.privado === undefined) return <span className={className}>{linha.texto}</span>;
+  return (
+    <span className={className} data-mascarado>
+      <span aria-hidden="true">{linha.privado}</span>
+      <span className="so-leitor">{linha.privado.replace(MASCARA_NA_LINHA, "valor escondido")}</span>
+    </span>
+  );
+}
+
+const MENSAGEM_DA_CAPTURA = "Não consegui abrir a captura agora. Tente de novo.";
+
+/** [Lançar gasto] na linha da Tula do fechamento: abre a captura, onde o gasto esquecido entra. */
+function LancarGasto() {
+  const acao = useAcao();
+  return (
+    <>
+      <div className="rotina-acoes-linha">
+        <Botao
+          tamanho="pequeno"
+          disabled={acao.ocupado}
+          onClick={() => acao.fazer(() => invoke("captura_alternar"), MENSAGEM_DA_CAPTURA)}
+        >
+          Lançar gasto
+        </Botao>
+      </div>
+      <Erro texto={acao.erro} />
+    </>
+  );
 }
 
 // ---------- Briefing ----------
@@ -263,7 +303,7 @@ export function BriefingDoDia({ apresentacao, pergunta, atrasadas, fuso, agora, 
                   {quem.cabeca}
                   <div className="rotina-linha-corpo">
                     {quem.nome}
-                    <span className="rotina-texto">{linha.texto}</span>
+                    <TextoDaLinha linha={linha} className="rotina-texto" />
                     {ontem && (
                       <AcoesDoOntem
                         linha={linha}
@@ -556,7 +596,8 @@ export function FechamentoDoDia({
               {quem.cabeca}
               <div className="rotina-linha-corpo">
                 {quem.nome}
-                <span className="rotina-texto-2">{linha.texto}</span>
+                <TextoDaLinha linha={linha} className="rotina-texto-2" />
+                {linha.agenteId === "tula" && <LancarGasto />}
               </div>
             </div>
           );

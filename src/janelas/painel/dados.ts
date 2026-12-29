@@ -12,6 +12,7 @@ import type { EstadoConexao } from "@moductus/contrato/cliente";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Leitura } from "../../areas/leitura.ts";
 import { juntarAprovacao } from "../../servico/aprovacoes.ts";
+import { atalhoQueVale } from "../../servico/atalhos.ts";
 import { servico } from "../../servico/conexao.ts";
 
 /** Uma mudança que um aviso do canal faz no que foi lido. */
@@ -104,11 +105,14 @@ const ouvirPedidosDosAgentes: Ouvinte<Aprovacao[]> = (aplicar) =>
     if (aprovacao.fonte === "moductus") aplicar((lista) => juntarAprovacao(lista, aprovacao));
   });
 
-const pedirAtalho = () => servico.pedir("config.obter").then((estado) => estado.config.atalhos.sistema);
+const pedirAtalho = () => servico.pedir("config.obter").then((estado) => atalhoQueVale(estado, "sistema"));
 const ouvirAtalho: Ouvinte<string> = (aplicar) =>
-  servico.ouvir("config.mudou", (estado) => aplicar(() => estado.config.atalhos.sistema));
+  servico.ouvir("config.mudou", (estado) => aplicar(() => atalhoQueVale(estado, "sistema")));
 
-/** O atalho que abre o Sistema, como você configurou (Configurações › Atalhos). */
+/**
+ * O atalho que abre o Sistema, como você configurou (Configurações › Atalhos); vazio se o Windows
+ * recusou a combinação.
+ */
 export const useAtalhoDoSistema = (canal: EstadoConexao) => useCarga(canal, pedirAtalho, ouvirAtalho);
 
 /** O time como o serviço guarda: configuração (o modelo de cada um) e a situação do runtime. */

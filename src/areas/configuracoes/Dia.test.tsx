@@ -1,4 +1,6 @@
 // @vitest-environment happy-dom
+/// <reference types="node" />
+import { readFileSync } from "node:fs";
 import {
   CONFIG_PADRAO,
   type EstadoConfig,
@@ -38,6 +40,7 @@ vi.mock("../../nativo/eventos.ts", () => ({
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const TODOS = [1, 2, 3, 4, 5, 6, 7];
+const DIAS_DE_FABRICA = [1, 2, 3, 4, 5];
 
 function rotinasPadrao(dias: number[] = TODOS): Rotina[] {
   return [
@@ -47,12 +50,20 @@ function rotinasPadrao(dias: number[] = TODOS): Rotina[] {
 }
 
 /** Serviço que aceita tudo: aplica a mudança e devolve o estado novo, como o de verdade. */
-function servicoQueAceita(inicial = rotinasPadrao()) {
+function servicoQueAceita(
+  inicial = rotinasPadrao(),
+  falhasAtalhos: Record<string, string> = {},
+  atalhoFoco = CONFIG_PADRAO.atalhos.foco,
+) {
   let rotinas = inicial;
   let config: EstadoConfig = {
-    config: { ...CONFIG_PADRAO, dia: { ...CONFIG_PADRAO.dia, fuso: "America/Sao_Paulo" } },
+    config: {
+      ...CONFIG_PADRAO,
+      atalhos: { ...CONFIG_PADRAO.atalhos, foco: atalhoFoco },
+      dia: { ...CONFIG_PADRAO.dia, fuso: "America/Sao_Paulo" },
+    },
     portable: false,
-    falhasAtalhos: {},
+    falhasAtalhos,
   };
   falso.responder = (metodo, dados) => {
     if (metodo === "rotinas.listar") return Promise.resolve(rotinas);
@@ -169,6 +180,132 @@ describe("Configurações › O dia", () => {
     expect(todos(".config-dia-segmento")).toHaveLength(8);
     expect(texto()).toContain("Uma rodada: 2h10, com 1h40 de foco. Mudar vale a partir do próximo ciclo.");
     expect(auditar(recipiente)).toEqual([]);
+  });
+
+  it("os Ciclos do foco mostram o atalho que vale; o recusado pelo Windows não aparece como tecla", async () => {
+    servicoQueAceita();
+    await montar();
+    expect(por(".config-dia-atalho")?.textContent).toBe("iniciar ou pausarCtrlAltP");
+    act(() => raiz?.unmount());
+    recipiente.remove();
+
+    servicoQueAceita(rotinasPadrao(), { foco: "O Windows não deixou registrar Ctrl+Alt+P" });
+    await montar();
+    expect(por(".config-dia-atalho")).toBeNull();
+    expect(recipiente.querySelector("kbd.atalho")).toBeNull();
+    expect(texto()).toContain("atalho recusado pelo Windows");
+    act(() => raiz?.unmount());
+    recipiente.remove();
+
+    // Sem atalho, o serviço também manda um motivo em falhasAtalhos.foco: não é recusa do Windows.
+    servicoQueAceita(rotinasPadrao(), { foco: "Sem atalho: escolha um em Configurações › Atalhos" }, "");
+    await montar();
+    expect(recipiente.querySelector("kbd.atalho")).toBeNull();
+    expect(texto()).toContain("sem atalho");
+    expect(texto()).not.toContain("atalho recusado pelo Windows");
+  });
+
+  it("os dias de trabalho de fábrica (segunda a sexta) aparecem ligados, e o fim de semana desligado", async () => {
+    // As rotinas como a migração rotinas-dias-uteis deixa quem nunca salvou O dia.
+    servicoQueAceita(rotinasPadrao(DIAS_DE_FABRICA));
+    await montar();
+    const ligados = todos(".config-dia-semana-dia").filter((b) => b.getAttribute("aria-pressed") === "true");
+    expect(ligados.map((b) => b.textContent)).toEqual(["seg", "ter", "qua", "qui", "sex"]);
+    expect(dia("sábado").getAttribute("aria-pressed")).toBe("false");
+    expect(dia("domingo").getAttribute("aria-pressed")).toBe("false");
+  });
+
+  it("no alto contraste do Windows, o dia ligado ganha o Highlight e o desligado não", async () => {
+    const aparelho = (window as unknown as { happyDOM: { settings: { device: { forcedColors: string } } } })
+      .happyDOM.settings.device;
+    const altoContraste = readFileSync("src/tokens/alto-contraste.css", "utf8");
+    const estilo = document.createElement("style");
+    estilo.textContent = [
+      readFileSync("src/tokens/temas.css", "utf8"),
+      readFileSync("src/areas/configuracoes/Configuracoes.css", "utf8"),
+      altoContraste,
+    ].join("\n");
+    document.head.appendChild(estilo);
+    aparelho.forcedColors = "active";
+    try {
+      expect(matchMedia("(forced-colors: active)").matches).toBe(true);
+      servicoQueAceita(rotinasPadrao(DIAS_DE_FABRICA));
+      await montar();
+      const ligado = dia("segunda");
+      const desligado = dia("sábado");
+      // O happy-dom aplica o @media (forced-colors) mas descarta as cores do sistema: o
+      // forced-color-adjust mostra que a regra pega o dia; o seletor dela, que ela pinta de Highlight.
+      expect(getComputedStyle(ligado).getPropertyValue("forced-color-adjust")).toBe("none");
+      expect(getComputedStyle(desligado).getPropertyValue("forced-color-adjust")).not.toBe("none");
+      const realce = [...altoContraste.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+        .filter(
+          ([, , corpo]) => /background: Highlight;/.test(corpo!) && /color: HighlightText;/.test(corpo!),
+        )
+        .flatMap(([, seletores]) =>
+          seletores!.split(",").map((s) => s.replace(/\/\*[\s\S]*?\*\//g, "").trim()),
+        );
+      // Seletor que o happy-dom não entende (:has, :hover) não é o do dia.
+      const casa = (b: HTMLElement, seletor: string) => {
+        try {
+          return b.matches(seletor);
+        } catch {
+          return false;
+        }
+      };
+      const pintado = (b: HTMLElement) => realce.some((seletor) => casa(b, seletor));
+      expect(pintado(ligado)).toBe(true);
+      expect(pintado(desligado)).toBe(false);
+    } finally {
+      aparelho.forcedColors = "none";
+      estilo.remove();
+    }
+  });
+
+  it("os campos de hora têm largura em ch da fonte mono, com folga para 00:00, e sem o relógio", async () => {
+    const estilo = document.createElement("style");
+    // Lidos do disco: o vitest não entrega o CSS importado. Caminhos relativos à raiz do repo.
+    estilo.textContent = [
+      "src/tokens/temas.css",
+      "src/componentes/Campo.css",
+      "src/areas/configuracoes/Configuracoes.css",
+    ]
+      .map((arquivo) => readFileSync(arquivo, "utf8"))
+      .join("\n");
+    document.head.appendChild(estilo);
+    try {
+      servicoQueAceita();
+      await montar();
+      const largura = getComputedStyle(document.documentElement)
+        .getPropertyValue("--largura-campo-hora")
+        .trim();
+      const emCh = /^(\d+(?:\.\d+)?)ch$/.exec(largura);
+      expect(emCh, `--largura-campo-hora em ch: ${largura}`).not.toBeNull();
+      // "00:00" são 5 ch na fonte mono; os campos de hora e minuto do Chromium pedem mais uns 0,6.
+      expect(Number(emCh![1])).toBeGreaterThanOrEqual("00:00".length + 1);
+
+      const horas = [
+        "Horário fixo do briefing",
+        "Hora de parar",
+        "Começo do expediente",
+        "Fim do expediente",
+      ];
+      for (const rotulo of horas) {
+        const entrada = controle<HTMLInputElement>(rotulo);
+        const calculado = getComputedStyle(entrada);
+        expect(calculado.width, rotulo).toBe(largura);
+        expect(calculado.flexShrink, rotulo).toBe("0");
+        expect(calculado.fontFamily, rotulo).toContain("Mono");
+      }
+      const semRelogio = [...estilo.sheet!.cssRules].some(
+        (r) =>
+          r instanceof CSSStyleRule &&
+          r.selectorText.includes(".config-dia-hora .campo-entrada::-webkit-calendar-picker-indicator") &&
+          r.style.display === "none",
+      );
+      expect(semRelogio).toBe(true);
+    } finally {
+      estilo.remove();
+    }
   });
 
   it("os dias de trabalho vão ao serviço juntos; o último dia ligado não desliga", async () => {

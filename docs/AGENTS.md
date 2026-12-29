@@ -2,7 +2,7 @@
 
 > Como os agentes do Moductus funcionam: definição, provedores de modelo, ferramentas, aprovação, e como o app acompanha os agentes de código que rodam fora dele. O produto está em [PRODUCT.md](PRODUCT.md); os processos e o banco, em [ARCHITECTURE.md](ARCHITECTURE.md).
 
-**Status:** fases 0 a 3. O que as fases 2 e 3 entregaram está dito no tempo presente e com o que foi validado: da fase 2, o Nuno e seus vigias, o runtime e os estados dos agentes, o agendador, as conversas, os provedores (Claude Code CLI e APIs compatíveis com a da OpenAI), o catálogo e o servidor MCP, as aprovações com desfazer e as sessões de IA externas; da fase 3, a Alba com as ferramentas do dia, os vigias dela, o briefing e o fechamento, o teto de gasto e o "Tentar agora". O resto é desenho e vem marcado como **(previsto)**, com a fase. Itens marcados com **(validar)** dependem de comportamento de ferramenta externa que ainda não foi confirmado; o que a fase 3 validou e o que falta validar no app real está na tabela de ["O que foi validado"](#o-que-foi-validado).
+**Status:** fases 0 a 4. O que as fases 2 a 4 entregaram está dito no tempo presente e com o que foi validado: da fase 2, o Nuno e seus vigias, o runtime e os estados dos agentes, o agendador, as conversas, os provedores (Claude Code CLI e APIs compatíveis com a da OpenAI), o catálogo e o servidor MCP, as aprovações com desfazer e as sessões de IA externas; da fase 3, a Alba com as ferramentas do dia, os vigias dela, o briefing e o fechamento, o teto de gasto e o "Tentar agora"; da fase 4, a Tula com as ferramentas de finanças, os vigias dela, as linhas no briefing e no fechamento e a importação de extratos. O resto é desenho e vem marcado como **(previsto)**, com a fase. Itens marcados com **(validar)** dependem de comportamento de ferramenta externa que ainda não foi confirmado; o que foi validado está na tabela de ["O que foi validado"](#o-que-foi-validado).
 
 ---
 
@@ -48,12 +48,12 @@ O que é dito numa conversa vira memória disponível nas outras, respeitando os
 | **Personagem** | Ovo com raios de sol | Pera de coque e óculos | Bloco de bandana | Cápsula de fones |
 | **Tom** | Âmbar | Musgo | Terracota | Ardósia |
 
-O Nuno tem ferramentas e vigias desde a fase 2, e a Alba, desde a fase 3. Tula e Faina existem, conversam (com as instruções de fábrica e o que foi dito na conversa) e dormem, pausam e acordam como os outros, mas só ganham ferramentas, vigias e gatilhos com as áreas: a Tula na fase 4 e a Faina na 5. O que segue é o de cada um; a Tula e a Faina ainda são desenho.
+O Nuno tem ferramentas e vigias desde a fase 2, a Alba, desde a fase 3, e a Tula, desde a fase 4. A Faina existe, conversa (com as instruções de fábrica e o que foi dito na conversa) e dorme, pausa e acorda como os outros, mas só ganha ferramentas, vigias e gatilhos com a área dela, na fase 5. O que segue é o de cada um; a Faina ainda é desenho.
 
 ### Alba — o dia a dia
 - **Cuida de:** agenda, tarefas, lembretes, rotina e foco.
 - **Faz:**
-  - **Captura:** transforma frase solta em tarefa, lembrete, compromisso ou nota, com data, hora e prioridade ("ligar pro banco amanhã 15h"). Quem entende a frase é o código da área (`areas/dia/frases.ts`, ADR-0034), em pt-BR, sem modelo e sem rede: a captura mostra o que entendeu, com cada campo editável e um "Na verdade é…" para trocar o tipo, e o lançamento se desfaz por 10 segundos. O modelo da Alba só é consultado quando o código não reconhece nada além do título **e** a janela pede (depois de uma pausa na digitação), com prazo de 8 s e sem ferramentas; sem modelo, a frase vira tarefa sem data na Entrada. Gasto e memória ainda não têm área (fases 4 e 5): a prévia avisa e oferece lançar como tarefa ou nota.
+  - **Captura:** transforma frase solta em tarefa, lembrete, compromisso ou nota, com data, hora e prioridade ("ligar pro banco amanhã 15h"). Quem entende a frase é o código da área (`areas/dia/frases.ts`, ADR-0034), em pt-BR, sem modelo e sem rede: a captura mostra o que entendeu, com cada campo editável e um "Na verdade é…" para trocar o tipo, e o lançamento se desfaz por 10 segundos. O modelo da Alba só é consultado quando o código não reconhece nada além do título **e** a janela pede (depois de uma pausa na digitação), com prazo de 8 s e sem ferramentas; sem modelo, a frase vira tarefa sem data na Entrada. Gasto ("45 de mercado") vai para a área da Tula: a conta é a dita na frase ou a única que existe, a categoria sai das regras e do nome, e sem nenhuma conta a prévia avisa. Memória ainda não tem área (fase 5): a prévia avisa e oferece lançar como tarefa ou nota.
   - **Lembretes:** disparam no horário, inclusive os recorrentes, com [Adiar 10 min] e [Feito], sem modelo e sem rede (seção 6). Os que venceram com o PC suspenso chegam juntos, como atrasados.
   - **Briefing da manhã e fechamento do dia:** montados por código, com a abertura redigida por ela (adiante).
   - **Encaixe:** acha os blocos livres do expediente (a partir de 15 min) e sugere guardar uma tarefa sem hora num deles ("Guardo das 16h às 16h25 para “…”?"). Aceitar cria o bloco na agenda, ligado à tarefa, com desfazer; são até 3 sugestões por dia, e dia passado não tem livre. Avisa quando o dia está cheio.
@@ -72,14 +72,19 @@ O Nuno tem ferramentas e vigias desde a fase 2, e a Alba, desde a fase 3. Tula e
 ### Tula — finanças
 - **Cuida de:** gastos, dívidas, planos e orçamento.
 - **Faz:**
-  - **Gastos:** lança por texto ("45 de mercado no débito"), por print ou comprovante (OCR local, depois o modelo estrutura) e por extrato; categoriza; acompanha orçamento por categoria e recorrências.
-  - **Extratos:** aceita **OFX** (1.x e 2.x), **CSV** e **XML**. O OFX é padrão e entra direto. CSV e XML variam por banco, então cada banco popular ganha um **perfil de importação** pronto: Nubank, Itaú, Bradesco, Banco do Brasil, Caixa, Santander, Inter, C6, Mercado Pago e PicPay, para conta e fatura de cartão quando o banco separa as duas. Arquivo de banco sem perfil passa por um mapeamento guiado de colunas, que fica salvo para a próxima vez. Lançamento repetido é reconhecido pelo identificador do OFX ou por data, valor e descrição, e não entra duas vezes.
-  - **Dívidas:** cadastra saldo, juros e parcelas; mostra o custo total de cada uma; simula a ordem de quitação (maior juro primeiro ou menor saldo primeiro) e quanto cada real extra adianta.
-  - **Planos:** metas de economia com prazo, quanto separar por mês, e acompanhamento do que foi cumprido.
+  - **Gastos:** lança por texto ("45 de mercado no débito"), por comprovante em imagem (OCR do Windows no PC; só quando o código não acha o valor ou a data, o modelo, se houver, estrutura o texto mascarado) e por extrato; categoriza; acompanha o orçamento por categoria e as recorrências.
+  - **Extratos:** **OFX** (1.x e 2.x, que é XML) e **CSV**. O OFX é o padrão; o CSV varia por banco. O banco cujo arquivo real foi conferido tem um **perfil de importação** pronto: hoje, **Nubank** (conta e cartão) e **Inter** (conta), em OFX e CSV. Os outros passam por um mapeamento guiado de colunas, que fica salvo. Lançamento repetido é reconhecido por conta, data e valor, com o identificador do OFX como sinal, e não entra duas vezes (ADR-0042).
+  - **Categorização:** primeiro as regras, depois o lançamento igual anterior; o que sobra vai num lote só ao modelo (sem ferramentas, 30 s), como sugestão na prévia. Corrigir uma categoria vinda do extrato faz ela propor uma regra.
+  - **Dívidas:** saldo, juros e parcelas; o custo total de cada uma; a simulação da ordem de quitação (maior juro primeiro ou menor saldo primeiro) com um valor extra por mês.
+  - **Planos:** metas de economia com prazo, quanto separar por mês e o que foi guardado.
   - **Relatórios:** mês, categoria, comparação com meses anteriores; responde "quanto gastei com X".
-- **Gatilhos:** extrato em Arquivos, categoria perto do limite, parcela ou recorrência vencendo, fim do mês.
-- **Ferramentas:** `financas.*`, `dividas.*`, `planos.*`, `arquivos.ler_texto`, `memoria.*` (escopo finanças).
-- **Nunca:** paga, transfere, acessa banco ou recomenda investimento. Organiza e calcula; a decisão é sua.
+- **Gatilhos:** nenhum no agendador. Os vigias dela são código (seção 6); extrato que cai em Arquivos chega com a fase 5.
+- **Ferramentas:**
+  - `financas.resumo`, `financas.buscar`, `financas.orcamento`, `financas.vencimentos` e `financas.contas` (leitura); `financas.lancar`, `financas.categorizar`, `financas.criar_regra` e `financas.remanejar` (`interno`, com desfazer).
+  - `dividas.listar` e `dividas.simular` (leitura); `dividas.registrar_pagamento` (`interno`).
+  - `planos.listar` (leitura); `planos.guardar` (`interno`).
+  - Nenhuma é `externo`. A lista dela também traz `arquivos.ler_texto` e `memoria.*`, que só existem na fase 5.
+- **Nunca:** paga, transfere, acessa banco ou recomenda investimento, e recusa o pedido em uma frase. Pergunta a conta, a data ou o valor que faltar, e os números que diz vêm das ferramentas. Organiza e calcula; a decisão é sua.
 
 ### Faina — o serviço pesado
 - **Cuida de:** arquivos e tarefas trabalhosas no PC.
@@ -115,18 +120,19 @@ O Nuno tem ferramentas e vigias desde a fase 2, e a Alba, desde a fase 3. Tula e
 
 | | Situação |
 |---|---|
-| `claude auth login --claudeai` como comando de "Entrar" | Conferido no `--help` do Claude Code 2.1.287 (F3-02). O roteiro real do terminal fica para o PR |
+| `claude auth login --claudeai` como comando de "Entrar" | Conferido no `--help` do Claude Code 2.1.287 e com o terminal real e o login feito pelo usuário |
 | Formato do shim do npm (`.cmd`) | Conferido em shims reais (`gemini.cmd`, `tsc.cmd` e `opencode.cmd`); não testado com um Claude Code instalado pelo npm de verdade (ADR-0037) |
 | Busca sem acento (`remove_diacritics`) | Validada no `node:sqlite` do Node 24.9 em 10/10 (ADR-0036) |
 | Cotação do teto de gasto | Fonte e licença do Frankfurter v2 lidas em 16 e 18/10 (ADR-0040) |
 | Testes da fase | Repetidos 20 vezes seguidas no serviço (em paralelo e em série) e na casca, sem falha (F3-50) |
 | Medições em release | ARCHITECTURE §7, "Medições da fase 3" |
-| **Falta, no app real** | Desbloquear a sessão e ver o briefing; `Ctrl+Alt+P`; o Adiar do aviso do Windows; o "Entrar" no terminal; a conferência dos três temas nas telas novas |
+| Leitores de OFX e CSV | Testados com exportações reais anonimizadas do Nubank e do Inter |
+| No app real | Briefing no desbloqueio (o painel abre sem foco durante a troca da área de trabalho segura e pode passar despercebido), Adiar pelo aviso do Windows (10 min), `Ctrl+Alt+P`, sessões do app Claude Desktop e alto contraste. O ícone da bandeja e o tema Vidro em alto contraste não foram conferidos |
 
 ### Roteamento
 
 1. Menção explícita (`@tula`) escolhe o agente.
-2. Sem menção, regras simples por palavra e contexto: valor em reais vai para a Tula, link de PR ou nome de sessão vai para o Nuno, arquivo ou pasta vai para Faina.
+2. Sem menção, regras simples por palavra e contexto: valor em reais e as palavras do dinheiro (extrato, fatura, orçamento, dívida, cartão, gasto, "lança 30 de…") vão para a Tula, link de PR ou nome de sessão vai para o Nuno, arquivo ou pasta vai para Faina.
 3. Sem regra, um classificador barato (o modelo da Alba, prompt curto) decide; a Alba é o padrão.
 
 ---
@@ -163,7 +169,7 @@ Baseada em guias de escrita de interface (Microsoft, Google Conversation Design,
 
 ### Briefing da manhã e fechamento do dia
 
-Inspirados no planejamento e no fechamento diários do Sunsama e do Akiflow e no ritual de fim de expediente de Cal Newport. Chegam com a Alba, na fase 3. As linhas saem por código, a partir das áreas, e a Alba só redige a frase de abertura (ADR-0039): número nunca depende de o modelo acertar, e o ritual não some quando o modelo falta. A Tula e a Faina entram pelo mesmo `resumoDoDia()` que o Nuno já usa, nas fases 4 e 5; agente sem novidade não aparece.
+Inspirados no planejamento e no fechamento diários do Sunsama e do Akiflow e no ritual de fim de expediente de Cal Newport. Chegam com a Alba, na fase 3. As linhas saem por código, a partir das áreas, e a Alba só redige a frase de abertura (ADR-0039): número nunca depende de o modelo acertar, e o ritual não some quando o modelo falta. A Tula entra pelo mesmo `resumoDoDia()` que o Nuno usa, e a Faina entrará na fase 5; agente sem novidade não aparece.
 
 **Briefing da manhã**
 - **Quando:** na primeira atividade do dia no PC, uma vez por dia: desbloquear ou entrar na sessão do Windows (a casca avisa, ADR-0033), voltar da suspensão ou subir o serviço, depois das 05:00 no fuso de `config`. Quem deixa o PC ligado ou chega em horário variável pode escolher um horário fixo, em Configurações › O dia (sugestão 08:30); então o dia começa nessa hora, ou na primeira atividade depois dela. Só nos dias de trabalho, e desligado não começa nada.
@@ -172,11 +178,11 @@ Inspirados no planejamento e no fechamento diários do Sunsama e do Akiflow e no
 - **Ordem:**
   1. **Alba, o dia:** reuniões e a próxima delas, o maior bloco livre, as 3 prioridades; avisa se o dia está cheio. Os títulos aparecem aparados em 40 letras.
   2. **Ontem:** "4 ficaram abertas" [Trazer para hoje] [Revisar]. O fechamento que não chegou ao fim também vira uma linha "Ontem", no topo (adiante).
-  3. **Tula:** a semana contra o previsto e o que vence em até 3 dias, numa linha. **(Prevista, fase 4.)**
+  3. **Tula:** a semana contra o previsto e o que vence em até 3 dias, numa linha ("Semana: R$ 688,40 de R$ 1.015,00 previstos."). Sem orçamento, o que saiu na semana. Sem gasto nem vencimento, ela não aparece. O modelo não recebe os nomes; no modo privacidade, a linha sai sem valores.
   4. **Nuno:** reviews esperando você, CI quebrado, mudanças pedidas e itens atribuídos, numa linha, só com contagens. O uso do limite não entra: nenhuma fonte o expõe (seção 5, "Consumo e limites").
   5. **Faina:** só aprovações pendentes. **(Prevista, fase 5.)**
   6. Ações: [Começar o dia] [Ajustar plano]; "Revisar" também é "ajustar" e leva ao Sistema · Tarefas.
-- **A abertura:** a Alba redige uma frase (até 300 letras) em até 15 s, sem ferramentas, com os títulos chegando como dado, não como instrução. A frase só vale se todo número dela está nas linhas; sem modelo, pausada, passando do prazo ou com número inventado, sai a frase de molde na voz dela. O painel espera a redação até 15 s antes de abrir. O plano B do ADR-0039 (mostrar o molde na hora e trocar pela frase do modelo quando chegar) não foi implementado: com modelo, a abertura pode demorar até esse prazo; sem modelo, saiu em 41 ms na mediana ([ARCHITECTURE.md](ARCHITECTURE.md#medições-da-fase-3)).
+- **A abertura:** a Alba redige uma frase (até 300 letras) em até 15 s, sem ferramentas, com os títulos chegando como dado, não como instrução. A frase só vale se todo número dela está nas linhas; sem modelo, pausada, passando do prazo ou com número inventado, fica a frase de molde na voz dela. O painel não espera a redação: abre na hora com o molde, e a frase da Alba troca o molde quando chega, sem reabrir o painel (plano B do ADR-0039). Respondido antes de a frase chegar, o briefing fica com o molde. O fechamento segue a mesma regra.
 
 **Fechamento do dia**
 - **Quando:** no horário de parar (padrão 18:00, ajustável em Configurações › O dia), nos dias de trabalho e uma vez por dia. O painel Hoje se abre e, se ficar fechado 10 minutos sem ação, vira aviso do Windows, como o briefing. [Adiar 30 min] faz o fechamento voltar montado de novo, também depois de reiniciar o serviço, mas não depois das 05:00 seguintes. Se o PC suspender antes da hora, ele sai assim que o relógio volta, no mesmo dia; se o dia passou sem ele (suspenso às 17:00 ou depois de adiar), vira o "Ontem" no topo do briefing seguinte: o último dia, até 7 para trás, em que o fechamento valia e houve tarefa feita ou foco ("2 feitas · 25 min de foco. 1 ficou aberta.").
@@ -184,7 +190,7 @@ Inspirados no planejamento e no fechamento diários do Sunsama e do Akiflow e no
 - **Ordem:**
   1. **Alba:** o que foi feito (tarefas e foco); o que ficou aberto, de hoje e de antes, com [Amanhã] [Outra data] [Descartar], cada um com desfazer.
   2. **Alba:** amanhã numa linha (primeiro compromisso e prioridade), ou "Nada marcado ainda.". Sem nada feito no dia, a linha do que foi feito não aparece: ela não cobra.
-  3. **Tula:** gasto do dia e "lançar algo que faltou?". **(Prevista, fase 4.)**
+  3. **Tula:** o gasto do dia e "Lançar algo que faltou?" ("Hoje: R$ 86,40 em 3 lançamentos."), com o botão de lançar. Só aparece se houve gasto no dia.
   4. **Nuno:** sessões ainda abertas, quantas esperam você, CI e PRs a observar, só contagens, sem o uso do limite e sem o nome do projeto, que vem da pasta.
   5. **Faina:** o que fez no dia e o que ainda dá para desfazer. **(Prevista, fase 5.)**
   6. [Encerrar o dia]: responde "Dia encerrado." e silencia o aviso do Windows dos agentes até as 05:00 do dia seguinte, exceto aprovações e lembretes. O ponto no dock e o histórico continuam (ADR-0027).
@@ -301,7 +307,7 @@ O mesmo catálogo gera:
 - o **servidor MCP do Moductus**, que os adaptadores CLI recebem por configuração e que, na fase 5, fica disponível para qualquer agente externo (o Claude Code no seu terminal passa a ver suas tarefas e notas). Hoje ele só atende as execuções dos próprios agentes, cada uma com o seu token;
 - a lista de capacidades de cada agente (`agentes.capacidades`).
 
-O catálogo tem as ferramentas do Nuno (fase 2) e as da Alba (fase 3), na seção 2; as da Tula e da Faina chegam com as áreas. Nos modelos o ponto do nome vira `__` (`github.comentar` é `github__comentar`), porque é o que o MCP aceita.
+O catálogo tem as ferramentas do Nuno (fase 2), da Alba (fase 3) e da Tula (fase 4), na seção 2; as da Faina chegam com a área. Nos modelos o ponto do nome vira `__` (`github.comentar` é `github__comentar`), porque é o que o MCP aceita.
 
 ### Níveis de efeito
 
@@ -377,17 +383,22 @@ Os agentes ficam **sempre prontos**: o serviço sobe no login, independe das jan
 | Agente | Vigias sempre ligados | Quando acorda o modelo |
 |---|---|---|
 | **Alba** | Relógio do dia (lembretes, fim do ciclo do foco, rotinas), compromissos chegando e virada do dia | Redigir a abertura do briefing e do fechamento; entender uma captura que o código não entendeu |
-| **Tula** | Pasta de extratos, vencimento de parcelas e recorrências, limite de categoria | Ler e categorizar extrato; explicar um estouro |
+| **Tula** | Limite de categoria, vencimentos (fatura, parcela e recorrente), recorrência detectada e virada do mês | Sugerir categorias de um extrato; estruturar o texto de um comprovante |
 | **Faina** | Tamanho de Downloads, caixa de entrada de Arquivos, agenda de limpeza | Montar o plano e a prévia de organização |
 | **Nuno** | Endpoint dos hooks das sessões de IA (tempo real), uso de contexto, GitHub a cada 15 min (as buscas não devolvem ETag, ADR-0022) | Resumir o item do GitHub que passou a precisar de você; priorizar quando há duas ou mais pendências |
 
-Existem os vigias do Nuno (fase 2) e os da Alba (fase 3); os da Tula e os da Faina chegam com as áreas.
+Existem os vigias do Nuno (fase 2), os da Alba (fase 3) e os da Tula (fase 4); os da Faina chegam com a área.
 
 - **Os vigias da Alba** (`agentes/vigias/alba.ts`, sobre o relógio do dia, ADR-0032) não chamam modelo:
   - **Virada do dia:** à meia-noite no fuso de `config`, ou na primeira conferência depois dela se o PC dormia ou estava desligado, as abertas que venciam nos dias que passaram vêm para hoje, marcadas. O último dia visto fica em `vigias_marcas`; a primeira subida do Moductus só grava o dia, e relógio ou fuso para trás não geram virada.
   - **Compromisso chegando:** cada alerta do evento avisa em nome da Alba, como um lembrete (passa no foco e no "só o que precisa de mim"), uma vez, também depois de o serviço reiniciar. Com o PC dormindo, o alerta que perdeu ainda avisa se o compromisso não começou; o que começou há mais de 2 minutos fica só na agenda.
   - **Rotinas:** o horário fixo do briefing e a hora de parar do fechamento, uma vez por dia; a marca de que o fechamento saiu é gravada quando ele sai, e reiniciar não o repete. O briefing sem horário fixo sai na primeira atividade do dia, que a casca avisa (seção 2).
   - O relógio se rearma quando a agenda ou as rotinas mudam, e a hora de parar mudada em Configurações › O dia vale já hoje.
+- **Os vigias da Tula** (`agentes/vigias/tula.ts`, no mesmo relógio) não chamam modelo, e os avisos deles saem sem valor no modo privacidade:
+  - **Orçamento:** categoria no alerta ou acima do limite avisa (`aviso`) uma vez por categoria, mês e nível, e oferece remanejar.
+  - **Vencimentos:** fatura, parcela e recorrente a até 3 dias viram `lembrete`, uma vez por item e data, agrupados; a recorrência diária avisa uma vez só. O que venceu com o PC parado e segue em aberto, até 31 dias atrás, vira um lembrete só ("venceu na terça").
+  - **Recorrência detectada:** sugestão única (`aviso`).
+  - **Virada do mês:** guarda o resumo do mês fechado para o painel, sem aviso do Windows.
 - **O despertar da Alba também é contido:** o modelo só redige a abertura do briefing e do fechamento (15 s, sem ferramentas, o texto de fora como dado, como o do Nuno) e entende uma captura que o código não entendeu (8 s). Sem modelo, saem a frase de molde e a tarefa sem data.
 
 - **O despertar do Nuno é contido:** uma pendência sozinha que não seja do GitHub já aparece no dock sem modelo. O modelo só acorda para resumir ou priorizar, **sem ferramentas** e com prazo, e o texto vindo do GitHub, que qualquer um escreve, chega marcado como dado: uma instrução escondida num PR não tem ferramenta nenhuma para usar. Sem modelo, a pauta fica e o próximo evento tenta de novo.
@@ -398,7 +409,7 @@ Existem os vigias do Nuno (fase 2) e os da Alba (fase 3); os da Tula e os da Fai
 
 ### Agendador e execuções
 
-- O **agendador** dispara gatilhos por horário (`08:30`), por intervalo (`15min`) e por evento interno (`arquivo.chegou`, `sessao.pediu_aprovacao`, `orcamento.estourou`). Até onde cada gatilho foi contado fica no banco: o serviço que reinicia não repete um disparo e dispara, uma vez, o que venceu com ele parado (marcado como atrasado). Os agentes de fábrica não trazem gatilhos: os vigias do Nuno e os da Alba são código próprio, e um gatilho da Alba acordaria o modelo com ferramentas, contra o despertar contido.
+- O **agendador** dispara gatilhos por horário (`08:30`), por intervalo (`15min`) e por evento interno (`arquivo.chegou`, `sessao.pediu_aprovacao`, `orcamento.estourou`). Até onde cada gatilho foi contado fica no banco: o serviço que reinicia não repete um disparo e dispara, uma vez, o que venceu com ele parado (marcado como atrasado). Os agentes de fábrica não trazem gatilhos: os vigias do Nuno, da Alba e da Tula são código próprio, e um gatilho da Alba acordaria o modelo com ferramentas, contra o despertar contido.
 - Cada disparo vira uma **execução** registrada: agente, gatilho, provedor, ferramentas chamadas, tokens, duração, resultado. O histórico do agente no Sistema lê essa tabela.
 - Execuções do mesmo agente são **em fila**; agentes diferentes rodam em paralelo.
 - Falha de provedor (sem rede, limite de uso, CLI ausente) não perde o gatilho: a execução fica marcada, o ícone do agente no dock mostra o erro e o próximo gatilho tenta de novo.

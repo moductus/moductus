@@ -4,7 +4,7 @@ import { ErroDaCaptura, type ServicoCaptura } from "./captura.ts";
 /** O que a janela lê quando algo de dentro (o banco, uma área) falhou: o detalhe vai para o log. */
 export const MENSAGEM_ERRO_INTERNO = "A captura não conseguiu atender o pedido agora. Tente de novo.";
 
-type MetodosDaCaptura = "captura.entender" | "captura.lancar" | "captura.desfazer";
+type MetodosDaCaptura = "captura.entender" | "captura.lancar" | "captura.desfazer" | "captura.orcamento";
 
 /**
  * Os métodos `captura.*` do canal sobre a área. Erro da regra (falta a hora do lembrete, o prazo do
@@ -15,6 +15,7 @@ export function atendentesDaCaptura(captura: ServicoCaptura): Pick<Atendentes, M
     "captura.entender": protegido((pedido) => captura.entender(pedido)),
     "captura.lancar": protegido((pedido) => captura.lancar(pedido)),
     "captura.desfazer": protegido((pedido) => captura.desfazer(pedido)),
+    "captura.orcamento": protegido(async (pedido) => captura.orcamentoDoGasto(pedido)),
   };
 }
 

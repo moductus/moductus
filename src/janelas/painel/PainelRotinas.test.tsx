@@ -12,6 +12,7 @@ import { RecusaDoServico } from "@moductus/contrato/cliente";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { PrivacidadeContexto } from "../../componentes/privacidade.ts";
 import { auditar } from "../../teste/acessibilidade.ts";
 import { tarefa } from "../../teste/dia.ts";
 
@@ -25,9 +26,12 @@ import { tarefa } from "../../teste/dia.ts";
  */
 const eventosCasca = new Map<string, (e: { payload: unknown }) => void>();
 const chamadasCasca: { comando: string; args: unknown }[] = [];
+/** Os comandos da casca que falham neste teste. */
+const cascaFalha = new Set<string>();
 vi.mock("@tauri-apps/api/core", () => ({
   invoke: vi.fn(async (comando: string, args?: unknown) => {
     chamadasCasca.push({ comando, args });
+    if (cascaFalha.has(comando)) throw new Error(`${comando} falhou`);
     if (comando === "servico_estado") return { estado: "pronto", porta: 1, token: "t" };
     if (comando === "dock_configuracao") return { lado: "esquerda", modo: "fixo", forma: "colada" };
     return undefined;
@@ -193,6 +197,7 @@ beforeEach(() => {
   servidor.agir = "ok";
   pedir.mockClear();
   chamadasCasca.length = 0;
+  cascaFalha.clear();
 });
 
 afterEach(() => {
@@ -203,11 +208,17 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-async function montar() {
+async function montar(privacidade = false) {
   recipiente = document.createElement("div");
   document.body.appendChild(recipiente);
   raiz = createRoot(recipiente);
-  await act(async () => raiz!.render(<Painel />));
+  await act(async () =>
+    raiz!.render(
+      <PrivacidadeContexto value={privacidade}>
+        <Painel />
+      </PrivacidadeContexto>,
+    ),
+  );
 }
 
 async function abrirHoje() {
@@ -383,6 +394,23 @@ describe("briefing da manhã", () => {
     expect(titulo()).toBe("Hoje");
     await avisar("rotinas.apareceu", BRIEFING);
     expect(titulo()).toBe("Bom dia");
+  });
+
+  it("a frase da Alba que chega depois do molde troca a abertura no painel aberto", async () => {
+    const molde = { ...BRIEFING, linhas: [], abertura: "Bom dia. Nada marcado para hoje." };
+    servidor.rotinas = { briefing: molde, fechamento: null, diaEncerrado: false, pergunta: null };
+    await abrir();
+    const fala = () => recipiente.querySelector(".fala-texto")?.textContent;
+    expect(fala()).toBe("Bom dia. Nada marcado para hoje.");
+    const lidas = chamou("rotinas.hoje").length;
+    await avisar("rotinas.apareceu", {
+      ...molde,
+      abertura: "Bom dia. A agenda está livre hoje.",
+      daExecucaoId: "01K7A0000000000000000000E1",
+    });
+    expect(fala()).toBe("Bom dia. A agenda está livre hoje.");
+    expect(titulo()).toBe("Bom dia");
+    expect(chamou("rotinas.hoje")).toHaveLength(lidas);
   });
 
   it("sem linha nenhuma, a abertura da Alba é o briefing", async () => {
@@ -573,5 +601,96 @@ describe("fechamento do dia", () => {
     expect(titulo()).toBe("Hoje");
     await avisar("rotinas.apareceu", FECHAMENTO);
     expect(titulo()).toBe("Fechamento do dia");
+  });
+});
+
+describe("a linha da Tula", () => {
+  const TULA_DO_BRIEFING = {
+    agenteId: "tula",
+    rotulo: null,
+    texto: "Semana: R$ 688,40 de R$ 1.015,00 previstos. Vence a fatura do Nubank hoje (R$ 452,10).",
+    tarefaIds: [],
+    privado: "Semana: R$ ••• de R$ ••• previstos. Vence 1 conta: hoje.",
+  };
+  const TULA_DO_FECHAMENTO = {
+    agenteId: "tula",
+    rotulo: null,
+    texto: "Hoje: R$ 86,40 e US$ 12,00 em 3 lançamentos. Lançar algo que faltou?",
+    tarefaIds: [],
+    privado: "Hoje: R$ ••• e US$ ••• em 3 lançamentos. Lançar algo que faltou?",
+  };
+  const comTula = (r: ApresentacaoRotina, linha: ApresentacaoRotina["linhas"][number]) => ({
+    ...r,
+    linhas: [...r.linhas.slice(0, -1), linha, r.linhas.at(-1)!],
+  });
+  const textoDa = (classe: string) =>
+    [...recipiente.querySelectorAll(classe)]
+      .map((t) => t.textContent ?? "")
+      .find((t) => t.includes("Semana") || t.includes("Hoje:"));
+
+  it("no briefing, vem antes do Nuno; com o modo privacidade, sem valor nem nome", async () => {
+    const briefing = comTula(BRIEFING, TULA_DO_BRIEFING);
+    servidor.rotinas = { briefing, fechamento: null, diaEncerrado: false, pergunta: null };
+    await abrir();
+    expect(nomes()).toEqual(["Alba · o dia", "Alba · ontem", "Tula", "Nuno"]);
+    expect(textoDa(".rotina-texto")).toBe(TULA_DO_BRIEFING.texto);
+    // O briefing não tem o botão: o gasto esquecido é pergunta do fim do dia.
+    expect(botao("Lançar gasto")).toBeNull();
+    act(() => raiz!.unmount());
+    raiz = null;
+    recipiente.remove();
+
+    await montar(true);
+    await abrirHoje();
+    const linha = [...recipiente.querySelectorAll<HTMLElement>(".rotina-texto")].find(
+      (t) => t.dataset.mascarado !== undefined,
+    )!;
+    expect(linha.querySelector("[aria-hidden]")?.textContent).toBe(TULA_DO_BRIEFING.privado);
+    expect(linha.querySelector(".so-leitor")?.textContent).toBe(
+      "Semana: valor escondido de valor escondido previstos. Vence 1 conta: hoje.",
+    );
+    expect(recipiente.textContent).not.toMatch(/688|1\.015|452|Nubank/u);
+    // A linha sem dinheiro aparece igual.
+    expect(recipiente.textContent).toContain("2 PRs esperam seu review.");
+    expect(auditar(recipiente)).toEqual([]);
+  });
+
+  it("no fechamento, [Lançar gasto] abre a captura; a falha diz o que fazer e o botão tenta de novo", async () => {
+    const fechamento = comTula(FECHAMENTO, TULA_DO_FECHAMENTO);
+    servidor.rotinas = { briefing: null, fechamento, diaEncerrado: false, pergunta: null };
+    cascaFalha.add("captura_alternar");
+    await abrir();
+    expect(nomes()).toEqual(["Alba", "Tula", "Nuno"]);
+    expect(textoDa(".rotina-texto-2")).toBe(TULA_DO_FECHAMENTO.texto);
+    expect(auditar(recipiente)).toEqual([]);
+
+    await clicar("Lançar gasto");
+    expect(casca("captura_alternar")).toHaveLength(1);
+    const erro = recipiente.querySelector(".rotina-outro [role=alert]");
+    expect(erro?.textContent).toBe("Não consegui abrir a captura agora. Tente de novo.");
+    // Nada foi gravado na rotina: o fechamento segue aberto.
+    expect(chamou("rotinas.agir")).toEqual([]);
+
+    cascaFalha.clear();
+    await clicar("Lançar gasto");
+    expect(casca("captura_alternar")).toHaveLength(2);
+    expect(recipiente.querySelector(".rotina-outro [role=alert]")).toBeNull();
+    expect(titulo()).toBe("Fechamento do dia");
+  });
+
+  it("no fechamento com o modo privacidade, o gasto do dia some em todas as moedas", async () => {
+    servidor.rotinas = {
+      briefing: null,
+      fechamento: comTula(FECHAMENTO, TULA_DO_FECHAMENTO),
+      diaEncerrado: false,
+      pergunta: null,
+    };
+    await montar(true);
+    await abrirHoje();
+    expect(recipiente.textContent).not.toMatch(/86,40|12,00/u);
+    expect(recipiente.textContent).toContain(
+      "Hoje: R$ ••• e US$ ••• em 3 lançamentos. Lançar algo que faltou?",
+    );
+    expect(botao("Lançar gasto")).not.toBeNull();
   });
 });

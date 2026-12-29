@@ -1,0 +1,445 @@
+/* Finanças · Relatórios (RelatorioMes.dc.html): a pergunta no alto, e embaixo o mês por categoria
+   ao lado das saídas por mês; a categoria aberta e a resposta linha a linha ficam na coluna ao lado. */
+.rel-conteudo {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: min(
+    var(--largura-min-lista-tarefas-area) + 2 * var(--esp-32),
+    100% - var(--largura-subnav-tarefas) - var(--largura-min-detalhe-area)
+  );
+  padding: var(--espaco-pagina) var(--esp-32);
+  overflow-y: auto;
+}
+
+.rel-conteudo[data-com-detalhe] {
+  padding-right: var(--esp-24);
+}
+
+.rel-corpo {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-14);
+  min-width: 0;
+}
+
+.rel-rot {
+  margin: 0;
+  font-size: var(--tipo-12);
+  color: var(--texto-3);
+  text-wrap: pretty;
+}
+
+.rel-erro {
+  margin: 0;
+  font-size: var(--tipo-12);
+  color: var(--perigo);
+}
+
+.rel-num {
+  font-family: var(--fonte-mono);
+  font-size: var(--tipo-12);
+  white-space: nowrap;
+}
+
+.rel-direita {
+  text-align: end;
+}
+
+.rel-acoes {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-8);
+}
+
+.rel-mes {
+  padding: 0 var(--esp-4);
+  font-size: var(--tipo-13);
+  font-weight: var(--peso-forte);
+  white-space: nowrap;
+}
+
+/* ---------- Quanto gastei com ---------- */
+.rel-pergunta {
+  gap: var(--esp-12);
+}
+
+.rel-pergunta-campos {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, var(--largura-col-gasto));
+  align-items: end;
+  gap: var(--esp-12);
+}
+
+.rel-pergunta-onde {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-6);
+}
+
+.rel-conteudo[data-com-detalhe] .rel-pergunta-campos {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.rel-resposta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--esp-6) var(--esp-12);
+}
+
+.rel-resposta-valor {
+  font-family: var(--fonte-mono);
+  font-size: var(--tipo-22);
+  letter-spacing: var(--tracado-titulo);
+}
+
+.rel-resposta-texto {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--tipo-13);
+  color: var(--texto-2);
+  text-wrap: pretty;
+}
+
+/* ---------- As duas colunas ---------- */
+.rel-colunas {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  align-items: start;
+  gap: var(--esp-14);
+}
+
+.rel-conteudo[data-com-detalhe] .rel-colunas {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.rel-secao {
+  gap: var(--esp-10);
+  min-width: 0;
+}
+
+.rel-secao-cabeca {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--esp-4) var(--esp-8);
+}
+
+.rel-secao-titulo {
+  margin: 0;
+  font-size: var(--tipo-17);
+  font-weight: var(--peso-forte);
+}
+
+/* ---------- A tabela do mês ---------- */
+.rel-tabela {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: var(--tipo-13);
+}
+
+.rel-tabela th,
+.rel-tabela td {
+  height: var(--altura-linha-rel);
+  padding: 0 var(--esp-6);
+  border-bottom: var(--espessura-borda) solid var(--borda);
+  font-weight: var(--peso-normal);
+  text-align: left;
+}
+
+.rel-tabela thead th {
+  height: auto;
+  padding-bottom: var(--esp-6);
+  font-size: var(--tipo-12);
+  color: var(--texto-3);
+}
+
+.rel-tabela thead th:nth-child(2) {
+  width: var(--largura-col-parte-rel);
+}
+
+.rel-tabela thead th:nth-child(3),
+.rel-tabela thead th:nth-child(5) {
+  width: var(--largura-col-valor-rel);
+}
+
+.rel-tabela thead th:nth-child(4) {
+  width: var(--largura-col-media-rel);
+}
+
+.rel-tabela .rel-direita {
+  text-align: end;
+}
+
+.rel-linha[data-nivel="1"] .rel-categoria-nome {
+  padding-left: var(--recuo-subcategoria);
+  color: var(--texto-2);
+}
+
+.rel-linha[data-nivel="0"] .rel-nome {
+  font-weight: var(--peso-forte);
+}
+
+.rel-linha[data-nivel="1"] .rel-num {
+  color: var(--texto-2);
+}
+
+.rel-linha[data-aberta] {
+  background: var(--fundo-ativo);
+}
+
+.rel-categoria-nome {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-8);
+  min-width: 0;
+}
+
+.rel-abrir {
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.rel-abrir:hover .rel-nome {
+  text-decoration: underline;
+}
+
+.rel-abrir:focus-visible {
+  outline: var(--espessura-foco) solid var(--cor-foco);
+  outline-offset: var(--recuo-foco-interno);
+}
+
+.rel-cor {
+  flex: none;
+  width: var(--tamanho-cor-categoria);
+  height: var(--tamanho-cor-categoria);
+  border-radius: var(--raio-cor-categoria);
+  background: var(--texto-apagado);
+}
+
+.rel-cor[data-nivel="1"] {
+  display: none;
+}
+
+.rel-nome {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rel-nome[data-sem-categoria] {
+  color: var(--texto-3);
+  font-style: italic;
+  font-weight: var(--peso-normal);
+}
+
+.rel-parte {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-6);
+}
+
+.rel-percentual {
+  flex: none;
+  font-family: var(--fonte-mono);
+  font-size: var(--tipo-11);
+  color: var(--texto-3);
+}
+
+.rel-total th,
+.rel-total td {
+  border-bottom: 0;
+  font-weight: var(--peso-forte);
+}
+
+/* ---------- Saídas por mês ---------- */
+.rel-grafico {
+  display: flex;
+  align-items: stretch;
+  gap: var(--esp-12);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rel-coluna {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--esp-6);
+  min-width: 0;
+}
+
+.rel-coluna-valor {
+  font-family: var(--fonte-mono);
+  font-size: var(--tipo-11);
+  color: var(--texto-2);
+  white-space: nowrap;
+}
+
+.rel-coluna-trilho {
+  display: flex;
+  align-items: flex-end;
+  width: 100%;
+  height: var(--altura-grafico-rel);
+}
+
+.rel-coluna-barra {
+  width: 100%;
+  border-radius: var(--raio-controle);
+  background: var(--texto-apagado);
+}
+
+.rel-coluna[data-atual] .rel-coluna-barra {
+  background: var(--destaque);
+}
+
+.rel-coluna-mes {
+  font-size: var(--tipo-11);
+  color: var(--texto-3);
+  white-space: nowrap;
+}
+
+.rel-coluna[data-atual] .rel-coluna-mes {
+  font-weight: var(--peso-forte);
+  color: var(--texto);
+}
+
+.rel-sobras {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+}
+
+.rel-sobra {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--esp-8);
+  padding: var(--esp-6) 0;
+  border-bottom: var(--espessura-borda) solid var(--borda);
+  font-size: var(--tipo-12);
+}
+
+.rel-sobra dt {
+  color: var(--texto-3);
+}
+
+.rel-sobra dd {
+  margin: 0;
+}
+
+/* ---------- Sem meses para comparar ---------- */
+.rel-simples {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-8);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rel-simples-linha {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) var(--largura-col-valor-rel);
+  align-items: center;
+  gap: var(--esp-12);
+  font-size: var(--tipo-13);
+}
+
+.rel-simples-linha .rel-num {
+  text-align: end;
+}
+
+/* ---------- Os detalhes ---------- */
+.rel-detalhe {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--esp-14);
+}
+
+.rel-detalhe-cabeca {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-4);
+}
+
+.rel-detalhe-titulo {
+  margin: 0;
+  font-size: var(--tipo-17);
+  font-weight: var(--peso-forte);
+}
+
+.rel-por-mes,
+.rel-onde {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-8);
+}
+
+.rel-barras,
+.rel-onde-lista {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-6);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rel-barra-linha {
+  display: grid;
+  grid-template-columns: var(--largura-col-mes-historico-orc) minmax(0, 1fr) var(--largura-col-valor-rel);
+  align-items: center;
+  gap: var(--esp-12);
+  font-size: var(--tipo-12);
+  color: var(--texto-2);
+}
+
+.rel-barra-linha .rel-num {
+  text-align: end;
+}
+
+.rel-onde-linha {
+  display: flex;
+  align-items: baseline;
+  gap: var(--esp-10);
+  padding: var(--esp-4) 0;
+  border-bottom: var(--espessura-borda) solid var(--borda);
+  font-size: var(--tipo-12);
+}
+
+.rel-onde-nome {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rel-acoes-fim {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--esp-8);
+  padding-top: var(--esp-10);
+  border-top: var(--espessura-borda) solid var(--borda);
+}
+
+/* O que não veio do serviço, com o "Tentar de novo" ao lado. */
+.rel-falha {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--esp-8);
+}

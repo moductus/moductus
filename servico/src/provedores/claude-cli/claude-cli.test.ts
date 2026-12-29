@@ -64,10 +64,11 @@ beforeEach(() => {
 });
 
 afterEach(async () => {
-  // No Windows a pasta só sai depois que nenhum processo a usa como pasta de trabalho.
+  // No Windows a pasta só sai depois que nenhum processo a usa como pasta de trabalho, e o Windows
+  // solta a pasta de um processo derrubado (o neto do CLI) um pouco depois de ele sumir: EPERM espera.
   for (const p of processos) if (p.exitCode === null) p.kill();
   await Promise.all(processos.map(esperarSaida));
-  rmSync(pasta, { recursive: true, force: true });
+  rmSync(pasta, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
 });
 
 interface Anotacao {
@@ -168,7 +169,10 @@ function npmComCliFalso(saida: string) {
   return { shim, anotacao };
 }
 
-describe("adaptador Claude Code CLI", () => {
+/** Cada teste sobe processos node de verdade: com a máquina carregada, os 5 s de padrão não bastam. */
+const PRAZO_COM_PROCESSOS_MS = 30_000;
+
+describe("adaptador Claude Code CLI", { timeout: PRAZO_COM_PROCESSOS_MS }, () => {
   test("roda a sessão gravada: ferramenta, resultado, texto, uso e fim, e o processo termina", async () => {
     const { provedor, anotado } = comCliFalso([gravada("sessao-com-ferramenta.jsonl")]);
     const eventos = await coletar(provedor.executar(pedido(), new AbortController().signal));
@@ -465,7 +469,6 @@ describe("adaptador Claude Code CLI", () => {
         if (pidVivo(neto)) process.kill(neto);
       }
     },
-    30_000,
   );
 
   test("CLI que não está instalado vira erro `ausente`", async () => {

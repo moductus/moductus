@@ -6,13 +6,16 @@ import {
   type Config,
   type EstadoPrimeiroUso,
 } from "@moductus/contrato";
+import { RecusaDoServico } from "@moductus/contrato/cliente";
 import { invoke } from "@tauri-apps/api/core";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { auditar, marcos } from "../../../teste/acessibilidade.ts";
 import { AVISO_SEM_FERRAMENTAS } from "../../../areas/configuracoes/modelos.ts";
+import { tomarExtratoPendente } from "../../../areas/financas/importar.ts";
 import { SEGURA_FIM_MS } from "../../../areas/inicio/PrimeirosPassos.tsx";
+import { escolherArquivoDoUsuario } from "../../../nativo/arquivos.ts";
 import { carregarAreas, Sistema } from "../Sistema.tsx";
 
 // A casca não existe no teste: eventos, janela e comandos falsos. O evento emitido chega a quem ouve,
@@ -43,6 +46,15 @@ vi.mock("@tauri-apps/api/window", () => ({
   }),
 }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn(() => Promise.resolve({ estado: "parado" })) }));
+// A importação ouve o arquivo solto na janela; aqui nada é solto.
+vi.mock("@tauri-apps/api/webview", () => ({
+  getCurrentWebview: () => ({ onDragDropEvent: () => Promise.resolve(() => undefined) }),
+}));
+// O diálogo "Abrir" do Windows: o caminho que a pessoa escolheria, ou null (cancelou).
+vi.mock("../../../nativo/arquivos.ts", async (original) => ({
+  ...(await original<typeof import("../../../nativo/arquivos.ts")>()),
+  escolherArquivoDoUsuario: vi.fn(() => Promise.resolve(null)),
+}));
 
 /** Serviço falso em memória: guarda o que a interface pede e responde como o de verdade. */
 const falso = vi.hoisted(() => {
@@ -62,6 +74,13 @@ const falso = vi.hoisted(() => {
     teste: (_id: string): unknown => null,
     /** As conexões do Nuno (Claude Code e GitHub). */
     conexoes: [] as { tipo: string; estado: string }[],
+    /** Como `arquivos.autorizar` responde: o erro, se houver, e até quando a escolha vale. */
+    autorizar: {
+      erro: null as Error | null,
+      valeAte: "2999-01-01T00:00:00.000Z",
+      /** Preenchido, a resposta de `arquivos.autorizar` espera esta promessa. */
+      segurar: null as Promise<unknown> | null,
+    },
     emitir(nome: string, dados: unknown) {
       for (const fn of ouvintes.get(nome) ?? []) fn(dados);
     },
@@ -79,6 +98,9 @@ vi.mock("../../../servico/conexao.ts", () => ({
     },
     pedir(metodo: string, dados?: unknown) {
       falso.pedidos.push([metodo, dados]);
+      if (metodo === "arquivos.autorizar" && falso.autorizar.segurar) {
+        return falso.autorizar.segurar.then(() => atender(metodo, dados));
+      }
       // Como o canal: o erro do serviço chega como promessa recusada.
       try {
         return Promise.resolve(atender(metodo, dados));
@@ -163,6 +185,17 @@ function atender(metodo: string, dados: unknown): unknown {
     }
     case "github.obter":
       return { itens: [], atualizadoEm: null };
+    case "arquivos.autorizar": {
+      if (falso.autorizar.erro) throw falso.autorizar.erro;
+      const { caminho } = dados as { caminho: string };
+      return {
+        id: "aut-1",
+        finalidade: "extrato",
+        nome: caminho.slice(caminho.lastIndexOf("\\") + 1),
+        bytes: 23 * 1024,
+        valeAte: falso.autorizar.valeAte,
+      };
+    }
     case "sessoes.listar":
       return { projetos: [], sessoes: [] };
     case "config.obter":
@@ -230,7 +263,8 @@ function desmontar() {
 }
 
 // As áreas e a configuração inicial vêm sob demanda: já baixadas, desenham no mesmo quadro.
-beforeAll(carregarAreas);
+// Com a máquina carregada, baixar todas as áreas passa dos 10 s do padrão.
+beforeAll(carregarAreas, 60_000);
 beforeEach(() => {
   localStorage.clear();
   tauri.emitidos = [];
@@ -245,6 +279,8 @@ beforeEach(() => {
   falso.criados = 0;
   falso.recusarCriar = null;
   falso.conexoes = [desligada("hooks-claude-code"), desligada("github")];
+  falso.autorizar = { erro: null, valeAte: "2999-01-01T00:00:00.000Z", segurar: null };
+  vi.mocked(escolherArquivoDoUsuario).mockReset().mockResolvedValue(null);
   falso.teste = (id) => ({
     ok: true,
     provedorId: id,
@@ -410,11 +446,9 @@ describe("primeiro uso", () => {
     await montar();
     for (const nome of ["Começar", "Continuar", "Depois", "Continuar"]) await clicar(botao(nome));
     expect(titulo()).toBe(TITULOS[4]);
-    // As outras ainda chegam com a área de cada agente; a do Nuno conecta.
-    expect(todos(".uso-item > .selo").map((s) => s.textContent)).toEqual([
-      "chega com Arquivos",
-      "chega com Finanças",
-    ]);
+    // Só as pastas da Faina chegam depois, com Arquivos; a do Nuno conecta e a da Tula escolhe o extrato.
+    expect(todos(".uso-item > .selo").map((s) => s.textContent)).toEqual(["chega com Arquivos"]);
+    expect(recipiente.textContent).not.toContain("chega com Finanças");
     await clicar(botaoEm(".uso-item--nuno", "Conectar"));
     expect(pedidosDe("conexoes.ligar")).toEqual([]);
 
@@ -824,6 +858,159 @@ describe("primeiro uso: modelo", () => {
   });
 });
 
+describe("primeiro uso: primeiro extrato", () => {
+  const noPasso5 = async () => {
+    await montar();
+    for (const nome of ["Começar", "Continuar", "Depois", "Continuar"]) await clicar(botao(nome));
+    expect(titulo()).toBe(TITULOS[4]);
+  };
+  const tula = () => por(".uso-item--tula")!;
+  const escolhido = (caminho: string | null) =>
+    vi.mocked(escolherArquivoDoUsuario).mockResolvedValueOnce(caminho);
+
+  it("escolher o arquivo confere com o serviço e, ao concluir, abre a importação com ele, sem o tour", async () => {
+    await noPasso5();
+    expect(tula().textContent).toContain(
+      "OFX, CSV ou XML do seu banco. Você escolhe agora e revisa em Finanças",
+    );
+    // Cancelar o diálogo não muda nada.
+    await clicar(botaoEm(".uso-item--tula", "Escolher arquivo"));
+    expect(pedidosDe("arquivos.autorizar")).toEqual([]);
+
+    escolhido("C:\\Users\\voce\\Downloads\\nubank-2026-11.ofx");
+    const escolher = botaoEm(".uso-item--tula", "Escolher arquivo")!;
+    escolher.focus();
+    await clicar(escolher);
+    expect(vi.mocked(escolherArquivoDoUsuario)).toHaveBeenLastCalledWith("extrato");
+    expect(pedidosDe("arquivos.autorizar")).toEqual([
+      { caminho: "C:\\Users\\voce\\Downloads\\nubank-2026-11.ofx", finalidade: "extrato" },
+    ]);
+    expect(tula().querySelector("[role='status']")!.textContent).toBe("nubank-2026-11.ofx recebido, 23 KB.");
+    expect(tula().querySelector(".selo")!.textContent).toBe("escolhido");
+    // O botão é o mesmo, com outro nome: o foco não se perde.
+    expect(document.activeElement).toBe(escolher);
+    expect(escolher.textContent).toBe("Trocar arquivo");
+    expect(auditar(recipiente)).toEqual([]);
+
+    await clicar(botao("Concluir"));
+    expect(pedidosDe("primeiroUso.concluir")).toHaveLength(1);
+    expect(por("main")!.dataset.area).toBe("financas");
+    // A importação lê o extrato entregue pela autorização, nunca pelo caminho.
+    await act(async () => new Promise((r) => setTimeout(r, 0)));
+    expect(pedidosDe("importacao.ler")).toEqual([{ autorizacaoId: "aut-1" }]);
+    expect(paradas()).toEqual([]);
+  });
+
+  it("Agora não deixa o extrato de fora: concluir vai ao Início, com o tour", async () => {
+    await noPasso5();
+    escolhido("C:\\extrato.ofx");
+    await clicar(botaoEm(".uso-item--tula", "Escolher arquivo"));
+    await clicar(botaoEm(".uso-item--tula", "Agora não"));
+    expect(tula().querySelector(".selo")!.textContent).toBe("depois");
+    expect(botaoEm(".uso-item--tula", "Escolher arquivo")).toBeTruthy();
+    await clicar(botao("Concluir"));
+    expect(por("main")!.dataset.area).toBe("inicio");
+    expect(pedidosDe("importacao.ler")).toEqual([]);
+    expect(paradas()).toEqual([1]);
+  });
+
+  it("o canal que falha diz o motivo e Tentar de novo confere o mesmo arquivo, com o foco no Escolher", async () => {
+    await noPasso5();
+    falso.autorizar.erro = new Error("conexão caiu");
+    escolhido("C:\\extrato.csv");
+    await clicar(botaoEm(".uso-item--tula", "Escolher arquivo"));
+    expect(tula().querySelector("[role='alert']")!.textContent).toContain(
+      "Não deu para conferir o arquivo (conexão caiu).",
+    );
+    falso.autorizar.erro = null;
+    await clicar(botaoEm(".uso-item--tula", "Tentar de novo"));
+    expect(pedidosDe("arquivos.autorizar")).toEqual([
+      { caminho: "C:\\extrato.csv", finalidade: "extrato" },
+      { caminho: "C:\\extrato.csv", finalidade: "extrato" },
+    ]);
+    expect(vi.mocked(escolherArquivoDoUsuario)).toHaveBeenCalledTimes(1);
+    expect(tula().querySelector("[role='alert']")).toBeNull();
+    expect(tula().querySelector("[role='status']")!.textContent).toBe("extrato.csv recebido, 23 KB.");
+    expect(document.activeElement).toBe(botaoEm(".uso-item--tula", "Trocar arquivo"));
+  });
+
+  it("a recusa do serviço pede outra escolha; o PDF nem chega a ele", async () => {
+    await noPasso5();
+    falso.autorizar.erro = new RecusaDoServico("O arquivo passa de 10 MB.");
+    escolhido("C:\\grande.ofx");
+    await clicar(botaoEm(".uso-item--tula", "Escolher arquivo"));
+    expect(tula().querySelector("[role='alert']")!.textContent).toBe("O arquivo passa de 10 MB.");
+    expect(botaoEm(".uso-item--tula", "Tentar de novo")).toBeUndefined();
+
+    escolhido("C:\\extrato.pdf");
+    await clicar(botaoEm(".uso-item--tula", "Escolher arquivo"));
+    expect(tula().querySelector("[role='alert']")!.textContent).toContain(
+      "Não consigo ler extrato em PDF. Nada foi alterado.",
+    );
+    expect(pedidosDe("arquivos.autorizar")).toHaveLength(1);
+    // Com erro, concluir segue sem extrato.
+    await clicar(botao("Concluir"));
+    expect(por("main")!.dataset.area).toBe("inicio");
+  });
+
+  it("Já uso em outro PC segue para lá e larga o extrato escolhido, mesmo vencido", async () => {
+    await noPasso5();
+    falso.autorizar.valeAte = "2020-01-01T00:00:00.000Z";
+    escolhido("C:\\extrato.ofx");
+    await clicar(botaoEm(".uso-item--tula", "Escolher arquivo"));
+    expect(tula().querySelector(".selo")!.textContent).toBe("escolhido");
+    for (let i = 0; i < 4; i++) await clicar(botao("Voltar"));
+    expect(titulo()).toBe(TITULOS[0]);
+    await clicar(todos('input[name="origem"]')[1]);
+    await clicar(botao("Importar o arquivo"));
+    expect(pedidosDe("primeiroUso.concluir")).toHaveLength(1);
+    expect(por("main")!.dataset.area).toBe("configuracoes");
+    expect(por(".config-secao h2")!.textContent).toBe("Levar para outro PC");
+    expect(tomarExtratoPendente()).toBeNull();
+    expect(pedidosDe("importacao.ler")).toEqual([]);
+  });
+
+  it("enquanto o extrato é conferido, Concluir e Pular esperam; com ele recebido, seguem", async () => {
+    await noPasso5();
+    let soltar!: () => void;
+    falso.autorizar.segurar = new Promise<void>((r) => (soltar = r));
+    escolhido("C:\\extrato.ofx");
+    await clicar(botaoEm(".uso-item--tula", "Escolher arquivo"));
+    expect(tula().querySelector("[role='status']")!.textContent).toBe("Conferindo o arquivo…");
+    expect(botao("Concluir")!.hasAttribute("disabled")).toBe(true);
+    expect(botao("Pular configuração")!.hasAttribute("disabled")).toBe(true);
+    await clicar(botao("Concluir"));
+    expect(pedidosDe("primeiroUso.concluir")).toEqual([]);
+
+    await act(async () => soltar());
+    expect(tula().querySelector("[role='status']")!.textContent).toBe("extrato.ofx recebido, 23 KB.");
+    expect(botao("Concluir")!.hasAttribute("disabled")).toBe(false);
+    await clicar(botao("Concluir"));
+    expect(pedidosDe("primeiroUso.concluir")).toHaveLength(1);
+    expect(por("main")!.dataset.area).toBe("financas");
+  });
+
+  it("a escolha que venceu antes de concluir volta ao passo 5 para escolher de novo ou concluir sem ela", async () => {
+    await noPasso5();
+    falso.autorizar.valeAte = "2020-01-01T00:00:00.000Z";
+    escolhido("C:\\extrato.ofx");
+    await clicar(botaoEm(".uso-item--tula", "Escolher arquivo"));
+    // Pular de outro passo também passa pela conferência e volta ao 5.
+    await clicar(botao("Voltar"));
+    await clicar(botao("Pular configuração"));
+    expect(pedidosDe("primeiroUso.concluir")).toEqual([]);
+    expect(titulo()).toBe(TITULOS[4]);
+    expect(document.activeElement).toBe(por("h1"));
+    expect(tula().querySelector("[role='alert']")!.textContent).toBe(
+      "A escolha de extrato.ofx venceu depois de 10 minutos. Escolha o arquivo de novo ou conclua sem ele.",
+    );
+    expect(botaoEm(".uso-item--tula", "Escolher arquivo")).toBeTruthy();
+    await clicar(botao("Concluir"));
+    expect(pedidosDe("primeiroUso.concluir")).toHaveLength(1);
+    expect(por("main")!.dataset.area).toBe("inicio");
+  });
+});
+
 describe("Primeiros passos", () => {
   async function noInicio() {
     falso.estado = { ...bancoNovo(), concluido: true, concluidoEm: "2026-10-08T12:00:00.000Z" };
@@ -832,40 +1019,42 @@ describe("Primeiros passos", () => {
 
   const progresso = () => por(".primeiros-passos [role='progressbar']")!.getAttribute("aria-valuetext");
 
-  it("contam as três missões desta versão; Tula e Downloads ficam embaixo, sem ação, até a área chegar", async () => {
+  it("contam as quatro missões desta versão; só a dos Downloads fica embaixo, sem ação, até Arquivos chegar", async () => {
     await noInicio();
     expect(todos(".missao:not([data-depois])").map((m) => m.dataset.missao)).toEqual([
       "alba-lembrete",
+      "tula-extrato",
       "faina-aprovacao",
       "nuno-sessao",
     ]);
-    expect(progresso()).toBe("0 de 3");
+    expect(progresso()).toBe("0 de 4");
+    expect(por('[data-missao="tula-extrato"]')!.textContent).toContain(
+      "OFX ou CSV do seu banco. Vale quando a primeira importação termina.",
+    );
     const depois = todos(".missao[data-depois]");
-    expect(depois.map((m) => m.dataset.missao)).toEqual(["tula-extrato", "faina-downloads"]);
-    expect(depois.map((m) => m.querySelector(".selo")!.textContent)).toEqual([
-      "chega com Finanças",
-      "chega com Arquivos",
-    ]);
+    expect(depois.map((m) => m.dataset.missao)).toEqual(["faina-downloads"]);
+    expect(depois.map((m) => m.querySelector(".selo")!.textContent)).toEqual(["chega com Arquivos"]);
+    expect(por(".primeiros-passos")!.textContent).not.toContain("chega com Finanças");
     expect(depois.some((m) => m.querySelector("button"))).toBe(false);
     expect(por(".primeiros-passos-depois")!.textContent).toBe("Chegam depois · não contam agora");
     // A da vez (a primeira que falta) fica em destaque; feita, passa para a seguinte.
     expect(por(".missao[data-atual]")!.dataset.missao).toBe("alba-lembrete");
   });
 
-  it("o cartão de treino da Faina responde sem mexer em nada e conta como 1 de 3", async () => {
+  it("o cartão de treino da Faina responde sem mexer em nada e conta como 1 de 4", async () => {
     await noInicio();
     await clicar(botao("Mover 3 arquivos"));
     expect(pedidosDe("primeiroUso.marcar")).toEqual([
       { alvo: "missao", missao: "faina-aprovacao", estado: "feito" },
     ]);
     expect(por('[data-missao="faina-aprovacao"]')!.dataset.feita).toBe("true");
-    expect(progresso()).toBe("1 de 3");
+    expect(progresso()).toBe("1 de 4");
     expect(por(".treino [role='status']")!.textContent).toMatch(/iriam para a Lixeira/);
     // Só o serviço; nenhum comando da casca mexe em arquivo.
     expect(comandos().map(([c]) => c)).not.toContain("abrir_arquivo");
   });
 
-  it("o lembrete da Alba chega pelo serviço e a lista some quando as três ficam feitas", async () => {
+  it("o lembrete da Alba chega pelo serviço e a lista some quando as quatro ficam feitas", async () => {
     await noInicio();
     await act(async () =>
       falso.emitir("primeiroUso.mudou", {
@@ -874,7 +1063,7 @@ describe("Primeiros passos", () => {
       }),
     );
     expect(por('[data-missao="alba-lembrete"]')!.dataset.feita).toBe("true");
-    expect(progresso()).toBe("1 de 3");
+    expect(progresso()).toBe("1 de 4");
     // O serviço encerra o tutorial quando as que valem ficam feitas (primeiro-uso.ts); a lista fica
     // um instante e some.
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
@@ -896,7 +1085,7 @@ describe("Primeiros passos", () => {
       ...base,
       concluido: true,
       concluidoEm: "2026-10-08T12:00:00.000Z",
-      missoes: { ...base.missoes, "alba-lembrete": "feito", "nuno-sessao": "feito" },
+      missoes: { ...base.missoes, "alba-lembrete": "feito", "tula-extrato": "feito", "nuno-sessao": "feito" },
     };
     await montar();
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
@@ -906,7 +1095,7 @@ describe("Primeiros passos", () => {
       await act(async () =>
         falso.emitir("primeiroUso.mudou", { ...(falso.estado as EstadoPrimeiroUso), tutorial: "feito" }),
       );
-      expect(progresso()).toBe("3 de 3");
+      expect(progresso()).toBe("4 de 4");
       expect(por(".treino [role='status']")!.textContent).toMatch(/iriam para a Lixeira/);
       await act(async () => vi.advanceTimersByTimeAsync(SEGURA_FIM_MS - 100));
       expect(por(".primeiros-passos")).toBeTruthy();
@@ -928,6 +1117,37 @@ describe("Primeiros passos", () => {
     await clicar(botao("Ver o tour de novo"));
     expect(paradas()).toEqual([1]);
     expect(comandos()).toContainEqual(["painel_abrir", { area: "tour" }]);
+  });
+
+  it("a importação que termina faz a missão da Tula, que some do lugar da vez; Importar extrato leva à importação", async () => {
+    await noInicio();
+    await act(async () =>
+      falso.emitir("primeiroUso.mudou", {
+        ...(falso.estado as EstadoPrimeiroUso),
+        missoes: { ...(falso.estado as EstadoPrimeiroUso).missoes, "alba-lembrete": "feito" },
+      }),
+    );
+    expect(por(".missao[data-atual]")!.dataset.missao).toBe("tula-extrato");
+    await clicar(botaoEm('[data-missao="tula-extrato"]', "Importar extrato"));
+    expect(por("main")!.dataset.area).toBe("financas");
+    expect(por(".imp-escolher")).toBeTruthy();
+
+    // O serviço marca a missão quando a primeira importação termina (primeiro-uso.ts).
+    await clicar(por('nav[aria-label="Áreas"] [data-id="inicio"]'));
+    await act(async () =>
+      falso.emitir("primeiroUso.mudou", {
+        ...(falso.estado as EstadoPrimeiroUso),
+        missoes: {
+          ...(falso.estado as EstadoPrimeiroUso).missoes,
+          "alba-lembrete": "feito",
+          "tula-extrato": "feito",
+        },
+      }),
+    );
+    expect(por('[data-missao="tula-extrato"]')!.dataset.feita).toBe("true");
+    expect(botaoEm('[data-missao="tula-extrato"]', "Importar extrato")).toBeUndefined();
+    expect(progresso()).toBe("2 de 4");
+    expect(por(".missao[data-atual]")!.dataset.missao).toBe("faina-aprovacao");
   });
 
   it("Como funciona, na missão do Nuno, leva às Sessões de IA", async () => {

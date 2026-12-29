@@ -24,6 +24,7 @@ const ZERO: ContagensAreas = {
   lembretesAtrasados: 0,
   sessoesEsperando: 0,
   devPrecisando: 0,
+  financasVencendo: 0,
 };
 const canal: { estado: EstadoConexao; contagens: () => Promise<ContagensAreas> } = {
   estado: "conectado",
@@ -85,6 +86,7 @@ describe("contagens na barra lateral do Sistema (Sistema.dc.html)", () => {
       lembretesAtrasados: 2,
       sessoesEsperando: 3,
       devPrecisando: 1,
+      financasVencendo: 0,
     });
     await montar();
     expect([numero("sessoes"), numero("tarefas"), numero("dev"), numero("inicio")]).toEqual([
@@ -108,6 +110,17 @@ describe("contagens na barra lateral do Sistema (Sistema.dc.html)", () => {
     expect(nomeAcessivel(item("tarefas"))).toBe("Tarefas");
     // O atalho continua no canto, para aparecer com a atenção.
     expect(item("tarefas").querySelector(".navegacao-atalho")?.textContent).toBe("Ctrl 4");
+  });
+
+  it("Finanças mostra o que vence em até 3 dias, e o aviso do serviço troca o número", async () => {
+    canal.contagens = async () => ({ ...ZERO, financasVencendo: 3 });
+    await montar();
+    expect(numero("financas")).toBe("3");
+    expect(nomeAcessivel(item("financas"))).toBe("Finanças, 3 contas vencendo");
+    await avisar({ ...ZERO, financasVencendo: 1 });
+    expect(nomeAcessivel(item("financas"))).toBe("Finanças, 1 conta vencendo");
+    await avisar(ZERO);
+    expect(numero("financas")).toBeNull();
   });
 
   it("acima de 99 mostra 99+, e o leitor de tela ouve o número inteiro", async () => {

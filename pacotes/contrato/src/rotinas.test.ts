@@ -52,6 +52,21 @@ describe("rotinas", () => {
     expect(MudancaRotina.safeParse({ id: "briefing", diasSemana: [] }).success).toBe(false);
   });
 
+  test("a linha com dinheiro leva a versão do modo privacidade; a sem ela continua valendo", () => {
+    const tula = {
+      agenteId: "tula",
+      rotulo: null,
+      texto: "Semana: R$ 688,40 de R$ 1.015,00 previstos.",
+      tarefaIds: [],
+      privado: "Semana: R$ ••• de R$ ••• previstos.",
+    };
+    const comTula = { ...briefing, linhas: [...briefing.linhas, tula] };
+    expect(ApresentacaoRotina.parse(comTula)).toEqual(comTula);
+    expect(ApresentacaoRotina.safeParse({ ...comTula, linhas: [{ ...tula, privado: " " }] }).success).toBe(
+      false,
+    );
+  });
+
   test("o briefing cabe em 6 linhas; o fechamento não tem esse limite", () => {
     expect(ApresentacaoRotina.parse(briefing)).toEqual(briefing);
     const sete = Array.from({ length: 7 }, (_, i) => linha(`linha ${i + 1}`));

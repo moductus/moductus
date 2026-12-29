@@ -9,7 +9,7 @@ export function SecaoAgentes() {
         nivel={3}
         titulo="Os 4 agentes de fábrica"
         texto="Renomear, ajustar instruções, ferramentas e gatilhos, ou desligar a Alba, a Tula, a Faina e o Nuno."
-        quando="Fase 2"
+        quando="Em breve"
       />
     </Secao>
   );

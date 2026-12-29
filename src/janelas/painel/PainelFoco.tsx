@@ -16,6 +16,7 @@ import { Icone } from "../../componentes/Icone.tsx";
 import { Personagem } from "../../componentes/personagem/Personagem.tsx";
 import { formatarHora } from "../../componentes/personagem/quando.ts";
 import { Progresso } from "../../componentes/Progresso.tsx";
+import { atalhoQueVale } from "../../servico/atalhos.ts";
 import { servico } from "../../servico/conexao.ts";
 import {
   ciclosDaRodada,
@@ -387,7 +388,7 @@ export function PainelFoco({
       },
     );
 
-  const atalho = config?.atalhos.foco ?? "";
+  const atalho = estadoConfig ? atalhoQueVale(estadoConfig, "foco") : "";
   const atualId = etapa?.tarefaId ?? null;
   const lista = tarefas ?? [];
   const etiqueta = lista.find((t) => t.id === atualId)?.etiquetas[0]?.nome ?? null;

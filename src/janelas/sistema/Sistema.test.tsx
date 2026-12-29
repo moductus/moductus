@@ -23,6 +23,10 @@ const janela = {
   onResized: vi.fn(() => Promise.resolve(() => undefined)),
 };
 vi.mock("@tauri-apps/api/window", () => ({ getCurrentWindow: () => janela }));
+// O arrastar e soltar do alvo das Finanças: nada é solto nestes testes.
+vi.mock("@tauri-apps/api/webview", () => ({
+  getCurrentWebview: () => ({ onDragDropEvent: () => Promise.resolve(() => undefined) }),
+}));
 vi.mock("@tauri-apps/api/core", () => ({
   invoke: vi.fn((comando: string) =>
     Promise.resolve(comando === "servico_estado" ? { estado: "parado" } : undefined),
@@ -112,11 +116,17 @@ describe("Sistema", () => {
     expect(itemArea("memoria").hasAttribute("aria-keyshortcuts")).toBe(false);
   });
 
-  it("nenhuma das 12 áreas fica em branco: título, estado vazio e a fase", async () => {
+  it("nenhuma das 12 áreas fica em branco: título, estado vazio e o selo de em breve", async () => {
     await montar();
     for (const area of AREAS) {
       act(() => itemArea(area.id).click());
       expect(areaAtual()).toBe(area.id);
+      // Finanças abre na visão do mês: o título é o mês, com "Finanças" acima, e ela lê o serviço.
+      if (area.id === "financas") {
+        expect(por("main .pagina-data").textContent).toBe("Finanças");
+        expect(por('main [role="status"]').textContent).toBe("Esperando o serviço responder.");
+        continue;
+      }
       expect(por("main h1").textContent).toBe(area.nome);
       // Configurações já funciona: abre na Geral, com opções em vez de estado vazio.
       if (area.id === "configuracoes") {
@@ -141,7 +151,7 @@ describe("Sistema", () => {
       const vazio = por("main .estado-vazio");
       expect(vazio.querySelector(".estado-vazio-titulo")!.textContent!.length).toBeGreaterThan(3);
       expect(vazio.querySelector(".estado-vazio-texto")!.textContent!.length).toBeGreaterThan(30);
-      expect(vazio.querySelector(".selo")!.textContent).toMatch(/fase \d/i);
+      expect(vazio.querySelector(".selo")!.textContent).toBe("Em breve");
     }
   });
 
@@ -160,7 +170,7 @@ describe("Sistema", () => {
     expect(areaAtual()).toBe("dev");
   });
 
-  it("Ctrl+K foca a busca, que explica quando a busca chega", async () => {
+  it("Ctrl+K foca a busca, que avisa que ainda não busca", async () => {
     await montar();
     const busca = por<HTMLInputElement>('input[type="search"]');
     const aviso = document.getElementById(busca.getAttribute("aria-describedby")!)!;
@@ -168,7 +178,7 @@ describe("Sistema", () => {
     teclar({ ctrlKey: true, code: "KeyK", key: "k" });
     expect(document.activeElement).toBe(busca);
     expect(aviso.hidden).toBe(false);
-    expect(aviso.textContent).toMatch(/fase 3/);
+    expect(aviso.textContent).toMatch(/ainda não existe/);
   });
 
   it("as setas andam pela lateral e abrem a área, com volta nas pontas", async () => {

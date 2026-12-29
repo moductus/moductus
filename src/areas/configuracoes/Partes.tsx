@@ -31,13 +31,32 @@ export function Grupo({ titulo, children }: { titulo: string; children: ReactNod
   );
 }
 
-/** Recusa do serviço ou da casca, com o motivo como veio. O leitor de tela anuncia. */
-export function Aviso({ children }: { children: ReactNode }) {
-  return (
-    <p role="alert" className="config-aviso">
+/**
+ * Recusa do serviço ou da casca, com o motivo como veio. O leitor de tela anuncia. `acao` é o
+ * caminho para resolver ali mesmo (um botão): fica ao lado do alerta, não dentro, para o leitor
+ * anunciar só o motivo.
+ */
+export function Aviso({ children, acao }: { children: ReactNode; acao?: ReactNode }) {
+  const texto = (
+    <>
       <Icone nome="alerta" tamanho={16} />
       <span>{children}</span>
-    </p>
+    </>
+  );
+  if (!acao) {
+    return (
+      <p role="alert" className="config-aviso">
+        {texto}
+      </p>
+    );
+  }
+  return (
+    <div className="config-aviso config-aviso--com-acao">
+      <p role="alert" className="config-aviso-texto">
+        {texto}
+      </p>
+      {acao}
+    </div>
   );
 }
 

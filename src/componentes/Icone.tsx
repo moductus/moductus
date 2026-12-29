@@ -93,6 +93,22 @@ const DESENHOS = {
     <path d="M3 3l18 18M10.6 10.6a2 2 0 0 0 2.8 2.8M9.9 5.1A10 10 0 0 1 12 5c6 0 10 7 10 7a17.6 17.6 0 0 1-3.2 4M6.6 6.6C3.9 8.4 2 12 2 12s4 7 10 7a9.6 9.6 0 0 0 5.4-1.6" />
   ),
   mostrar: <path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z" />,
+  // Linha de lançamento (AreaLancamentos.dc.html): setas da transferência e o visto do conciliado.
+  transferencia: <path d="M7 7h13M16 3l4 4-4 4M17 17H4M8 13l-4 4 4 4" />,
+  visto: <path d="M5 12.5l4.5 4.5L19 7.5" />,
+  // Linha da regra (CategoriasRegras.dc.html): editar e apagar.
+  editar: <path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z" />,
+  apagar: <path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6" />,
+  // Contas e cartões (ContaCartao.dc.html): a conta no banco, a poupança e o cartão.
+  banco: <path d="M3 10l9-6 9 6M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18" />,
+  cofre: <path d="M4 5h16v14H4zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM7 19v2M17 19v2" />,
+  cartao: <path d="M3 6h18v12H3zM3 10h18M7 15h3" />,
+  // Comprovante (Comprovante.dc.html): a imagem lida, a seta de soltar, o tentar de novo e o
+  // gráfico do orçamento com o gasto.
+  imagem: <path d="M4 5h16v14H4zM4 15l4-4 4 4 3-3 5 5M15 9.5a1 1 0 1 0 0-.01" />,
+  soltar: <path d="M12 4v11M7 10l5 5 5-5M4 19h16" />,
+  tentarDeNovo: <path d="M20 11a8 8 0 1 0-2.3 5.7M20 5v6h-6" />,
+  grafico: <path d="M4 19V5M4 19h16M8 15l4-4 3 3 5-6" />,
 } satisfies Record<string, ReactElement>;
 
 export type NomeIcone = keyof typeof DESENHOS;

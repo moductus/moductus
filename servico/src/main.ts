@@ -1,7 +1,7 @@
 import { mkdirSync } from "node:fs";
 import { hostname } from "node:os";
 import { join } from "node:path";
-import { VERSAO_PROTOCOLO, type EstadoConfig } from "@moductus/contrato";
+import { VERSAO_PROTOCOLO, type EstadoConfig, type MudancaFinancas } from "@moductus/contrato";
 import { RepositorioAgentes, ServicoAgentes } from "./agentes/agentes.ts";
 import { autorizarPorAprovacao } from "./agentes/autorizar.ts";
 import { RepositorioExecucoes, ServicoExecucoes } from "./agentes/execucoes.ts";
@@ -11,6 +11,7 @@ import { encerrarInterrompidas, Runtime } from "./agentes/runtime.ts";
 import { redacaoPelaAlba, VigiaAlba } from "./agentes/vigias/alba.ts";
 import { RepositorioMarcasDosVigias } from "./agentes/vigias/marcas.ts";
 import { resumoDoDiaDoNuno, resumoDoFechamentoDoNuno, VigiaNuno } from "./agentes/vigias/nuno.ts";
+import { resumoDoDiaDaTula, resumoDoFechamentoDaTula, VigiaTula } from "./agentes/vigias/tula.ts";
 import { Agendador, RepositorioDisparos } from "./agendador/agendador.ts";
 import { abrirServidorWs, type ServidorWs } from "./api/servidor.ts";
 import { RepositorioAprovacoes, ServicoAprovacoes } from "./aprovacoes/aprovacoes.ts";
@@ -34,6 +35,28 @@ import { ServicoIgnorados } from "./areas/dia/ignorados.ts";
 import { RelogioDoDia } from "./areas/dia/relogio.ts";
 import { RepositorioRegistroRotinas } from "./areas/dia/rotinas.ts";
 import { TempoDoDia } from "./areas/dia/tempo.ts";
+import { atendentesDasCategorias } from "./areas/financas/canal-categorias.ts";
+import { RepositorioCategorias, ServicoCategorias } from "./areas/financas/categorias.ts";
+import { atendentesDasContas } from "./areas/financas/canal.ts";
+import { RepositorioContas, ServicoContas } from "./areas/financas/contas.ts";
+import { atendentesDasDividas } from "./areas/financas/canal-dividas.ts";
+import { RepositorioDividas, ServicoDividas } from "./areas/financas/dividas.ts";
+import { atendentesDosLancamentos } from "./areas/financas/canal-lancamentos.ts";
+import { atendentesDoComprovante } from "./areas/financas/canal-comprovante.ts";
+import { atendentesDaImportacao } from "./areas/financas/canal-importacao.ts";
+import { estruturadorPeloRuntime, ServicoComprovante } from "./areas/financas/comprovante.ts";
+import { RepositorioImportacoes, ServicoImportacao } from "./areas/financas/importacao/importacao.ts";
+import { PerfisCsv } from "./areas/financas/importacao/perfis-csv.ts";
+import { sugeridorPeloRuntime } from "./areas/financas/importacao/sugestoes.ts";
+import { RepositorioLancamentos, ServicoLancamentos } from "./areas/financas/lancamentos.ts";
+import { atendentesDoOrcamento } from "./areas/financas/canal-orcamento.ts";
+import { RepositorioOrcamento, ServicoOrcamento } from "./areas/financas/orcamento.ts";
+import { atendentesDosPlanos } from "./areas/financas/canal-planos.ts";
+import { RepositorioPlanos, ServicoPlanos } from "./areas/financas/planos.ts";
+import { atendentesDasRecorrencias } from "./areas/financas/canal-recorrencias.ts";
+import { RepositorioRecorrencias, ServicoRecorrencias } from "./areas/financas/recorrencias.ts";
+import { atendentesDosRelatorios } from "./areas/financas/canal-relatorios.ts";
+import { ServicoRelatorios } from "./areas/financas/relatorios.ts";
 import { atendentesDoFoco, ouvirAtalhoDoFoco } from "./areas/foco/canal.ts";
 import { RepositorioFoco, ServicoFoco } from "./areas/foco/foco.ts";
 import { RepositorioLembretes, ServicoLembretes } from "./areas/lembretes/lembretes.ts";
@@ -44,19 +67,26 @@ import { ServicoTarefas } from "./areas/tarefas/tarefas.ts";
 import { abrirBanco, pastaDeDados, portable } from "./banco/conexao.ts";
 import { ligarBandeja } from "./bandeja/bandeja.ts";
 import { converterPelaConfig, ServicoCambio, vigiarCotacao } from "./cambio/cambio.ts";
+import { AutorizacoesDeArquivo } from "./arquivos/autorizacoes.ts";
+import { atendentesDosArquivos } from "./arquivos/canal.ts";
+import { lerTextoDaImagem } from "./arquivos/texto-da-imagem.ts";
 import { abrirPelaCasca, projetosNaCasca } from "./casca/abrir.ts";
 import { ambientePelaCasca } from "./casca/ambiente.ts";
 import { avisosPelaCasca, CLIQUE_NO_AVISO, lerClique } from "./casca/avisos.ts";
 import { CanalCasca } from "./casca/canal.ts";
 import { credenciaisPelaCasca } from "./casca/credenciais.ts";
+import { ocrPelaCasca } from "./casca/ocr.ts";
 import { painelPelaCasca } from "./casca/painel.ts";
 import { RepositorioConfig, ServicoConfig, type AplicadorNativo } from "./config/config.ts";
+import { alternarPrivacidade, ouvirAtalhoDaPrivacidade, vigiarPrivacidade } from "./config/privacidade.ts";
 import { RepositorioConexoes, ServicoConexoes } from "./conexoes/conexoes.ts";
 import { RepositorioConversas, ServicoConversas } from "./conversas/conversas.ts";
 import { executorGh } from "./conexoes/github/gh.ts";
 import { RepositorioGithub, ServicoGithub } from "./conexoes/github/github.ts";
 import { ferramentasAgenda } from "./ferramentas/agenda/agenda.ts";
 import { Catalogo } from "./ferramentas/catalogo.ts";
+import { ferramentasInternasDaTula } from "./ferramentas/financas/internas.ts";
+import { ferramentasLeituraDaTula } from "./ferramentas/financas/leitura.ts";
 import { ferramentasFoco } from "./ferramentas/foco/foco.ts";
 import { ferramentasGithub } from "./ferramentas/github/github.ts";
 import { ferramentasLembretes } from "./ferramentas/lembretes/lembretes.ts";
@@ -118,6 +148,8 @@ let servidor: ServidorWs | null = null;
 let vigiaNuno: VigiaNuno | null = null;
 // Os vigias da Alba (F3-28) nascem com o relógio do dia; a agenda que muda antes disso não perde nada.
 let vigiaAlba: VigiaAlba | null = null;
+// Os vigias da Tula nascem com as áreas do dinheiro; o que muda antes disso não perde nada.
+let vigiaTula: VigiaTula | null = null;
 // O foco (F3-18) nasce com o relógio do dia, mais adiante; até lá, ninguém está em foco.
 let foco: ServicoFoco | null = null;
 // O fechamento do dia (F3-30) também; até lá, o dia não está encerrado.
@@ -131,12 +163,21 @@ const cotacaoMudou = vigiarCotacao(repositorioConfig.ler().cambio, () => reagirA
 let recontarAreas: () => void = () => {};
 // O relógio do dia (F3-17) nasce mais adiante; o fuso que muda antes disso não tem o que rearmar.
 let rearmarRelogio: () => void = () => {};
+// A bandeja nasce com o time, mais adiante; o modo privacidade que muda antes disso só avisa as janelas.
+let atualizarBandeja: () => void = () => {};
+// O modo privacidade (F4-29, ADR-0047): ligado pelo atalho, pela bandeja ou em Configurações, todos
+// por `config.definir`; as janelas mascaram com o `privacidade.mudou` e a bandeja marca o item.
+const privacidadeMudou = vigiarPrivacidade(repositorioConfig.ler().privacidade, (privacidade) => {
+  servidor?.emitir("privacidade.mudou", privacidade);
+  atualizarBandeja();
+});
 const config = new ServicoConfig(
   repositorioConfig,
   nativo,
   (estado: EstadoConfig) => {
     servidor?.emitir("config.mudou", estado);
     cotacaoMudou(estado.config.cambio);
+    privacidadeMudou(estado.config.privacidade);
     // O fuso pode ter mudado: o "hoje" das tarefas muda junto, e as horas das rotinas e dos
     // lembretes caem em outro instante.
     recontarAreas();
@@ -164,6 +205,8 @@ const notificacoes = new ServicoNotificacoes(
     emFoco: () => foco?.emFoco() ?? false,
     // Com o dia encerrado, o mesmo até a manhã, venha o silêncio ligado ou não.
     diaEncerrado: () => fechamentoDoDia?.diaEncerrado() ?? false,
+    // Com o modo privacidade ligado, o aviso do Windows sai sem o valor; o histórico fica inteiro.
+    privacidade: () => config.obter().config.privacidade.ativo,
   },
   {
     estado: (estado) => servidor?.emitir("notificacoes.mudou", estado),
@@ -359,7 +402,15 @@ function emitirAgente(agenteId: string): void {
   if (agente) servidor?.emitir("agentes.mudou", agente);
 }
 // Pausar pela bandeja (F2-18): o menu do ícone mostra o estado de cada agente e se refaz quando muda.
-const bandeja = ligarBandeja({ agentes, canal });
+const bandeja = ligarBandeja({
+  agentes,
+  canal,
+  privacidade: {
+    ativo: () => config.obter().config.privacidade.ativo,
+    alternar: () => alternarPrivacidade(config),
+  },
+});
+atualizarBandeja = () => bandeja.atualizar();
 // A cotação mudou: o gasto de hoje muda, e o teto vale de novo para cada agente (acorda ou adormece).
 reagirACotacao = () => {
   for (const agente of repositorioAgentes.agentes()) {
@@ -471,6 +522,96 @@ const tarefas = new ServicoTarefas(
     },
   },
 );
+// O que mudou no dinheiro vai às janelas e reconta o que vence (F4-15): lançar, pagar a fatura ou
+// pausar uma recorrente muda o número da barra lateral e do dock no mesmo aviso.
+const financasMudaram = (mudanca: MudancaFinancas) => {
+  servidor?.emitir("financas.mudou", mudanca);
+  recontarAreas();
+  vigiaTula?.financasMudaram();
+};
+// Até onde os vigias olharam, a pergunta dos ignorados, as sugestões de recorrente respondidas e as
+// propostas de regra esperando resposta (vigias_marcas, deste PC).
+const marcasDosVigias = new RepositorioMarcasDosVigias(banco);
+// Categorias e regras da Tula (F4-10): a categorização por código do ADR-0045 e as propostas de
+// regra que esperam resposta na tela de regras.
+const categorias = new ServicoCategorias(
+  new RepositorioCategorias(banco),
+  { mudou: financasMudaram },
+  { marcas: marcasDosVigias },
+);
+// Contas e cartões (F4-08): saldo derivado, fatura pelo dia de fechamento e "Pagar fatura".
+const contas = new ServicoContas(
+  new RepositorioContas(banco),
+  { lerFuso: () => repositorioConfig.ler().dia.fuso },
+  { mudou: financasMudaram },
+);
+// Lançamentos (F4-09): transferência com dois lados, parcelas por fatura, busca e resumo do mês.
+const lancamentos = new ServicoLancamentos(
+  new RepositorioLancamentos(banco),
+  { contas, categorias, lerFuso: () => repositorioConfig.ler().dia.fuso },
+  { mudou: financasMudaram },
+);
+// Orçamento (F4-11): limite por categoria, semana contra o previsto e remanejar com desfazer.
+const orcamento = new ServicoOrcamento(
+  new RepositorioOrcamento(banco),
+  { lancamentos, lerFuso: () => repositorioConfig.ler().dia.fuso },
+  { mudou: financasMudaram },
+);
+// Dívidas (F4-13): custo total pela amortização, pagamento ligado a lançamento e simulação na hora.
+const dividas = new ServicoDividas(
+  new RepositorioDividas(banco),
+  { lancamentos, lerFuso: () => repositorioConfig.ler().dia.fuso },
+  { mudou: financasMudaram },
+);
+// Planos (F4-14): o guardado pelos movimentos, o aporte sugerido pelo prazo e a conclusão no alvo.
+const planos = new ServicoPlanos(
+  new RepositorioPlanos(banco),
+  { lerFuso: () => repositorioConfig.ler().dia.fuso },
+  { mudou: financasMudaram },
+);
+// Recorrentes (F4-12): a próxima data pela regra do relógio do dia e a detecção que só sugere.
+const recorrencias = new ServicoRecorrencias(
+  new RepositorioRecorrencias(banco),
+  { lerFuso: () => repositorioConfig.ler().dia.fuso, marcas: marcasDosVigias },
+  { mudou: financasMudaram },
+);
+// Resumo e relatórios (F4-15): o resumo do mês com o saldo, a fatura da vez, o total do orçamento e
+// a sobra prevista; o mês contra os três anteriores, "quanto gastei com X" e o que vence em até 3
+// dias, que é também a contagem das Finanças.
+const relatorios = new ServicoRelatorios({
+  lancamentos,
+  categorias,
+  contas,
+  dividas,
+  recorrencias,
+  orcamento,
+  lerFuso: () => repositorioConfig.ler().dia.fuso,
+});
+// Os vigias da Tula (AGENTS.md §6): orçamento no alerta e no limite, o que vence em até 3
+// dias, a recorrente detectada e a virada do mês, no relógio do dia, sem modelo. Conferem quando o
+// dinheiro muda e a cada dia novo; o que já avisou fica em `vigias_marcas`.
+vigiaTula = new VigiaTula({
+  lerFuso: () => repositorioConfig.ler().dia.fuso,
+  orcamento,
+  categorias,
+  contas,
+  relatorios,
+  recorrencias,
+  marcas: marcasDosVigias,
+  avisar: (aviso) => notificacoes.avisar(aviso),
+  relogio,
+});
+relogio.registrar(vigiaTula);
+// As ferramentas da Tula: as de leitura (F4-23), com o número do relatório, e as internas (F4-24),
+// que se desfazem pelo histórico; pelas mesmas funções das telas. Só ela tem `financas.*`,
+// `dividas.*` e `planos.*`.
+catalogo.registrar(
+  ...ferramentasLeituraDaTula(
+    { contas, categorias, lancamentos, relatorios, orcamento, dividas, planos },
+    tempoDoDia,
+  ),
+  ...ferramentasInternasDaTula({ contas, categorias, lancamentos, orcamento, dividas, planos }, tempoDoDia),
+);
 // As ferramentas da Alba sobre as áreas do dia (F3-26); o `tarefas.criar` vale também para o Nuno.
 catalogo.registrar(
   ...ferramentasTarefas(tarefas, tempoDoDia),
@@ -480,12 +621,14 @@ catalogo.registrar(
 );
 // Captura rápida (F3-32, ADR-0034): o entendedor de frases e, quando ele não reconhece nada além do
 // título, o modelo da Alba com prazo de 8 s. Lança pela área de cada tipo; o desfazer vale por 10 s.
+// O gasto (F4-27) vai aos lançamentos da Tula, com a conta, a categoria e a linha do orçamento.
 const captura = new ServicoCaptura({
   lerFuso: () => repositorioConfig.ler().dia.fuso,
   tarefas,
   lembretes,
   agenda,
   notas,
+  financas: { contas, categorias, lancamentos, orcamento },
   interpretar: interpretePeloRuntime(runtime, repositorioAgentes),
   pediuLembrete: () => primeiroUso.lembretePedido(),
 });
@@ -494,10 +637,26 @@ const repositorioAtividade = new RepositorioAtividade(banco);
 const registroRotinas = new RepositorioRegistroRotinas(banco);
 const painelDoDock = painelPelaCasca(canal);
 const painelHoje = { mostrar: () => painelDoDock.mostrar("hoje"), aberto: () => painelDoDock.aberto("hoje") };
-// O resumo de cada agente nas rotinas (ADR-0039); Tula e Faina chegam nas fases 4 e 5. No briefing,
-// o Nuno conta o que espera você no GitHub; no fechamento, as sessões ainda abertas, PRs e CI.
+// O resumo de cada agente nas rotinas (ADR-0039); a Faina ainda não tem o dela. No briefing, a Tula
+// diz a semana contra o previsto e o que vence em até 3 dias, e o Nuno conta o que espera você no
+// GitHub; no fechamento, a Tula diz o gasto do dia e pergunta o que faltou lançar, e o Nuno, as
+// sessões ainda abertas, PRs e CI.
 const nomeDoNuno = () => agentesDoTime.agente("nuno")?.nome ?? "Nuno";
+const nomeDaTula = () => agentesDoTime.agente("tula")?.nome ?? "Tula";
+const fontesDaTula = {
+  lerFuso: () => repositorioConfig.ler().dia.fuso,
+  orcamento,
+  relatorios,
+  lancamentos,
+};
 const resumosDoTime: ResumoDoAgente[] = [
+  {
+    agenteId: "tula",
+    get nome() {
+      return nomeDaTula();
+    },
+    resumoDoDia: () => resumoDoDiaDaTula(fontesDaTula),
+  },
   {
     agenteId: "nuno",
     get nome() {
@@ -507,6 +666,13 @@ const resumosDoTime: ResumoDoAgente[] = [
   },
 ];
 const resumosDoFechamento: ResumoDoAgente[] = [
+  {
+    agenteId: "tula",
+    get nome() {
+      return nomeDaTula();
+    },
+    resumoDoDia: () => resumoDoFechamentoDaTula(fontesDaTula),
+  },
   {
     agenteId: "nuno",
     get nome() {
@@ -537,8 +703,6 @@ const fechamento = new ServicoFechamento({
 });
 fechamentoDoDia = fechamento;
 relogio.registrar(fechamento);
-// Até onde os vigias da Alba olharam, e a pergunta dos ignorados (vigias_marcas, deste PC).
-const marcasDosVigias = new RepositorioMarcasDosVigias(banco);
 // Rituais ignorados (F3-31, AGENTS.md §2 "Se você ignorar"): depois de 3 briefings fechados
 // sozinhos seguidos, a Alba pergunta uma vez se deixa o briefing mais curto ou desliga.
 const ignorados = new ServicoIgnorados({
@@ -559,6 +723,8 @@ const contagens = new ServicoContagens(
     lembretesAtrasados: () => leituraLembretes.contarPerdidos(),
     sessoesEsperando: () => sessoesEsperando(leituraAprovacoes.pendentes()),
     devPrecisando: () => leituraGithub.contarPrecisandoDeMim(),
+    // Faturas, parcelas de dívida e recorrentes que vencem em até 3 dias.
+    financasVencendo: () => relatorios.contarVencendo(),
   },
   (novas) => servidor?.emitir("areas.contagens", novas),
 );
@@ -574,6 +740,43 @@ conversas
   .retomarPendentes()
   .then((n) => n > 0 && console.error(`falas pendentes retomadas: ${n}`))
   .catch((erro: unknown) => console.error(`falas pendentes não retomadas: ${String(erro)}`));
+
+// Arquivo do usuário (F4-20, ADR-0044): o caminho escolhido vira um id de uso único de 10 min, que a
+// importação e o comprovante consomem; nenhuma ferramenta de agente recebe caminho nem id.
+const autorizacoesDeArquivo = new AutorizacoesDeArquivo();
+// Comprovante (F4-22, ADR-0043): o OCR do Windows na casca lê a imagem autorizada; os campos saem
+// por código e, só sem valor ou data, a Tula estrutura o texto mascarado, sem ferramentas, em 15 s.
+const comprovante = new ServicoComprovante({
+  lerTexto: lerTextoDaImagem(autorizacoesDeArquivo, ocrPelaCasca(canal)),
+  lancamentos,
+  lerFuso: () => repositorioConfig.ler().dia.fuso,
+  estruturar: estruturadorPeloRuntime(runtime, repositorioAgentes),
+});
+// Importar extrato (F4-19, ADR-0042, ADR-0045): ler pelo id de uso único, prévia com os repetidos e
+// a categoria pela regra, pelo igual anterior e pela Tula em um lote só (sem ferramentas, 30 s), e
+// lançar numa transação. As contas e as categorias que ela usa por dentro são as mesmas tabelas,
+// caladas: o lote avisa uma vez só, pelo `financasMudaram`.
+const calado = { mudou: () => {} };
+const importacao = new ServicoImportacao(
+  {
+    repo: new RepositorioImportacoes(banco),
+    autorizacoes: autorizacoesDeArquivo,
+    perfis: new PerfisCsv(banco),
+    contas: new ServicoContas(
+      new RepositorioContas(banco),
+      { lerFuso: () => repositorioConfig.ler().dia.fuso },
+      calado,
+    ),
+    categorias: new ServicoCategorias(new RepositorioCategorias(banco), calado),
+    lancamentos: new RepositorioLancamentos(banco),
+    sugerir: sugeridorPeloRuntime(runtime, repositorioAgentes),
+  },
+  {
+    mudou: financasMudaram,
+    progresso: (progresso) => servidor?.emitir("importacao.progresso", progresso),
+    concluiu: () => primeiroUso.extratoImportado(),
+  },
+);
 
 servidor = await abrirServidorWs(token, {
   "sistema.ping": () => ({ protocolo: VERSAO_PROTOCOLO, pid: process.pid }),
@@ -654,6 +857,7 @@ servidor = await abrirServidorWs(token, {
   "notas.buscar": (pedido) => notas.buscar(pedido),
   ...atendentesDasTarefas(tarefas),
   ...atendentesDoFoco(servicoFoco),
+  ...atendentesDasCategorias(categorias),
   "agenda.calendarios": () => agenda.calendarios(),
   "agenda.definirCalendario": (mudanca) => agenda.definirCalendario(mudanca),
   "agenda.consultar": (pedido) => agenda.consultar(pedido),
@@ -674,6 +878,18 @@ servidor = await abrirServidorWs(token, {
   "rotinas.listar": () => rotinas.listar(),
   "rotinas.definir": (mudanca) => rotinas.definir(mudanca),
   "areas.contagens": () => contagens.obter(),
+  ...atendentesDasContas(contas),
+  ...atendentesDosLancamentos(lancamentos),
+  ...atendentesDoOrcamento(orcamento),
+  ...atendentesDasDividas(dividas),
+  ...atendentesDosPlanos(planos),
+  ...atendentesDasRecorrencias(recorrencias),
+  ...atendentesDosRelatorios(relatorios),
+  // A fala de fim do mês no painel Finanças; antes de o vigia subir, nada.
+  "financas.fimDoMes": () => vigiaTula?.fimDoMes() ?? null,
+  ...atendentesDosArquivos(autorizacoesDeArquivo),
+  ...atendentesDoComprovante(comprovante),
+  ...atendentesDaImportacao(importacao),
 });
 console.error(`servico pronto na porta ${servidor.porta}, pid ${process.pid}`);
 canal.avisar({ tipo: "pronto", porta: servidor.porta, pid: process.pid });
@@ -778,6 +994,8 @@ sinalDeAtividade("subida");
 canal.aoAvisar("atividade", (aviso) => sinalDeAtividade(motivoDaCasca(aviso)));
 // O atalho do foco (Ctrl+Alt+P) vem da casca e inicia, pausa ou retoma.
 ouvirAtalhoDoFoco(canal, servicoFoco);
+// O do modo privacidade (Ctrl+Alt+H) liga ou desliga, como a bandeja e Configurações.
+ouvirAtalhoDaPrivacidade(canal, config);
 canal.aoAvisar("retomou", () => {
   sinalDeAtividade("retomada");
   // Na volta da suspensão, os lembretes que venceram com o PC dormindo chegam juntos.

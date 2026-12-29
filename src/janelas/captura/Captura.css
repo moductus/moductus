@@ -104,6 +104,12 @@
   gap: var(--esp-10);
 }
 
+/* Gasto: valor, categoria, conta e data dividem a linha pelo que cada um costuma ter, para o nome
+   da conta ("Conta Corrente Teste") e a data ("dom, 13 dez") caberem inteiros. */
+.captura-campos--gasto {
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.3fr) minmax(0, 1.8fr) minmax(0, 1fr);
+}
+
 .captura-campo {
   display: flex;
   flex-direction: column;

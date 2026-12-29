@@ -1,14 +1,18 @@
 import type { EstadoFoco, TipoEtapa } from "@moductus/contrato";
 import type { EstadoConexao } from "@moductus/contrato/cliente";
 import { useId, useState } from "react";
+import { nomeDoMes } from "../../areas/financas/lancamentos.ts";
 import type { Leitura } from "../../areas/leitura.ts";
 import { useAgora } from "../../areas/tempo.ts";
 import { Botao } from "../../componentes/Botao.tsx";
 import { Progresso } from "../../componentes/Progresso.tsx";
 import { Selo } from "../../componentes/Selo.tsx";
+import { Valor } from "../../componentes/Valor.tsx";
 import { servico } from "../../servico/conexao.ts";
 import { usePedidosDoTerminal } from "../../servico/aprovacoes.ts";
 import { CabecalhoPainel } from "./Cabecalho.tsx";
+import { nomeDoMesNoBloco, useFinancasDoMes } from "./financas.ts";
+import { OutrasMoedas, TOM_DO_TOTAL } from "./FinancasDoMes.tsx";
 import {
   useAtalhoDoSistema,
   useFoco,
@@ -173,20 +177,63 @@ export function LeituraVazia({ leitura, lendo, falhou }: PropsLeituraVazia) {
 }
 
 /**
- * Finanças, vazio honesto: a Tula chega na fase 4, e sem lançamento não há número (DESIGN.md §5,
- * "Ainda não vale"). Nada de orçamento inventado.
+ * As finanças no painel Hoje (Main.dc.html): o mês, quanto do orçamento já foi ("62% do
+ * orçamento"), "R$ 1.240 de R$ 1.980" e a barra. O percentual e a situação são do serviço. Sem
+ * limite no mês, diz o que saiu; sem conta, convida a começar pela área.
  */
-function FinancasVazio() {
+function FinancasDoHoje({ canal, hoje, abertura }: { canal: EstadoConexao; hoje: string; abertura: number }) {
   const idTitulo = useId();
+  const mes = hoje.slice(0, 7);
+  const leitura = useFinancasDoMes(canal, mes, { recarregar: abertura });
+  const resumo = leitura.estado === "pronta" ? leitura.dados.resumo : null;
+  const total = resumo?.orcamento ?? null;
+  const comLimite = total !== null && total.limiteCentavos > 0;
   return (
-    <section className="dia-ainda-nao" aria-labelledby={idTitulo}>
-      <div className="painel-secao-cabecalho">
+    <section className="painel-secao dia-financas" aria-labelledby={idTitulo}>
+      <header className="painel-secao-cabecalho">
         <h2 id={idTitulo} className="painel-secao-titulo">
-          Finanças
+          <span className="so-leitor">Finanças, </span>
+          {nomeDoMesNoBloco(mes)}
         </h2>
-        <Selo tom="apagado">chega com Finanças</Selo>
-      </div>
-      <p>O orçamento do mês aparece aqui quando a Tula chegar.</p>
+        {resumo && <span>{comLimite ? `${total.percentual}% do orçamento` : "sem limite no mês"}</span>}
+      </header>
+      <LeituraVazia leitura={leitura} falhou="Não consegui ler as finanças agora." />
+      {resumo && resumo.contas.length === 0 && (
+        <div className="painel-secao-vazia">
+          <p>Nenhuma conta ainda. Importe um extrato ou lance um gasto para a Tula começar.</p>
+          <Botao tamanho="pequeno" onClick={() => abrirNoSistema("financas")}>
+            Abrir Finanças
+          </Botao>
+        </div>
+      )}
+      {resumo && resumo.contas.length > 0 && (
+        <>
+          <div className="dia-financas-numeros">
+            {comLimite ? (
+              <>
+                <Valor className="dia-financas-gasto" centavos={total.gastoCentavos} semCentavos />
+                <span className="dia-financas-de">
+                  de <Valor centavos={total.limiteCentavos} semCentavos />
+                </span>
+              </>
+            ) : (
+              <>
+                <Valor className="dia-financas-gasto" centavos={resumo.totais.saidasCentavos} semCentavos />
+                <span className="dia-financas-de">{`saíram em ${nomeDoMes(mes)}`}</span>
+              </>
+            )}
+          </div>
+          {comLimite && (
+            <Progresso
+              rotulo={`Orçamento de ${nomeDoMes(mes)}`}
+              valor={Math.min(total.percentual, 100)}
+              textoValor={`${total.percentual}% do orçamento`}
+              tom={TOM_DO_TOTAL[total.situacao]}
+            />
+          )}
+          <OutrasMoedas className="dia-financas-outras" totais={resumo.outrasMoedas} />
+        </>
+      )}
     </section>
   );
 }
@@ -194,7 +241,7 @@ function FinancasVazio() {
 /**
  * O painel Hoje do dock (Main.dc.html, Papel.dc.html, Vidro.dc.html, LembreteHoje.dc.html): o dia
  * numa tela. No alto o lembrete (atrasados, tocando, chegando), depois o foco, as tarefas de hoje
- * com a captura por frase, as finanças (vazio honesto até a Tula) e as sessões de IA esperando
+ * com a captura por frase, as finanças do mês contra o orçamento e as sessões de IA esperando
  * você. Tudo vem do serviço; o que ele não disse, o painel não inventa.
  *
  * O briefing da manhã e o fechamento do dia aparecem aqui: o serviço abre o painel na área Hoje e,
@@ -328,7 +375,7 @@ export function PainelHoje({ canal, abertura }: { canal: EstadoConexao; abertura
           <CampoFrase rotulo="Captura rápida" placeholder="ligar pro banco amanhã 15h" aoLancar={setAviso} />
         </section>
 
-        <FinancasVazio />
+        <FinancasDoHoje canal={canal} hoje={hoje} abertura={abertura} />
 
         {pedidosNaTela.length > 0 && (
           <section className="painel-secao" aria-labelledby={idSessoes}>

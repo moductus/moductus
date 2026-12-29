@@ -95,3 +95,10 @@
   opacity: var(--opacidade-desativado);
   cursor: default;
 }
+
+/* Dinheiro dentro do botão ("Lançar R$ 86,40"): segue a cor do botão, sem o tom da entrada nem o
+   cinza da máscara, que somem sobre o destaque. */
+.botao .valor[data-tom],
+.botao .sensivel-mascara {
+  color: inherit;
+}
