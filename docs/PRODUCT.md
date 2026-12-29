@@ -2,7 +2,7 @@
 
 > Um sistema pessoal para o Windows: fica sempre à mão num dock lateral, e um time de agentes de IA — com o modelo que você escolher — cuida das suas demandas, finanças, código e memória.
 
-**Status:** fases 1 (`v0.5.0-alpha`, a casca), 2 (`v0.6.0-alpha`, os agentes) e 3 (`v0.7.0-alpha`, o dia) publicadas e fase 4 implementada (o dinheiro; sai como `v0.8.0-alpha` com o PR da fase); próxima: fase 5. A suíte de utilitários (`v0.4.0`) foi o produto até aqui; o registro dela está em [v0/](v0/). Este documento descreve o produto novo e é a fonte de verdade a partir de agora.
+**Status:** fases 1 (`v0.5.0-alpha`, a casca), 2 (`v0.6.0-alpha`, os agentes), 3 (`v0.7.0-alpha`, o dia) e 4 (`v0.8.0-alpha`, o dinheiro) publicadas; próxima: fase 5. A suíte de utilitários (`v0.4.0`) foi o produto até aqui; o registro dela está em [v0/](v0/). Este documento descreve o produto novo e é a fonte de verdade a partir de agora.
 **Última revisão:** dezembro de 2026
 
 ---
@@ -257,7 +257,7 @@ Camada de provedores (Claude Code CLI e API compatível com a da OpenAI), catál
 Dá o dia à **Alba**. Tarefas (listas, subtarefas, etiquetas, recorrência), lembretes que tocam na hora sem modelo e sem rede, a agenda local, Foco com `Ctrl+Alt+P`, Notas com a nota fixa e a busca, a **captura rápida** que entende a frase em pt-BR sem modelo, o Início com blocos que você reordena, o tour e as missões, Configurações › O dia e a Alba com o **briefing** e o **fechamento**, e os rituais que fecham sozinhos quando ignorados. A casca passou a abrir o que o usuário clica (endereço, arquivo e o login do CLI) e a avisar o desbloqueio da sessão. Fecharam-se pendências da fase 2: o "Tentar agora", o teto de gasto na moeda do usuário, o Claude Code instalado pelo npm, "Restaurar padrão" nos agentes de fábrica e o painel de 400 px.
 Ficaram fora: a memória pela captura e a linha da Faina no briefing, para as fases seguintes; e o Outlook. A memória em release segue acima da meta, à espera de decisão ([ARCHITECTURE.md](ARCHITECTURE.md#medições-da-fase-3)).
 
-### Fase 4 — O dinheiro ✓ (`v0.8.0-alpha`, no PR da fase)
+### Fase 4 — O dinheiro ✓ (`v0.8.0-alpha`)
 Dá o dinheiro à **Tula**. Contas, cartões com fatura e parcelas, categorias com regras, orçamento por categoria, recorrentes, dívidas com simulação de quitação, planos e relatórios; importação de extrato OFX e CSV (Nubank e Inter de fábrica, os outros por mapeamento) sem lançamento repetido; comprovante em imagem lido por OCR no PC; "45 de mercado" pela captura rápida; vigias, linhas no briefing e no fechamento e o modo privacidade.
 Ficaram fora: extrato que cai em Arquivos, comprovante em PDF e memória (fase 5); exportar os dados (fase 7); e ainda sem data: a prévia antes de gravar dívida nova, divisão de pagamento e aporte, desfazer pagamento ligado ao extrato, orçamento com vigência por período e a data de pausa de uma recorrente.
 
