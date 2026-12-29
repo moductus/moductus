@@ -14,6 +14,15 @@
   padding-right: var(--esp-24);
 }
 
+/* Com os campos abertos a coluna fica estreita: o botão desce em vez de cobrir o título. */
+.comp-conteudo[data-com-detalhe] .pagina-cabecalho {
+  flex-wrap: wrap;
+}
+
+.comp-conteudo[data-com-detalhe] .pagina-titulos {
+  flex: 1 1 min-content;
+}
+
 .comp-corpo {
   display: flex;
   flex: 1;
